@@ -1,0 +1,76 @@
+# Untracked local agent skills (must remain strictly untracked)
+.skills/
+.skills/**
+
+# Environment variables & local secrets (all .env* blocked except .env.example)
+.env
+.env.*
+.env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+!.env.example
+!*/.env.example
+
+# Secrets, certificates, and keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.der
+*.csr
+secrets/
+credentials.json
+service-account*.json
+.aws/
+.ssh/
+
+# Local storage, SQLite DBs, and user uploads
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+uploads/
+storage/private/
+tmp/
+
+# Node.js / Next.js dependencies & build artifacts
+node_modules/
+.next/
+dist/
+build/
+out/
+.turbo/
+
+# Python / FastAPI dependencies, virtualenvs & caches
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+.antigravity/
+*.swp
+*.swo

@@ -1,0 +1,142 @@
+-- RemediateHQ PostgreSQL Schema (GRC208 Capstone — PayBridge NG)
+-- Includes 9 relational tables enforcing strict session retention, decoupled
+-- evidence vs. effectiveness, immutable version stacks, and append-only audit logs.
+
+-- 1. USERS & ROLES
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) UNIQUE NOT NULL,
+  full_name VARCHAR(150) NOT NULL,
+  role VARCHAR(40) NOT NULL CHECK (
+    role IN ('CONTROL_OWNER', 'EVIDENCE_REVIEWER', 'READ_ONLY_AUDITOR', 'ADMIN', 'SUPER_ADMIN')
+  ),
+  domain_specialty VARCHAR(80),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. STRICT SESSION RETENTION (24h Consumer/User vs 12h Admin/Super-Admin)
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash VARCHAR(255) UNIQUE NOT NULL,
+  auth_provider VARCHAR(30) NOT NULL CHECK (auth_provider IN ('EMAIL_OTP', 'GOOGLE', 'MICROSOFT')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ
+);
+
+-- 3. PASSWORDLESS EMAIL OTP TOKENS
+CREATE TABLE IF NOT EXISTS otp_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) NOT NULL,
+  code_hash VARCHAR(255) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. SECURITY CONTROLS CATALOGUE (Min 15 Controls)
+CREATE TABLE IF NOT EXISTS controls (
+  id VARCHAR(20) PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  domain VARCHAR(80) NOT NULL,
+  objective TEXT NOT NULL,
+  owner_id UUID NOT NULL REFERENCES users(id),
+  review_frequency VARCHAR(40) NOT NULL,
+  regulatory_reference VARCHAR(200) NOT NULL,
+  nist_csf_code VARCHAR(30) NOT NULL,
+  nist_mapping_explanation TEXT NOT NULL,
+  evidence_status VARCHAR(30) NOT NULL DEFAULT 'Requested',
+  effectiveness_status VARCHAR(30) NOT NULL DEFAULT 'Not Assessed'
+    CHECK (effectiveness_status IN ('Not Assessed', 'Effective', 'Ineffective')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. EVIDENCE REQUESTS & MULTI-MODAL ITEMS (Min 25 Entries)
+CREATE TABLE IF NOT EXISTS evidence_items (
+  id VARCHAR(20) PRIMARY KEY,
+  control_id VARCHAR(20) NOT NULL REFERENCES controls(id),
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  assessment_period VARCHAR(30) NOT NULL,
+  requested_by UUID NOT NULL REFERENCES users(id),
+  owner_id UUID NOT NULL REFERENCES users(id),
+  due_date DATE NOT NULL,
+  expiry_date DATE,
+  status VARCHAR(30) NOT NULL DEFAULT 'Requested'
+    CHECK (status IN ('Requested', 'Submitted', 'Under Review', 'Accepted', 'Rejected', 'Expired')),
+  current_version INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. IMMUTABLE EVIDENCE VERSION HISTORY (Retains v1 when v2 replaces it)
+CREATE TABLE IF NOT EXISTS evidence_versions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  evidence_id VARCHAR(20) NOT NULL REFERENCES evidence_items(id),
+  version_number INT NOT NULL,
+  submission_type VARCHAR(30) NOT NULL CHECK (submission_type IN ('ENTRY', 'ATTACHMENT', 'LINK', 'MULTI')),
+  entry_notes TEXT,
+  external_link TEXT,
+  storage_key VARCHAR(255),
+  original_filename VARCHAR(255),
+  submitted_by UUID NOT NULL REFERENCES users(id),
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  review_decision VARCHAR(20) CHECK (review_decision IN ('Accepted', 'Rejected')),
+  reviewer_id UUID REFERENCES users(id),
+  reviewer_comment TEXT,
+  reviewed_at TIMESTAMPTZ
+);
+
+-- 7. CONTROL EFFECTIVENESS TESTS (Dedicated Testing Module)
+CREATE TABLE IF NOT EXISTS control_tests (
+  id VARCHAR(20) PRIMARY KEY,
+  control_id VARCHAR(20) NOT NULL REFERENCES controls(id),
+  evidence_id VARCHAR(20) REFERENCES evidence_items(id),
+  tested_by UUID NOT NULL REFERENCES users(id),
+  test_procedure TEXT NOT NULL,
+  sample_examined TEXT NOT NULL,
+  expected_result TEXT NOT NULL,
+  actual_result TEXT NOT NULL,
+  conclusion VARCHAR(20) NOT NULL CHECK (conclusion IN ('Effective', 'Ineffective')),
+  tested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. AUDIT FINDINGS & CORRECTIVE ACTIONS / CAPA (Min 8 Findings)
+CREATE TABLE IF NOT EXISTS findings (
+  id VARCHAR(20) PRIMARY KEY,
+  control_id VARCHAR(20) NOT NULL REFERENCES controls(id),
+  control_test_id VARCHAR(20) REFERENCES control_tests(id),
+  title VARCHAR(200) NOT NULL,
+  severity VARCHAR(20) NOT NULL CHECK (severity IN ('Low', 'Medium', 'High', 'Critical')),
+  raised_by UUID NOT NULL REFERENCES users(id),
+  owner_id UUID NOT NULL REFERENCES users(id),
+  corrective_action_plan TEXT NOT NULL,
+  recommendations TEXT,
+  due_date DATE NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'Open'
+    CHECK (status IN ('Open', 'Remediation Submitted', 'Closed', 'Reopened')),
+  remediation_notes TEXT,
+  remediation_storage_key VARCHAR(255),
+  remediation_link TEXT,
+  verified_by UUID REFERENCES users(id),
+  reopen_reason TEXT,
+  closed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. APPEND-ONLY IMMUTABLE AUDIT LOG
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id UUID REFERENCES users(id),
+  actor_role VARCHAR(40) NOT NULL,
+  action VARCHAR(60) NOT NULL,
+  target_type VARCHAR(40) NOT NULL,
+  target_id VARCHAR(40) NOT NULL,
+  summary TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- In production migrations, enforce immutability for the application DB role:
+-- REVOKE UPDATE, DELETE ON audit_logs FROM app_user;
