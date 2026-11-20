@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.auth import router as auth_router
+from app.api.routes.grc import router as grc_router
 from app.core.config import get_settings
 from app.schemas.grc import HealthResponse
 
@@ -17,17 +19,28 @@ app = FastAPI(
         "(GRC208 Capstone). Enforces decoupled evidence vs. effectiveness, server-side "
         "Segregation of Duties, immutable version history, and strict session TTLs."
     ),
-    version="0.1.0",
+    version="0.2.0",
 )
 
-if settings.cors_origins_list:
+cors_origins = settings.cors_origins_list
+if not cors_origins and settings.ENVIRONMENT.strip().lower() == "development":
+    cors_origins = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+
+if cors_origins:
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+app.include_router(auth_router, prefix="/api/auth")
+app.include_router(auth_router, prefix="/auth")
+app.include_router(grc_router, prefix="/api/grc")
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])
