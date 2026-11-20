@@ -1,0 +1,254 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  KeyRound,
+  Loader2,
+  Mail,
+  RotateCcw,
+  User,
+} from "lucide-react";
+import {
+  AuthApiError,
+  requestEmailOtp,
+  verifyEmailOtp,
+} from "@/lib/auth-client";
+import type { OtpRequestResponse, SessionInfoResponse } from "@/types/grc";
+
+interface EmailOtpFormProps {
+  turnstileToken: string | null;
+  onRequireTurnstileReset: () => void;
+  onAuthenticated: (session: SessionInfoResponse) => void;
+}
+
+export function EmailOtpForm({
+  turnstileToken,
+  onRequireTurnstileReset,
+  onAuthenticated,
+}: EmailOtpFormProps) {
+  const [step, setStep] = useState<"request" | "verify">("request");
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMeta, setOtpMeta] = useState<OtpRequestResponse | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const canRequest = Boolean(turnstileToken && normalizedEmail.includes("@") && !isSubmitting);
+  const canVerify = Boolean(/^\d{6}$/.test(otpCode.trim()) && !isSubmitting);
+
+  async function handleRequestOtp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!turnstileToken) {
+      setErrorMessage("Complete Cloudflare Turnstile verification before requesting an OTP.");
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      const response = await requestEmailOtp({
+        email: normalizedEmail,
+        turnstile_token: turnstileToken,
+        full_name: fullName.trim() || undefined,
+      });
+      setOtpMeta(response);
+      setOtpCode("");
+      setStep("verify");
+    } catch (error) {
+      if (error instanceof AuthApiError) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage("Unable to reach authentication API. Verify the backend server is running.");
+      }
+      onRequireTurnstileReset();
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleVerifyOtp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanedCode = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanedCode)) {
+      setErrorMessage("Enter the 6-digit numeric passcode sent to your email.");
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      const session = await verifyEmailOtp({
+        email: normalizedEmail,
+        otp_code: cleanedCode,
+      });
+      onAuthenticated(session);
+    } catch (error) {
+      if (error instanceof AuthApiError) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage("Unable to verify OTP due to a network error.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function handleResetToEmailStep() {
+    setStep("request");
+    setOtpCode("");
+    setOtpMeta(null);
+    setErrorMessage(null);
+    onRequireTurnstileReset();
+  }
+
+  if (step === "verify" && otpMeta) {
+    return (
+      <form onSubmit={handleVerifyOtp} className="space-y-4">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+          <div className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            6-Digit OTP Dispatched
+          </div>
+          <p className="mt-1 leading-relaxed">
+            Sent to <span className="font-mono font-medium">{otpMeta.masked_email}</span> ·
+            Expires in <span className="font-mono">{Math.round(otpMeta.expires_in_seconds / 60)}m</span> ·
+            Remaining quota: <span className="font-mono">{otpMeta.rate_limit_remaining}</span>
+          </p>
+          {otpMeta.dev_otp_preview && (
+            <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-50/80 px-2.5 py-1.5 font-mono text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              <span>
+                Dev Sandbox OTP: <strong>{otpMeta.dev_otp_preview}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setOtpCode(otpMeta.dev_otp_preview ?? "")}
+                className="rounded border border-amber-500/40 bg-white px-2 py-0.5 text-[10px] font-semibold hover:bg-amber-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
+              >
+                Fill Code
+              </button>
+            </div>
+          )}
+        </div>
+
+        <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            6-Digit One-Time Passcode
+          </span>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={otpCode}
+            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="000000"
+            className="w-full rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-center font-mono text-lg tracking-[0.45em] text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+          />
+          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+            Token locks automatically after 3 failed verification attempts.
+          </span>
+        </label>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!canVerify}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+        >
+          {isSubmitting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <KeyRound className="h-3.5 w-3.5" />
+          )}
+          Verify OTP & Issue Session
+        </button>
+
+        <button
+          type="button"
+          onClick={handleResetToEmailStep}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300 dark:hover:bg-obsidian-800"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Use a different email or request new code
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={handleRequestOtp} className="space-y-3.5">
+      <label className="block space-y-1.5">
+        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          Work Email Address
+        </span>
+        <div className="relative">
+          <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@paybridge.ng"
+            className="w-full rounded-lg border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+          />
+        </div>
+      </label>
+
+      <label className="block space-y-1.5">
+        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          Full Name <span className="font-normal text-slate-400">(optional for first-time sign-up)</span>
+        </span>
+        <div className="relative">
+          <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Adaeze Okafor"
+            className="w-full rounded-lg border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+          />
+        </div>
+      </label>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={!canRequest}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+      >
+        {isSubmitting ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <KeyRound className="h-3.5 w-3.5" />
+        )}
+        Send 6-Digit Email OTP (10m TTL)
+      </button>
+
+      <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        Rate-limited: max 5 requests / 15m per IP &amp; email
+      </p>
+    </form>
+  );
+}
