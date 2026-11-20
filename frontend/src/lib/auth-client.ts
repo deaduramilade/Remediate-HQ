@@ -1,0 +1,128 @@
+import type {
+  OAuthInitResponse,
+  OtpRequestPayload,
+  OtpRequestResponse,
+  OtpVerifyPayload,
+  SessionInfoResponse,
+} from "@/types/grc";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "http://localhost:8000";
+
+export class AuthApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "AuthApiError";
+    this.status = status;
+  }
+}
+
+async function parseErrorDetail(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as { detail?: unknown; message?: unknown };
+    if (typeof data.detail === "string" && data.detail.trim()) {
+      return data.detail;
+    }
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const first = data.detail[0] as { msg?: string };
+      if (first?.msg) return first.msg;
+    }
+    if (typeof data.message === "string" && data.message.trim()) {
+      return data.message;
+    }
+  } catch {
+    // Fallback to HTTP status text below
+  }
+  return `Authentication service returned HTTP ${response.status}.`;
+}
+
+export async function requestEmailOtp(
+  payload: OtpRequestPayload
+): Promise<OtpRequestResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/otp/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as OtpRequestResponse;
+}
+
+export async function verifyEmailOtp(
+  payload: OtpVerifyPayload
+): Promise<SessionInfoResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/otp/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as SessionInfoResponse;
+}
+
+export function getOAuthStartUrl(
+  provider: "google" | "microsoft",
+  turnstileToken: string
+): string {
+  return `${API_BASE_URL}/api/auth/oauth/${provider}?turnstile_token=${encodeURIComponent(
+    turnstileToken
+  )}`;
+}
+
+export async function initiateOAuthFlow(
+  provider: "google" | "microsoft",
+  turnstileToken: string
+): Promise<OAuthInitResponse> {
+  const url = `${getOAuthStartUrl(provider, turnstileToken)}&mode=json`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as OAuthInitResponse;
+}
+
+export async function fetchCurrentSession(): Promise<SessionInfoResponse | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/auth/session`, {
+      method: "GET",
+      credentials: "include",
+    });
+
+    if (response.status === 401) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new AuthApiError(await parseErrorDetail(response), response.status);
+    }
+    return (await response.json()) as SessionInfoResponse;
+  } catch (err) {
+    if (err instanceof AuthApiError) throw err;
+    return null;
+  }
+}
+
+export async function logoutCurrentSession(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
+
+  if (!response.ok && response.status !== 401) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+}
