@@ -1,24 +1,328 @@
-import React from "react";
-import { ModulePlaceholder } from "@/components/ui/ModulePlaceholder";
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  PowerOff,
+  ShieldCheck,
+} from "lucide-react";
+import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { StatusPill } from "@/components/ui/StatusPill";
+import {
+  fetchDirectoryUsers,
+  fetchSuperAdminGovernance,
+  fetchSuperAdminSessions,
+  GrcApiError,
+  revokeSessionKillSwitch,
+  updateUserRoleSuperAdmin,
+} from "@/lib/grc-client";
+import type {
+  ActiveSessionRead,
+  GovernanceStatusResponse,
+  UserRole,
+  UserSummary,
+} from "@/types/grc";
+
+const ALL_ROLES: UserRole[] = [
+  "CONTROL_OWNER",
+  "EVIDENCE_REVIEWER",
+  "READ_ONLY_AUDITOR",
+  "ADMIN",
+  "SUPER_ADMIN",
+];
 
 export default function SuperAdminPage() {
+  const { session } = usePortalSession();
+  const [users, setUsers] = useState<UserSummary[]>([]);
+  const [sessions, setSessions] = useState<ActiveSessionRead[]>([]);
+  const [governance, setGovernance] = useState<GovernanceStatusResponse | null>(null);
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
+
+  const loadData = useCallback(async () => {
+    if (!session || !isSuperAdmin) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const [userList, sessList, govStatus] = await Promise.all([
+        fetchDirectoryUsers(),
+        fetchSuperAdminSessions(),
+        fetchSuperAdminGovernance(),
+      ]);
+      setUsers(userList);
+      setSessions(sessList);
+      setGovernance(govStatus);
+    } catch (err) {
+      setError(
+        err instanceof GrcApiError ? err.message : "Failed to load Super-Admin console."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [session, isSuperAdmin]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (session && !isSuperAdmin) {
+    return (
+      <div className="rounded-xl border border-rose-500/30 bg-rose-50 p-6 text-xs text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
+        <div className="flex items-center gap-2 font-semibold">
+          <Lock className="h-4 w-4" />
+          403 Forbidden · SUPER_ADMIN Access Only
+        </div>
+        <p className="mt-2">
+          Your active role (<span className="font-mono">{session.user.role}</span>) is not
+          authorized to manage Admin elevations, active session kill-switches, or global edge
+          security configuration.
+        </p>
+      </div>
+    );
+  }
+
+  async function handleRoleChange(user: UserSummary) {
+    const targetRole = roleDrafts[user.id] || user.role;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await updateUserRoleSuperAdmin(user.id, { role: targetRole });
+      setFeedback(
+        `Updated ${res.user.email} to ${res.user.role}. Immediately revoked ${res.revoked_sessions_count} existing session(s) to enforce strict TTL.`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Role update failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleKillSession(sessionId: string) {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const revoked = await revokeSessionKillSwitch(sessionId);
+      setFeedback(
+        `Kill-switch revoked session ${revoked.session_id} for ${revoked.user_email} (${revoked.user_role}).`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to revoke session.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <ModulePlaceholder
-      routePath="/super-admin"
-      title="Super-Admin Security & Platform Governance Console"
-      subtitle="Highest-privilege governance workspace for Admin role elevation/revocation, active session kill-switch termination, and Cloudflare/SSO/OTP policy status."
-      modulePhase="Route Shell · Step 1"
-      accessTier="SUPER_ADMIN Only (12h Strict Session)"
-      invariants={[
-        "Promoting any user to ADMIN or SUPER_ADMIN immediately revokes all existing 24-hour sessions for that user_id.",
-        "Session Kill-Switch immediately sets revoked_at on target user_sessions rows.",
-        "Secret keys (Turnstile, OAuth, SMTP/Resend) remain strictly server-side environment variables and are never exposed in UI responses.",
-      ]}
-      plannedCapabilities={[
-        "Admin privilege management (PATCH /api/super-admin/users/{id}/role).",
-        "Active sessions inspector with one-click Revoke Session kill-switch.",
-        "Health & configuration status display for Cloudflare Turnstile, Google/Microsoft SSO, and Email OTP rate limits.",
-      ]}
-    />
+    <div className="space-y-6">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 dark:border-slate-800 dark:bg-obsidian-900">
+        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Super-Admin Governance &amp; Kill-Switch Console (12h Strict Session)
+        </div>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          Admin Privilege Management, Active Sessions &amp; Edge Policy
+        </h1>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          Promoting or changing a user&apos;s role immediately revokes all active 24h sessions so
+          privileged logins authenticate strictly under the 12-hour non-sliding retention policy.
+        </p>
+      </div>
+
+      {feedback && (
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white p-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-obsidian-900">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
+          Loading Super-Admin controls...
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Governance Policy Posture */}
+          {governance && (
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
+                <p className="text-slate-500">Cloudflare Turnstile</p>
+                <p className="mt-1.5 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {governance.turnstile_mode}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
+                <p className="text-slate-500">Session TTL Policy</p>
+                <p className="mt-1.5 font-mono font-semibold">
+                  {governance.standard_user_session_ttl_hours}h User /{" "}
+                  {governance.admin_session_ttl_hours}h Admin
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
+                <p className="text-slate-500">Email OTP Policy</p>
+                <p className="mt-1.5 font-mono font-semibold">
+                  {governance.email_otp_ttl_minutes}m TTL · {governance.email_otp_lockout_attempts}-strike lock
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
+                <p className="text-slate-500">OAuth SSO Readiness</p>
+                <p className="mt-1.5 font-mono font-semibold">
+                  Google: {governance.google_oauth_configured ? "Ready" : "Env Unset"} · MS:{" "}
+                  {governance.microsoft_oauth_configured ? "Ready" : "Env Unset"}
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* Admin Privilege Promotion / Revocation */}
+          <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
+            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Role &amp; Admin Privilege Governance ({users.length} Users)
+              </h2>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
+                <tr>
+                  <th className="px-5 py-3">User</th>
+                  <th className="px-5 py-3">Current Role</th>
+                  <th className="px-5 py-3">Specialty</th>
+                  <th className="px-5 py-3">Assign Role</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
+                {users.map((u) => (
+                  <tr key={u.id}>
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">
+                        {u.full_name}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-500">{u.email}</div>
+                    </td>
+                    <td className="px-5 py-3 font-mono font-semibold">{u.role}</td>
+                    <td className="px-5 py-3 text-slate-600 dark:text-slate-400">
+                      {u.domain_specialty || "—"}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={roleDrafts[u.id] || u.role}
+                          onChange={(e) =>
+                            setRoleDrafts((prev) => ({
+                              ...prev,
+                              [u.id]: e.target.value as UserRole,
+                            }))
+                          }
+                          className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono dark:border-slate-700 dark:bg-obsidian-950"
+                        >
+                          {ALL_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handleRoleChange(u)}
+                          className="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          {/* Active Sessions & Kill-Switch */}
+          <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
+            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Server-Side Sessions &amp; Kill-Switch ({sessions.length} Total)
+              </h2>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
+                <tr>
+                  <th className="px-5 py-3">User &amp; Role</th>
+                  <th className="px-5 py-3">Provider</th>
+                  <th className="px-5 py-3">TTL Policy</th>
+                  <th className="px-5 py-3">State</th>
+                  <th className="px-5 py-3">Kill-Switch</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
+                {sessions.map((s) => (
+                  <tr key={s.session_id}>
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">
+                        {s.user_name}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-500">
+                        {s.user_email} · {s.user_role}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 font-mono">{s.auth_provider}</td>
+                    <td className="px-5 py-3 font-mono">
+                      {s.ttl_policy_hours}h ({Math.floor(s.remaining_seconds / 60)}m left)
+                    </td>
+                    <td className="px-5 py-3">
+                      <StatusPill value={s.is_revoked ? "Rejected" : "Accepted"} className="hidden" />
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                          s.is_revoked
+                            ? "border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+                            : "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        }`}
+                      >
+                        {s.is_revoked ? "Revoked / Expired" : "Active"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      {!s.is_revoked && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void handleKillSession(s.session_id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-500/10 dark:text-rose-300"
+                        >
+                          <PowerOff className="h-3 w-3" />
+                          Revoke
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }
