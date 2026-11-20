@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = Field(default="development")
     APP_NAME: str = Field(default="RemediateHQ")
     ORG_NAME: str = Field(default="PayBridge NG")
+    NEXT_PUBLIC_APP_URL: str = Field(default="http://localhost:3000")
     CORS_ALLOWED_ORIGINS: str = Field(default="")
 
     # Database & Cache (must be supplied by environment)
