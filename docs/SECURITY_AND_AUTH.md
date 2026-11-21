@@ -1,47 +1,46 @@
 # Security, Cloudflare & Session Hardening Specification — RemediateHQ
 
+> **Category:** Security & Compliance · **Repository:** `https://github.com/deaduramilade/Remediate-HQ`  
+> **Scope:** GRC208 Capstone (Group 2) · Fictitious Nigerian FinTech (**PayBridge NG**)
+
 ## 1. Cloudflare Edge & Bot Defense
-1. **Reverse Proxy & WAF:** All production traffic routes through Cloudflare proxy with OWASP Managed Rules enabled.
-2. **Cloudflare Turnstile:**
-   * Frontend integrates Cloudflare Turnstile on `/login` before OTP dispatch or OAuth triggers.
-   * Backend verifies `cf-turnstile-response` against `CLOUDFLARE_TURNSTILE_VERIFY_URL` before issuing any OTP or OAuth state cookie.
-3. **Rate Limiting:**
-   * `/api/auth/otp/request`: Max 5 requests per 15 minutes per IP and per target email address.
-   * `/api/auth/otp/verify`: Max 5 verification attempts per OTP token; lock token after 3 failed guesses.
+
+1. **Reverse Proxy & WAF:** In staging and production, all ingress routes through Cloudflare proxy with OWASP Managed Rules and strict HTTPS TLS termination.
+2. **Cloudflare Turnstile Gate (`TurnstileGate.tsx` & `verify_turnstile_token`):**
+   * The `/login` route embeds the Cloudflare Turnstile widget (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) before triggering Passwordless Email OTP requests or Google/Microsoft OAuth redirects.
+   * In local development (`ENVIRONMENT=development`), a non-secret dev sandbox banner activates only when real Turnstile keys are unconfigured; non-development deployments fail closed (`400`/`503`) unless live Turnstile verification passes.
+3. **Brute-Force & OTP Rate Limiting:**
+   * `POST /api/auth/otp/request`: Max **5 requests per 15 minutes** per IP address and per normalized target email (`429 Too Many Requests`).
+   * `POST /api/auth/otp/verify`: **10-minute OTP expiration** (`OTP_TTL_MINUTES`), single-use consumption (`used_at`), and strict **3-strike lockout** (`401 -> 401 -> 403 Locked`).
 
 ---
 
-## 2. Passwordless Email OTP & Google / Microsoft SSO
-* **Email OTP Flow:**
-  * Generate cryptographically random 6-digit numeric OTP.
-  * Store `SHA-256(otp + OTP_PEPPER_SECRET)` in `otp_tokens` with 10-minute expiration.
-  * Dispatch transactional email immediately; invalidate token upon first successful verification.
-* **Google & Microsoft OAuth 2.0 / OIDC:**
-  * Configure Google Cloud OAuth Client and Microsoft Entra ID App Registration using Authorization Code Flow with PKCE.
-  * On first sign-in, auto-provision user with default `CONTROL_OWNER` role (elevations to `ADMIN` or `SUPER_ADMIN` require explicit Super-Admin approval).
+## 2. Passwordless Email OTP & Google / Microsoft OAuth 2.0 (PKCE)
+
+* **Passwordless Email OTP:** Generates a cryptographically random 6-digit passcode via Python `secrets`, hashes it as `HMAC-SHA256(OTP_PEPPER_SECRET, email:otp)`, dispatches it via Resend API or SMTP, and clears it upon first successful verification.
+* **Google Cloud OAuth & Microsoft Entra ID OAuth 2.0:** Implements Authorization Code Flow with **PKCE (`S256`)** and cryptographic `rhq_oauth_state` cookie binding (`403` on state mismatch). First-time self-service OAuth sign-ups provision at the lowest privilege (`CONTROL_OWNER`); privileged roles require Super-Admin assignment.
 
 ---
 
-## 3. Strict Role-Based Session Retention Policy
-Sessions use server-side persistence (`user_sessions` table) paired with **`HttpOnly`, `Secure`, `SameSite=Lax`** cookies. **Do not** use sliding expiration windows.
+## 3. Strict Non-Sliding Session Retention Policy
 
-* **Consumer / Standard User Roles (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`):**
-  * `expires_at = created_at + 24 hours`
-  * Middleware checks `NOW() > session.expires_at` on every request; returns `401 Session Expired` at hour 24.
-* **Admin & Super-Admin Roles (`ADMIN`, `SUPER_ADMIN`):**
-  * `expires_at = created_at + 12 hours`
-  * Strictly terminates at hour 12. If a standard user is promoted to `ADMIN` or `SUPER_ADMIN`, all existing 24-hour sessions for that `user_id` are immediately revoked so they must re-authenticate under the 12-hour policy.
+Sessions are tracked server-side in `user_sessions` (SHA-256 token hash) and delivered via **`HttpOnly; SameSite=Lax`** cookies (`Secure` enforced whenever `ENVIRONMENT != "development"`).
+
+* **Standard Users (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`):** `expires_at = created_at + 24 hours` (non-sliding; expires unconditionally at hour 24 with `401`).
+* **Admins & Super-Admins (`ADMIN`, `SUPER_ADMIN`):** `expires_at = created_at + 12 hours` (strict non-sliding cap).
+* **Automatic Elevation Revocation:** Promoting any user via `/super-admin` (`PATCH /api/grc/super-admin/users/{id}/role`) calls `revoke_all_user_sessions`, invalidating active 24h tokens immediately so the user re-authenticates under the 12h policy.
 
 ---
 
-## 4. Application-Level Security Controls (GRC208 Defense Requirements)
-* **Server-Side Segregation of Duties (SoD):**
-  * Evidence Approval/Rejection: `if (session.user.id == evidence.owner_id) -> 403 Forbidden`
-  * Control Testing: `if (session.user.id == control.owner_id) -> 403 Forbidden`
-  * Finding Closure/Reopen: `if (session.user.id == finding.owner_id) -> 403 Forbidden`
-* **Protected Evidence Attachments:**
-  * Files are uploaded to a private bucket under non-guessable UUID paths (`evidence/{evidence_id}/{uuid}.pdf`).
-  * Validate allowed MIME types (`application/pdf`, `image/png`, `image/jpeg`, `text/csv`, `.docx`, `.xlsx`) and max file size (`10 MB`).
-  * Download endpoint verifies that the user is an `ADMIN`, `SUPER_ADMIN`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, or the assigned `owner_id` of that control—otherwise returns `403 Forbidden` and logs `ATTACHMENT_ACCESS_DENIED` in `audit_logs`.
-* **XSS & External Link Sanitization:**
-  * User-submitted external evidence URLs must pass strict `https://` protocol validation (blocking `javascript:` or `data:` URIs) and render with `rel="noopener noreferrer"`.
+## 4. Application-Layer Security Controls
+
+* **Server-Side Segregation of Duties (`403 Forbidden`):**
+  * Evidence Review: `session.user.id == evidence.owner_id -> 403`
+  * Effectiveness Testing: `session.user.id == control.owner_id -> 403`
+  * Finding Verification / Reopening: `session.user.id == finding.owner_id -> 403`
+* **Protected Evidence Attachments (`storage_service.py`):**
+  * Filenames are traversal-stripped (`sanitize_attachment_filename`), restricted to safe document/image extensions (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.csv`, `.txt`, `.log`, `.json`, `.docx`, `.xlsx`), MIME-checked against executables/HTML/SVG (`400`), and bounded by `MAX_UPLOAD_SIZE_MB` (`413`).
+  * Downloads verify `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`, or assigned `owner_id`—blocking unauthorized attempts with `403` and writing `ATTACHMENT_ACCESS_DENIED` to `audit_logs`.
+* **External Link & CSV Export Safety:**
+  * Evidence links enforce `https://` protocol validation (`400` on `javascript:`, `data:`, `http://`).
+  * CSV exports neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r` — CWE-1236).

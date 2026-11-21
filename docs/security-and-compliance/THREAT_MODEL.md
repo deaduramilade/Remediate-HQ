@@ -1,0 +1,35 @@
+# Threat Model — RemediateHQ (PayBridge NG FinTech Assurance)
+
+> **Category:** Security & Compliance · **Repository:** `https://github.com/deaduramilade/Remediate-HQ`
+
+## 1. Trust Boundaries & Protected Assets
+
+* **Trust Boundaries:**
+  1. Browser client (`frontend/`) <-> Cloudflare Edge / Turnstile & OAuth providers;
+  2. Authenticated FastAPI API (`/api/auth/*`, `/api/grc/*`) <-> PostgreSQL (`user_sessions`, `otp_tokens`, `controls`, `evidence_items`, `findings`, `audit_logs`);
+  3. Backend GRC service <-> Private evidence object storage (`PRIVATE_STORAGE_DIR` / Cloudflare R2 / AWS S3);
+  4. Backend notification dispatcher <-> Resend / SMTP relays.
+* **Critical Assets:** Non-sliding session tokens, OTP pepper & Turnstile verification integrity, Segregation of Duties boundaries, immutable `evidence_versions` & `audit_logs`, private uploaded evidence files, and accurate compliance report exports.
+
+---
+
+## 2. Threat Matrix & Implemented Mitigations
+
+| Threat Scenario | Risk | Implemented Control in RemediateHQ | Verification Status |
+| :--- | :--- | :--- | :--- |
+| **Control Owner Self-Approval / Self-Testing (SoD Bypass)** | Critical | `enforce_segregation_of_duties` enforces `owner_id != current_user.id` across evidence review, `/testing`, and CAPA closure (`403`), including for `ADMIN` & `SUPER_ADMIN`. | Verified (`verify_step3_grc.py`) |
+| **Unauthorized Evidence File Download (IDOR)** | Critical | Non-guessable UUID `storage_key`; `/download` & `/artifact` validate RBAC tier or assigned `owner_id`; denied attempts return `403` and write `ATTACHMENT_ACCESS_DENIED` to `audit_logs`. | Verified (`verify_step4.py`, `verify_item2.py`) |
+| **Path Traversal or Malicious File Upload** | High | `sanitize_attachment_filename` strips `../` and control chars; `validate_attachment_input` blocks `.exe`, `.sh`, `.html`, `.svg`, `.js`, `.py` (`400`) and caps size at `MAX_UPLOAD_SIZE_MB` (`413`). | Verified (`verify_item2.py`) |
+| **OTP Brute-Force / Token Replay / Automated Bots** | High | Cloudflare Turnstile pre-gate; `5/15m` request rate limit (`429`); HMAC-SHA256 hashed OTPs; `3`-strike lockout (`403`); single-use `used_at` invalidation (`401`). | Verified (`verify_auth.py`) |
+| **Privilege Escalation Retaining Long-Lived 24h Session** | High | `update_user_role_super_admin` invokes `revoke_all_user_sessions` immediately; newly authenticated admins receive strict non-sliding `12h` TTL. | Verified (`verify_step4.py`) |
+| **Spreadsheet Formula Injection in CSV Exports (CWE-1236)** | Medium | `_sanitize_csv_cell` prefixes values beginning with `=`, `+`, `-`, `@`, `\t`, or `\r` with `'`. | Verified (`verify_step4.py`) |
+| **Stored/Reflected XSS via Evidence External Links** | Medium | `validate_https_evidence_url` strictly permits `https://` URLs and blocks `javascript:`, `data:`, `vbscript:` (`400`). | Verified (`verify_step3_grc.py`) |
+| **Silent Evidence Mutation Overwriting Rejection History** | High | Replacement submissions insert `v(n+1)` row in `evidence_versions` leaving `v1` and `reviewer_comment` intact (`EV-019`). | Verified (`verify_step3_grc.py`) |
+| **Auto-Certifying Untested Controls (`Accepted` = `Effective`)** | High | `review_evidence_item` updates `evidence_status` only; `effectiveness_status` updates exclusively in `execute_control_test` (`CTL-02` invariant). | Verified (`verify_step3_grc.py`) |
+| **Secret Leakage via `.env` or `.skills/` Commits** | Critical | Hardened [`.gitignore`](../../.gitignore) + environment-only Pydantic config + automated secret scan prior to pushes. | Verified |
+
+---
+
+## 3. Residual Engineering Assumptions
+
+- Local `PRIVATE_STORAGE_DIR` and single-host in-process OTP rate limiting are intended for capstone evaluation and single-instance testing; multi-worker production deployments must configure managed PostgreSQL, Redis, and private S3/R2 buckets.
