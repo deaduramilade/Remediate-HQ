@@ -1,0 +1,44 @@
+# RemediateHQ Cookie & Browser Storage Notice
+
+**Effective:** 2026-11-20  
+**Version:** 1.0  
+**Repository:** `deaduramilade/Remediate-HQ`  
+**Status:** GRC208 Capstone (Group 2) Assurance Baseline — Synthetic Evaluation (`PayBridge NG`)
+
+---
+
+## 1. Purpose & Scope
+
+This Cookie Notice explains how **RemediateHQ** — the Control Evidence and Compliance Assurance Platform built for **GRC208 Capstone (Group 2)** using the fictitious Nigerian FinTech dataset (**PayBridge NG**) — uses strictly necessary HTTP cookies, security tokens, and lightweight interface state.
+
+RemediateHQ does **not** deploy advertising trackers, behavioral profiling pixels, third-party analytics SDKs, or cross-site marketing cookies.
+
+---
+
+## 2. Strictly Necessary Authentication & Edge-Security Cookies
+
+| Cookie / Mechanism | Purpose | Security Attributes | Lifetime & Expiration Rule |
+| :--- | :--- | :--- | :--- |
+| **`rhq_session`** *(configurable via `SESSION_COOKIE_NAME`)* | Identifies an authenticated RemediateHQ session (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, or `SUPER_ADMIN`) on `/api/*` requests and enforces role-based access control and Segregation of Duties (SoD). | `HttpOnly`, `SameSite=Lax`, Path `/`, `Secure` in staging/production (`ENVIRONMENT != "development"`). Never readable by client-side JavaScript. | **Strict Non-Sliding Expiration:**<br>• **Standard Users:** Max **24 hours** (`created_at + 24h`)<br>• **Admins & Super-Admins:** Strict **12 hours** (`created_at + 12h`) |
+| **`rhq_oauth_state`** | Stores cryptographic anti-CSRF state during Google Cloud OAuth 2.0 or Microsoft Entra ID OAuth 2.0 (PKCE `S256`) sign-in/sign-up handshakes. | `HttpOnly`, `SameSite=Lax`, `Secure` in non-dev. Cleared immediately upon `/api/auth/oauth/{provider}/callback` completion. | Short-lived handshake TTL (**10 minutes** max). |
+
+---
+
+## 3. Edge & Identity Provider Cookies
+
+- **Cloudflare Bot Defense & Turnstile:** When Cloudflare Proxy, WAF, and Turnstile (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) are enabled in staging or production, Cloudflare may set strictly necessary anti-bot challenge cookies (e.g., `__cf_bm` / `cf_clearance`) on the `/login` gate before allowing Passwordless Email OTP dispatch or OAuth redirects.
+- **External Identity Providers (Google / Microsoft Entra ID):** Selecting **Continue with Google** or **Continue with Microsoft** redirects users to those providers' consent screens, which are governed by Google's and Microsoft's respective cookie and privacy policies.
+
+---
+
+## 4. UI Theme Preference (Dark Command-Center / Light Enterprise)
+
+RemediateHQ defaults to the **Dark Command-Center** workspace theme and provides an optional **Light Enterprise** toggle in the portal header. Any interface theme selection stored in browser storage applies solely to visual presentation (`rhq-theme` preference) and never contains user credentials, OTP codes, evidence artifacts, or sensitive audit logs.
+
+---
+
+## 5. Session Revocation, Clearing Cookies & Non-Certification Notice
+
+- Clicking **Sign Out** triggers `POST /api/auth/logout`, immediately marking the server-side `user_sessions` record revoked (`revoked_at`) and clearing `rhq_session` (`Max-Age=0`).
+- Super-Admins may also execute a **Session Kill-Switch** (`DELETE /api/grc/super-admin/sessions/{session_id}`), or promote a user role (`PATCH /api/grc/super-admin/users/{user_id}/role`), which immediately invalidates prior 24-hour sessions and forces re-authentication under the 12-hour privileged retention rule.
+- **Capstone Assurance Notice:** RemediateHQ uses fictitious PayBridge NG evaluation records for compliance assurance education and NIST CSF 2.0 control testing. If adapted for live enterprise use under the Nigeria Data Protection Act (NDPA 2023) or other jurisdictions, operators must publish production domain cookie tables and obtain valid consent for any optional non-essential cookies added later.
