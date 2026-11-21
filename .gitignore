@@ -36,6 +36,7 @@ service-account*.json
 *.db-wal
 uploads/
 storage/private/
+**/storage/private/
 tmp/
 
 # Node.js / Next.js dependencies & build artifacts

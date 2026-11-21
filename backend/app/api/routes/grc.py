@@ -284,6 +284,29 @@ def download_protected_attachment(
     return grc_service.authorize_attachment_download(evidence_id, version_number, session)
 
 
+@router.get("/evidence/{evidence_id}/versions/{version_number}/artifact")
+def stream_protected_attachment_artifact(
+    evidence_id: str,
+    version_number: int,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> Response:
+    """Stream protected attachment bytes only after RBAC/owner authorization check."""
+    payload_bytes, media_type, filename = grc_service.download_protected_attachment_bytes(
+        evidence_id,
+        version_number,
+        session,
+    )
+    return Response(
+        content=payload_bytes,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.put("/controls/{control_id}", response_model=ControlDetail)
 def update_control_metadata(
     control_id: str,

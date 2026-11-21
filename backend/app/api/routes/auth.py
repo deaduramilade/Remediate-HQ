@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -43,6 +44,24 @@ def _extract_client_ip(request: Request) -> str:
     if forwarded_for and forwarded_for.strip():
         return forwarded_for.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _validated_app_origin(app_url: str, environment: str) -> str:
+    """Validate public frontend origin before post-OAuth redirect (prevents open redirects)."""
+    cleaned = (app_url or "").strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    is_https = parsed.scheme == "https" and bool(parsed.netloc)
+    is_loopback_http = (
+        parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1")
+    )
+    if is_https or is_loopback_http:
+        return cleaned
+    if environment.strip().lower() == "development":
+        return "http://localhost:3000"
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="NEXT_PUBLIC_APP_URL must be a valid HTTPS or loopback origin.",
+    )
 
 
 def _extract_session_token(request: Request) -> str | None:
@@ -170,7 +189,7 @@ async def oauth_callback(
     )
 
     settings = get_settings()
-    app_url = settings.NEXT_PUBLIC_APP_URL.rstrip("/")
+    app_url = _validated_app_origin(settings.NEXT_PUBLIC_APP_URL, settings.ENVIRONMENT)
     redirect = RedirectResponse(
         url=f"{app_url}/dashboard",
         status_code=status.HTTP_302_FOUND,
