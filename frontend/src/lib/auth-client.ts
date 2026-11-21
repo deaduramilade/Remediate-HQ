@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from "@/lib/api-config";
 import type {
   OAuthInitResponse,
   OtpRequestPayload,
@@ -5,9 +6,6 @@ import type {
   OtpVerifyPayload,
   SessionInfoResponse,
 } from "@/types/grc";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "http://localhost:8000";
 
 export class AuthApiError extends Error {
   status: number;
@@ -41,7 +39,7 @@ async function parseErrorDetail(response: Response): Promise<string> {
 export async function requestEmailOtp(
   payload: OtpRequestPayload
 ): Promise<OtpRequestResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/auth/otp/request`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/otp/request`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -57,7 +55,7 @@ export async function requestEmailOtp(
 export async function verifyEmailOtp(
   payload: OtpVerifyPayload
 ): Promise<SessionInfoResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/auth/otp/verify`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/otp/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -74,7 +72,7 @@ export function getOAuthStartUrl(
   provider: "google" | "microsoft",
   turnstileToken: string
 ): string {
-  return `${API_BASE_URL}/api/auth/oauth/${provider}?turnstile_token=${encodeURIComponent(
+  return `${getApiBaseUrl()}/api/auth/oauth/${provider}?turnstile_token=${encodeURIComponent(
     turnstileToken
   )}`;
 }
@@ -98,7 +96,7 @@ export async function initiateOAuthFlow(
 
 export async function fetchCurrentSession(): Promise<SessionInfoResponse | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/session`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/auth/session`, {
       method: "GET",
       credentials: "include",
     });
@@ -117,7 +115,7 @@ export async function fetchCurrentSession(): Promise<SessionInfoResponse | null>
 }
 
 export async function logoutCurrentSession(): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/auth/logout`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/logout`, {
     method: "POST",
     credentials: "include",
   });
