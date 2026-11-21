@@ -23,6 +23,14 @@ interface EmailOtpFormProps {
   onAuthenticated: (session: SessionInfoResponse) => void;
 }
 
+const PAYBRIDGE_QUICK_PERSONAS = [
+  { label: "Owner (24h)", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
+  { label: "Reviewer (24h)", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
+  { label: "Auditor (24h)", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
+  { label: "Admin (12h)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Johnson" },
+  { label: "Super-Admin (12h)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
+];
+
 export function EmailOtpForm({
   turnstileToken,
   onRequireTurnstileReset,
@@ -249,6 +257,28 @@ export function EmailOtpForm({
       <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
         Rate-limited: max 5 requests / 15m per IP &amp; email
       </p>
+
+      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3 dark:border-slate-800 dark:bg-obsidian-950">
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Quick-Fill PayBridge NG Persona
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {PAYBRIDGE_QUICK_PERSONAS.map((persona) => (
+            <button
+              key={persona.email}
+              type="button"
+              onClick={() => {
+                setEmail(persona.email);
+                setFullName(persona.fullName);
+                setErrorMessage(null);
+              }}
+              className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[10px] font-medium text-slate-700 transition hover:border-emerald-500/40 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-300 dark:hover:text-emerald-300"
+            >
+              {persona.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </form>
   );
 }
