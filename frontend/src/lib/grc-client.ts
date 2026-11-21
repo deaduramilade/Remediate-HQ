@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from "@/lib/api-config";
 import type {
   ActiveSessionRead,
   AttachmentDownloadResponse,
@@ -17,9 +18,6 @@ import type {
   UserSummary,
 } from "@/types/grc";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "http://localhost:8000";
-
 export class GrcApiError extends Error {
   status: number;
 
@@ -31,7 +29,7 @@ export class GrcApiError extends Error {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     credentials: "include",
     headers: {
@@ -289,7 +287,7 @@ export async function downloadComplianceReport(params: {
   if (params.assessment_period) query.set("assessment_period", params.assessment_period);
   if (params.status) query.set("status", params.status);
 
-  const response = await fetch(`${API_BASE_URL}/api/grc/reports/export?${query.toString()}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/grc/reports/export?${query.toString()}`, {
     method: "GET",
     credentials: "include",
   });
