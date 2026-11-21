@@ -16,7 +16,13 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
-from app.db.session import Base, get_engine, get_session_factory
+from app.db.session import (
+    Base,
+    get_engine,
+    get_session_factory,
+    is_placeholder_database_url,
+    validate_database_url,
+)
 from app.models.grc import (
     AuditLog,
     Control,
@@ -28,16 +34,6 @@ from app.models.grc import (
 )
 from app.services.grc_service import _grc_store, _today_wat
 from app.services.session_service import list_directory_users
-
-
-def _is_placeholder_database_url(database_url: str) -> bool:
-    """Return True when DATABASE_URL is blank or uses non-secret .env.example placeholders."""
-    cleaned = database_url.strip().lower()
-    return (
-        not cleaned
-        or "placeholder" in cleaned
-        or "changeme" in cleaned
-    )
 
 
 def validate_seed_dataset() -> dict[str, object]:
@@ -117,16 +113,18 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
     """Idempotently seed PostgreSQL with the PayBridge NG compliance dataset."""
     summary = validate_seed_dataset()
     settings = get_settings()
+    allow_sqlite_test = settings.ENVIRONMENT.lower() in ("test", "testing")
 
-    if _is_placeholder_database_url(settings.DATABASE_URL):
+    if is_placeholder_database_url(settings.DATABASE_URL):
         if strict:
-            raise RuntimeError(
-                "DATABASE_URL is not configured with a live PostgreSQL DSN; cannot run --strict DB seed."
-            )
+            validate_database_url(settings.DATABASE_URL, allow_sqlite_test=allow_sqlite_test)
         return {
             "status": "skipped_no_database_url",
             **summary,
         }
+
+    # Always validate scheme/format even when not strict (so malformed URLs fail loudly)
+    validate_database_url(settings.DATABASE_URL, allow_sqlite_test=allow_sqlite_test)
 
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
@@ -197,6 +195,7 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
                         nist_mapping_explanation=ctl.nist_mapping_explanation,
                         evidence_status=ctl.evidence_status,
                         effectiveness_status=ctl.effectiveness_status,
+                        created_at=ctl.created_at,
                     )
                 )
                 inserted["controls"] += 1
@@ -218,6 +217,7 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
                         expiry_date=ev.expiry_date,
                         status=ev.status,
                         current_version=ev.current_version,
+                        created_at=ev.created_at,
                     )
                 )
                 inserted["evidence_items"] += 1
@@ -296,6 +296,7 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
                         verified_by=resolve_opt_uid(fnd.verified_by),
                         reopen_reason=fnd.reopen_reason,
                         closed_at=fnd.closed_at,
+                        created_at=fnd.created_at,
                     )
                 )
                 inserted["findings"] += 1
@@ -350,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Fail with non-zero exit code if DATABASE_URL is unset or uses placeholders.",
+        help="Fail with non-zero exit code if DATABASE_URL is unset, malformed, or uses placeholders.",
     )
     args = parser.parse_args(argv)
 

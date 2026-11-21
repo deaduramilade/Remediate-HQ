@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     MICROSOFT_REDIRECT_URI: str | None = Field(default=None)
 
     # Private Object Storage (Protected Evidence Attachments)
+    PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
     STORAGE_BUCKET_NAME: str | None = Field(default=None)
     STORAGE_REGION: str = Field(default="auto")
     STORAGE_ENDPOINT_URL: str | None = Field(default=None)

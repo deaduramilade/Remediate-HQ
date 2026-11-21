@@ -3,8 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Uuid as PG_UUID, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
