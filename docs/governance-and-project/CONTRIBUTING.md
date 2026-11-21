@@ -12,11 +12,13 @@ Thank you for contributing to **RemediateHQ** (**GRC208 Capstone Group 2 — Pay
    git pull --ff-only origin main
    git switch -c feat/short-scope-name
    ```
-2. Keep frontend & backend schema contracts aligned between [backend/app/schemas/grc.py](../../backend/app/schemas/grc.py) and [frontend/src/types/grc.ts](../../frontend/src/types/grc.ts).
-3. Run all required checks before opening a PR against `main`:
-   - Backend compile & invariant verification (`python -m py_compile`, `verify_auth.py`, `verify_step3_grc.py`, `verify_step4.py`, `verify_item2.py`)
+2. Keep UI layouts uncluttered and aligned with [charter.md](../../charter.md) and [DESIGN_AND_STRUCTURE.md](../architecture/DESIGN_AND_STRUCTURE.md).
+3. Keep frontend & backend API/schema contracts synchronized across [backend/app/schemas/grc.py](../../backend/app/schemas/grc.py) and [frontend/src/types/grc.ts](../../frontend/src/types/grc.ts).
+4. Run all required checks before opening a PR against `main`:
+   - Backend compile & invariant verification (`python -m py_compile`, `verify_auth.py`, `verify_step3_grc.py`, `verify_step4.py`, `verify_item2.py`, `verify_item3.py`)
    - Frontend typecheck & production build (`npx tsc --noEmit` & `npm run build` inside `frontend/`)
-   - Git hygiene verification (`git status` confirming `.skills/`, `.env*`, and `storage/private/` are untracked).
+   - Git hygiene verification (`git status` confirming `.skills/`, `.env*`, and `storage/private/` are untracked)
+   - Pre-submission gate: walk through all 10 GRC208 PayBridge NG scenarios, verify report parity, and complete E-Campus deliverables before **December 15, 2026, at 11:59 PM WAT**.
 
 ## 2. Non-Negotiable Code & Security Rules
 
