@@ -36,3 +36,36 @@
 | Rejected + Replaced History | `EV-019` | `v1` retained with `Rejected` + mandatory comment beneath `v2` replacement |
 | Accepted Evidence vs. Untested Control | `CTL-02` | `evidence_status = Accepted` while `effectiveness_status = Not Assessed` |
 | Overdue & Reopened CAPA | `FND-04` | Past `due_date`, `status = Reopened`, non-empty `reopen_reason` |
+
+---
+
+## 4. FastAPI HTTP API Reference ([main.py](../../backend/app/main.py))
+
+* **Base Dev Origin:** `http://127.0.0.1:8000` (Swagger OpenAPI docs in development at `/docs`; disabled outside `development`).
+* **Public Endpoints:** `GET /api/health` reports non-sensitive platform & tenant status.
+* **Protected Endpoints:** Every `/api/grc/*` endpoint enforces an active non-sliding `rhq_session` cookie or Bearer token (`401 Unauthorized` when missing/expired/revoked).
+
+### Authentication & Session Endpoints (`/api/auth/*` & `/auth/*`)
+| Method & Path | Access | Behavior & Guarantees |
+| :--- | :--- | :--- |
+| `POST /api/auth/otp/request` | Public + Turnstile | Verifies `turnstile_token`, enforces `5/15m` IP & email rate limit (`429`), generates 6-digit OTP (`10m` TTL), dispatches via Resend/SMTP. |
+| `POST /api/auth/otp/verify` | Public | Constant-time hash verification, `3`-strike lockout (`403`), single-use invalidation (`401`), sets `24h` User / `12h` Admin `HttpOnly; SameSite=Lax` cookie (`Secure` in non-dev). |
+| `GET /api/auth/oauth/{provider}` | Public + Turnstile | `google` or `microsoft`: generates PKCE `S256` challenge & `rhq_oauth_state` cookie (`503` if unconfigured/placeholder). |
+| `GET /api/auth/oauth/{provider}/callback` | Public | Validates `state` vs. cookie (`403` on mismatch), validates redirect origin, provisions new self-signups as `CONTROL_OWNER`, sets session cookie. |
+| `GET /api/auth/session` | Authenticated | Returns active `SessionInfoResponse` (`user`, `ttl_policy_hours`, `remaining_seconds`, `is_non_sliding=true`). |
+| `POST /api/auth/logout` | Authenticated | Revokes server session immediately (`revoked_at`) and expires `rhq_session` cookie (`Max-Age=0`). |
+
+### Compliance Workflow & Governance Endpoints (`/api/grc/*`)
+* **Dashboard & Directory:** `GET /api/grc/dashboard` (filters `owner_id`, `assessment_period`, `status`; returns KPIs, pinned **"Newest Assigned Task & Deadline"**, filtered records, notifications, audit log slice); `GET /api/grc/users`.
+* **Controls Library:** `GET /api/grc/controls`, `POST /api/grc/controls` (`ADMIN`/`SUPER_ADMIN`/`EVIDENCE_REVIEWER`), `PUT /api/grc/controls/{control_id}` (`ADMIN`/`SUPER_ADMIN` metadata edit — never alters `effectiveness_status`).
+* **Evidence Intake, Versions & Protected Downloads:**
+  * `GET /api/grc/evidence`, `POST /api/grc/intake` (multi-modal intake + auto-assignment + Admin/Owner alerts), `PATCH /api/grc/intake/{evidence_id}/assign` (`ADMIN_OWNER_OVERRIDE`).
+  * `POST /api/grc/evidence/{evidence_id}/submissions` (appends `v(n+1)` preserving `v1..vn`), `POST /api/grc/evidence/{evidence_id}/review` (blocks self-approval `403`, requires `reviewer_comment` on rejection `400`, never marks control `Effective`).
+  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/download` (RBAC + owner check -> signed URL & SHA-256 digest, or `403` + `ATTACHMENT_ACCESS_DENIED`).
+  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/artifact` (streams protected binary bytes with `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, or `403` + `ATTACHMENT_ACCESS_DENIED`).
+* **Testing, CAPA, Reports & Consoles:**
+  * `GET/POST /api/grc/testing` (independent testing; blocks owner self-testing `403`).
+  * `GET/POST /api/grc/findings`, `POST /api/grc/findings/{id}/remediate`, `/verify` (triggers `CASE_COMPLETED_WITH_SOLUTION` email to `raised_by`), `/reopen` (blocks owner self-closure/reopen `403`).
+  * `GET /api/grc/reports/export?type=evidence_index|assurance_report&format=csv|pdf` (CWE-1236-safe CSV or `%PDF-1.4` matching live filtered dashboard totals + non-certification disclaimer).
+  * `GET /api/grc/audit-logs`, `GET /api/grc/notifications`, `POST /api/grc/admin/users` (standard roles only; `403` on Admin/Super-Admin targets).
+  * `PATCH /api/grc/super-admin/users/{id}/role` (`SUPER_ADMIN` only; revokes prior 24h sessions), `GET/DELETE /api/grc/super-admin/sessions/{id}`, `GET /api/grc/super-admin/governance`.
