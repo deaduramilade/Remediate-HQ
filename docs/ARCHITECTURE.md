@@ -1,60 +1,53 @@
 # System Architecture & Workflows — RemediateHQ
 
+> **Category:** Architecture & Design · **Repository:** `https://github.com/deaduramilade/Remediate-HQ`  
+> **Scope:** GRC208 Capstone (Group 2) — Fictitious Nigerian FinTech Domain (**PayBridge NG**) mapped to **NIST CSF 2.0**
+
 ## 1. Platform Overview & Objective
-**RemediateHQ** is a centralized Control Evidence and Compliance Assurance Platform built for a fictitious Nigerian FinTech organization (**PayBridge NG**). It connects security controls, responsible owners, multi-modal evidence intake, reviewer decisions, independent control effectiveness testing, corrective actions (CAPA), reporting, and immutable audit trails.
+
+**RemediateHQ** is a centralized Control Evidence and Compliance Assurance Platform designed for **PayBridge NG** to replace fragmented compliance spreadsheets, shared drives, and email chains. It unifies security controls, accountable owners, multi-modal evidence intake, independent review decisions, dedicated operating effectiveness testing, corrective actions (CAPA), filter-exact reporting, and append-only audit logs inside a server-enforced RBAC boundary.
 
 ### Core Compliance Invariants (Non-Negotiable)
-1. **Decoupled Evidence vs. Effectiveness:** Uploading or accepting supporting evidence **must never** automatically mark a control as `Effective`. Controls maintain two separate states: `evidence_status` and `effectiveness_status` (`Not Assessed`, `Effective`, `Ineffective`).
-2. **Segregation of Duties (SoD):** A Control Owner **must never** approve/reject their own evidence or verify closure of their own corrective actions (`current_user.id !== owner_id`), even if they hold an Admin or Super-Admin role.
-3. **Immutable Version Retention:** Replacing rejected or expired evidence must **never** overwrite prior submissions. All previous versions (`v1`, `v2`, ...) and reviewer rejection comments remain permanently viewable.
-4. **No Certification Claims:** Dashboards and exported reports must display a clear notice that the platform supports compliance assurance and audit readiness, and does not automatically certify an organization.
+1. **Decoupled Evidence vs. Effectiveness:** Uploading or accepting supporting evidence **never** automatically marks a control as `Effective`. Controls maintain independent `evidence_status` and `effectiveness_status` (`Not Assessed`, `Effective`, `Ineffective`). For example, `CTL-02` holds `Accepted` evidence while remaining `Not Assessed` until an independent reviewer records a test on `/testing`.
+2. **Server-Side Segregation of Duties (SoD):** A Control Owner **never** approves/rejects their own evidence or verifies/reopens closure of their own findings (`current_user.id !== owner_id -> 403 Forbidden`), even when holding `ADMIN` or `SUPER_ADMIN` privileges.
+3. **Immutable Version Retention:** Replacing rejected or expired evidence appends `v(n+1)` without deleting or mutating prior versions (`v1`, `v2`, ...) or mandatory reviewer rejection comments (`EV-019` baseline).
+4. **No Certification Claims:** Dashboards and CSV/PDF reports display the GRC208 non-certification notice confirming that RemediateHQ supports assurance and audit readiness rather than automatic regulatory certification.
 
 ---
 
-## 2. Tech Stack (Frontend + Backend + Edge)
-* **Edge & Bot Protection:** Cloudflare Proxy + WAF + Cloudflare Turnstile on authentication and OTP endpoints.
-* **Frontend:** Next.js (App Router) + TypeScript + Tailwind CSS + Zod + TanStack Query.
-* **Backend API:** Python (FastAPI + Pydantic + SQLAlchemy) with auto-generated OpenAPI spec.
-* **Database:** PostgreSQL (relational integrity + append-only `audit_logs` table).
-* **Cache / OTP Store:** Redis / PostgreSQL `otp_tokens` table with strict TTLs for 6-digit email OTPs and session expiration tracking.
-* **File Storage:** Private S3-compatible object storage (Cloudflare R2 / AWS S3 / Private Bucket) served strictly via permission-checked signed URLs.
-* **Transactional Email:** Resend / SMTP for OTP delivery and automated workflow notifications.
+## 2. Tech Stack & Runtime Layers
+
+* **Edge & Bot Defense:** Cloudflare Proxy + WAF + Cloudflare Turnstile gate on `/login` validated server-side before Email OTP dispatch or OAuth redirects.
+* **Frontend:** Next.js `15.5.29` (App Router, TypeScript, Tailwind CSS) defaulting to Dark Command-Center (`#090D16` / `#0F1623`) with an accessible Light Enterprise toggle (`#FAFAFA` / `#FFFFFF`).
+* **Backend API:** Python FastAPI + Pydantic v2 + SQLAlchemy 2.0 ORM (`backend/app/main.py`, routers under `/api/auth` and `/api/grc`, compatibility alias under `/auth`).
+* **Database:** PostgreSQL relational schema ([schema.sql](../backend/app/db/schema.sql)) with 9 core tables (`users`, `user_sessions`, `otp_tokens`, `controls`, `evidence_items`, `evidence_versions`, `control_tests`, `findings`, `audit_logs`) + idempotent seeder ([seed.py](../backend/app/db/seed.py)).
+* **Private Object Storage:** Environment-driven private storage layer ([storage_service.py](../backend/app/services/storage_service.py)) supporting S3/Cloudflare R2 config or a fail-closed private local directory (`PRIVATE_STORAGE_DIR=storage/private`), filename sanitization, MIME/extension allowlists, size bounds, SHA-256 checksums, and RBAC-authorized binary downloads.
+* **Transactional Email:** Resend API or SMTP (`EMAIL_PROVIDER`, `RESEND_API_KEY`, `SMTP_*`) with non-secret local development logging when no live provider key is configured.
 
 ---
 
-## 3. Role Hierarchy & Session Retention Rules
+## 3. Role Hierarchy & Non-Sliding Session Policy
 
 | Role Tier | Scope & Privileges | Max Session Lifetime |
 | :--- | :--- | :--- |
-| **Consumer / Standard User** (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`) | Operates within assigned GRC role. Owners submit evidence/CAPA proof; Reviewers request/review evidence, run tests, verify/reopen findings; Auditors have read-only access across records and audit trails. | **24 Hours Max** (`created_at + 24h`) |
-| **Admin** (`ADMIN`) | Full GRC oversight, override auto-assigned tasks, create/edit controls, invite/manage standard users, view full audit logs. Still blocked by SoD from approving own controls. | **12 Hours Strict** (`created_at + 12h`) |
-| **Super-Admin** (`SUPER_ADMIN`) | Dedicated Super-Admin console: promote/revoke Admins, manage global RBAC policies, configure Cloudflare/SSO/OTP settings, force-terminate active user sessions, view/export global audit logs. | **12 Hours Strict** (`created_at + 12h`) |
+| **Standard User** (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`) | `CONTROL_OWNER` submits intake/evidence and CAPA proof; `EVIDENCE_REVIEWER` requests/reviews evidence, executes `/testing`, and verifies/reopens CAPAs; `READ_ONLY_AUDITOR` inspects all records, exports, and audit trails read-only. | **24 Hours Max** (`created_at + 24h`, non-sliding) |
+| **Admin** (`ADMIN`) | Case triage (`/admin`), manual owner overrides, control library creation/editing, standard user provisioning (`CONTROL_OWNER`/`EVIDENCE_REVIEWER`/`READ_ONLY_AUDITOR`), and full audit trail access. Still bound by SoD (`403`) on self-owned controls. | **12 Hours Strict** (`created_at + 12h`, non-sliding) |
+| **Super-Admin** (`SUPER_ADMIN`) | Dedicated `/super-admin` governance console: promote/demote any role (immediately revoking prior 24h sessions), inspect/kill-switch active sessions, and audit Turnstile/OTP/OAuth/cookie posture. | **12 Hours Strict** (`created_at + 12h`, non-sliding) |
 
 ---
 
-## 4. Intelligent Task Auto-Assignment Algorithm
-When a new case, evidence request, or control issue is submitted:
-1. **Domain & NIST Tag Classification:** Match the control/case category (`Access Management`, `Asset Management`, `Backups`, `Incident Handling`, `Governance`) and NIST CSF 2.0 code (`PR.AA`, `PR.DS`, `ID.AM`, `RS.MA`, `GV.SC`, etc.) against eligible domain owners.
-2. **Load Balancing Tie-Breaker:** Among eligible owners mapped to that domain, select the owner with the fewest currently open/overdue tasks (`status IN ('Requested', 'Rejected', 'Open', 'Reopened')`).
-3. **Admin Override:** Admins and Super-Admins can reassign any task manually; overrides are logged to `audit_logs`.
+## 4. Intelligent Task Auto-Assignment & Notifications
 
----
+### Auto-Assignment (`_auto_assign_owner_locked`)
+1. **Domain Match:** Matches the control's domain (`Access Management`, `Asset Management`, `Backups`, `Incident Handling`, `Governance`) against active `CONTROL_OWNER` accounts matching `domain_specialty`.
+2. **Workload Tie-Breaker:** Selects the matching owner with the lowest active workload (`evidence_items` in `Requested`/`Rejected`/`Expired` + `findings` in `Open`/`Reopened`), breaking ties deterministically.
+3. **Admin Override:** Admins/Super-Admins can override ownership via `/admin` (`PATCH /api/grc/intake/{evidence_id}/assign`); overrides log `ADMIN_OWNER_OVERRIDE` and update notifications.
 
-## 5. Automated Email & In-App Notification Matrix
-
-| Trigger Event | Recipients | Delivery & Payload |
+### Automated Notification Matrix
+| Trigger Type | Recipients | Purpose & Delivery |
 | :--- | :--- | :--- |
-| **1. New Case / Issue Received & Assigned** | **All Admins & Super-Admins** | Immediate email alert with Case ID, Title, Submitted By, Auto-Assigned Owner, Severity, and direct link to Admin Triage. |
-| **2. Task Designated to Owner** | **Designated Responsible Owner** | Immediate email + **pinned "Newest Assigned Task & Deadline" card** at the top of the User Dashboard showing task title, control ID, and deadline countdown. |
-| **3. Evidence Rejected or Finding Reopened** | **Responsible Owner** | Immediate email containing the Reviewer's mandatory reason, retained version number, and remediation deadline. |
-| **4. Case Treated & Completed** | **Original Submitter / Uploader** | Automated completion email confirming the case is closed, including the **verified solution / corrective action summary** and test outcome. |
-
----
-
-## 6. End-to-End Workflows (GRC208 Demo Flows)
-1. **Control Creation:** Admin/Compliance Manager creates a control, assigns an owner, maps NIST CSF 2.0 outcome + rationale.
-2. **Multi-Modal Intake & Evidence Request:** User/Reviewer submits a case or requests evidence (description, assessment period, deadline). Owner submits via structured entry, file attachment, and/or validated `https://` link.
-3. **Review & Version Preservation:** Reviewer inspects artifact. If rejected, a written reason is required. Owner uploads replacement `v2` while `v1` and rejection comments stay visible in the timeline.
-4. **Dedicated Control Testing (`/testing`):** Separate page from evidence review. Reviewer logs `test_procedure`, `sample_examined`, `expected_result`, `actual_result`, and `conclusion` (`Effective` or `Ineffective`).
-5. **Findings & CAPA (`/findings`):** Failed tests raise findings with severity, recommendations/corrective action, and deadline. Owner uploads remediation proof. Reviewer either **Verifies & Closes** (triggering automated completion email with solution to original submitter) or **Reopens** with a reason if inadequate.
-6. **Reporting & Exports (`/reports`):** Generates Evidence Index and Assurance Report (CSV/PDF) directly from live DB aggregations so exported counts match dashboard totals 100%.
+| `NEW_CASE_ASSIGNED` | **All `ADMIN` & `SUPER_ADMIN` accounts** | Immediate email + dashboard log alert when new intake, failed-test CAPA, or finding arrives. |
+| `TASK_DESIGNATED_TO_OWNER` | **Designated Owner** (`owner_id`) | Immediate email + pinned **"Newest Assigned Task & Deadline"** card on `/dashboard`. |
+| `EVIDENCE_REJECTED` | **Responsible Owner** | Mandatory rejection reason + version preservation notice (`EV-019` workflow). |
+| `FINDING_REOPENED` | **Responsible Owner** | Mandatory `reopen_reason` + overdue CAPA warning (`FND-04` workflow). |
+| `CASE_COMPLETED_WITH_SOLUTION` | **Original Submitter (`raised_by`)** | Automated closure email containing the verifier identity and verified corrective solution. |
