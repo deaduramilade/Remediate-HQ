@@ -253,6 +253,8 @@ class MultiModalIntakeRequest(BaseModel):
     entry_notes: str | None = None
     external_link: str | None = None
     original_filename: str | None = Field(default=None, max_length=255)
+    attachment_content_base64: str | None = None
+    attachment_mime_type: str | None = Field(default=None, max_length=120)
     preferred_owner_id: UUID | None = None
 
 
@@ -270,6 +272,8 @@ class EvidenceSubmissionCreate(BaseModel):
     entry_notes: str | None = None
     external_link: str | None = None
     original_filename: str | None = Field(default=None, max_length=255)
+    attachment_content_base64: str | None = None
+    attachment_mime_type: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def require_at_least_one_modality(self) -> "EvidenceSubmissionCreate":
@@ -402,6 +406,8 @@ class FindingRemediateRequest(BaseModel):
     remediation_notes: str = Field(..., min_length=10)
     remediation_link: str | None = None
     remediation_filename: str | None = Field(default=None, max_length=255)
+    attachment_content_base64: str | None = None
+    attachment_mime_type: str | None = Field(default=None, max_length=120)
 
 
 class FindingVerifyRequest(BaseModel):
@@ -572,3 +578,4 @@ class AttachmentDownloadResponse(BaseModel):
     signed_download_url: str
     expires_in_seconds: int
     authorized_role: UserRole
+    sha256_digest: str | None = None

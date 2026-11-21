@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.security import PRIVILEGED_ROLES, compute_session_expiry
-from app.db.session import get_session_factory
+from app.db.session import Base, get_engine, get_session_factory, is_placeholder_database_url
 from app.models.grc import AuditLog, OtpToken, User, UserSession
 from app.schemas.grc import (
     ActiveSessionRead,
@@ -200,12 +200,57 @@ def _is_dev_environment(settings: Settings) -> bool:
     return settings.ENVIRONMENT.strip().lower() == "development"
 
 
+def _is_placeholder_secret(value: str | None, *, extra_prefixes: tuple[str, ...] = ()) -> bool:
+    if not value or not value.strip():
+        return True
+    lowered = value.strip().lower()
+    if any(lowered.startswith(prefix.lower()) for prefix in extra_prefixes):
+        return True
+    return any(
+        marker in lowered
+        for marker in ("placeholder", "replace_with", "changeme", "dummy", "<", ">")
+    )
+
+
 def _has_real_turnstile_secret(settings: Settings) -> bool:
-    secret = settings.CLOUDFLARE_TURNSTILE_SECRET_KEY
-    if not secret:
-        return False
-    cleaned = secret.strip()
-    return bool(cleaned) and not cleaned.endswith("_dummy_secret")
+    return not _is_placeholder_secret(settings.CLOUDFLARE_TURNSTILE_SECRET_KEY)
+
+
+def _oauth_secret_ok(secret: str | None, *, require_present: bool) -> bool:
+    if secret is None:
+        return not require_present
+    return not _is_placeholder_secret(secret)
+
+
+def _is_google_oauth_configured(settings: Settings, *, require_secret: bool = True) -> bool:
+    return (
+        not _is_placeholder_secret(settings.GOOGLE_CLIENT_ID, extra_prefixes=("your-google-",))
+        and _oauth_secret_ok(settings.GOOGLE_CLIENT_SECRET, require_present=require_secret)
+        and bool(settings.GOOGLE_REDIRECT_URI and settings.GOOGLE_REDIRECT_URI.strip())
+    )
+
+
+def _is_microsoft_oauth_configured(settings: Settings, *, require_secret: bool = True) -> bool:
+    return (
+        not _is_placeholder_secret(
+            settings.MICROSOFT_CLIENT_ID,
+            extra_prefixes=("00000000-0000-0000-0000-000000000000",),
+        )
+        and _oauth_secret_ok(settings.MICROSOFT_CLIENT_SECRET, require_present=require_secret)
+        and bool(settings.MICROSOFT_REDIRECT_URI and settings.MICROSOFT_REDIRECT_URI.strip())
+    )
+
+
+def _require_non_dev_session_secret(settings: Settings) -> None:
+    """Fail closed in staging/production when SESSION_SECRET_KEY is missing or a placeholder."""
+    env = settings.ENVIRONMENT.strip().lower()
+    if env in ("development", "dev", "local", "test", "testing"):
+        return
+    if _is_placeholder_secret(settings.SESSION_SECRET_KEY):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SESSION_SECRET_KEY must be configured cleanly in non-development environments.",
+        )
 
 
 def _get_otp_pepper(settings: Settings) -> bytes:
@@ -243,8 +288,8 @@ def mask_email(email: str) -> str:
 def _open_db_session(settings: Settings) -> Session | None:
     """Return an active SQLAlchemy session if DATABASE_URL is configured and reachable."""
     db_url = settings.DATABASE_URL
-    if not db_url or "db_user_placeholder" in db_url:
-        if _is_dev_environment(settings):
+    if is_placeholder_database_url(db_url):
+        if _is_dev_environment(settings) or settings.ENVIRONMENT.strip().lower() in ("test", "testing"):
             return None
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -252,6 +297,7 @@ def _open_db_session(settings: Settings) -> Session | None:
         )
 
     try:
+        Base.metadata.create_all(bind=get_engine())
         factory = get_session_factory()
         return factory()
     except (RuntimeError, SQLAlchemyError) as exc:
@@ -797,6 +843,7 @@ def create_user_session(
 ) -> tuple[str, SessionInfoResponse]:
     """Create a strict non-sliding session (24h Standard User vs. 12h Admin/Super-Admin)."""
     settings = get_settings()
+    _require_non_dev_session_secret(settings)
     user = _resolve_or_provision_user(email=email, full_name=full_name)
     now = datetime.now(timezone.utc)
     expires_at = compute_session_expiry(user.role, now)
@@ -888,6 +935,7 @@ def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
         )
 
     settings = get_settings()
+    _require_non_dev_session_secret(settings)
     token_hash = _hash_session_token(raw_token.strip())
     now = datetime.now(timezone.utc)
 
@@ -1122,21 +1170,15 @@ def build_oauth_authorization_redirect(
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
 
     if provider == "google":
-        client_id = settings.GOOGLE_CLIENT_ID
-        redirect_uri = settings.GOOGLE_REDIRECT_URI
-        if (
-            not client_id
-            or client_id.startswith("your-google-")
-            or not redirect_uri
-        ):
+        if not _is_google_oauth_configured(settings, require_secret=not _is_dev_environment(settings)):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Google OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_REDIRECT_URI.",
+                detail="Google OAuth is not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI.",
             )
         auth_base = "https://accounts.google.com/o/oauth2/v2/auth"
         params = {
-            "client_id": client_id,
-            "redirect_uri": redirect_uri,
+            "client_id": settings.GOOGLE_CLIENT_ID or "",
+            "redirect_uri": settings.GOOGLE_REDIRECT_URI or "",
             "response_type": "code",
             "scope": "openid email profile",
             "state": state,
@@ -1146,22 +1188,16 @@ def build_oauth_authorization_redirect(
             "prompt": "select_account",
         }
     else:
-        client_id = settings.MICROSOFT_CLIENT_ID
-        redirect_uri = settings.MICROSOFT_REDIRECT_URI
-        if (
-            not client_id
-            or client_id == "00000000-0000-0000-0000-000000000000"
-            or not redirect_uri
-        ):
+        if not _is_microsoft_oauth_configured(settings, require_secret=not _is_dev_environment(settings)):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Microsoft Entra ID OAuth is not configured. Set MICROSOFT_CLIENT_ID and MICROSOFT_REDIRECT_URI.",
+                detail="Microsoft Entra ID OAuth is not configured. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, and MICROSOFT_REDIRECT_URI.",
             )
         tenant = settings.MICROSOFT_TENANT_ID or "common"
         auth_base = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
         params = {
-            "client_id": client_id,
-            "redirect_uri": redirect_uri,
+            "client_id": settings.MICROSOFT_CLIENT_ID or "",
+            "redirect_uri": settings.MICROSOFT_REDIRECT_URI or "",
             "response_type": "code",
             "scope": "openid email profile User.Read",
             "state": state,
@@ -1211,10 +1247,10 @@ async def exchange_oauth_callback(
         )
 
     if provider == "google":
-        if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET or not settings.GOOGLE_REDIRECT_URI:
+        if not _is_google_oauth_configured(settings):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Google OAuth credentials are incomplete.",
+                detail="Google OAuth credentials are incomplete or use placeholders.",
             )
         token_status, token_body = await _http_request_json(
             "POST",
@@ -1254,14 +1290,10 @@ async def exchange_oauth_callback(
         return create_user_session(email=email, auth_provider="GOOGLE", full_name=full_name)
 
     # Microsoft Entra ID
-    if (
-        not settings.MICROSOFT_CLIENT_ID
-        or not settings.MICROSOFT_CLIENT_SECRET
-        or not settings.MICROSOFT_REDIRECT_URI
-    ):
+    if not _is_microsoft_oauth_configured(settings):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Microsoft Entra ID OAuth credentials are incomplete.",
+            detail="Microsoft Entra ID OAuth credentials are incomplete or use placeholders.",
         )
     tenant = settings.MICROSOFT_TENANT_ID or "common"
     token_status, token_body = await _http_request_json(
@@ -1604,16 +1636,8 @@ def get_governance_status() -> GovernanceStatusResponse:
     else:
         turnstile_mode = "disabled_missing_key"
 
-    google_ready = bool(
-        settings.GOOGLE_CLIENT_ID
-        and not settings.GOOGLE_CLIENT_ID.startswith("your-google-")
-        and settings.GOOGLE_REDIRECT_URI
-    )
-    microsoft_ready = bool(
-        settings.MICROSOFT_CLIENT_ID
-        and settings.MICROSOFT_CLIENT_ID != "00000000-0000-0000-0000-000000000000"
-        and settings.MICROSOFT_REDIRECT_URI
-    )
+    google_ready = _is_google_oauth_configured(settings)
+    microsoft_ready = _is_microsoft_oauth_configured(settings)
     active_count = sum(1 for s in list_all_sessions() if not s.is_revoked)
     secure_flag = "Secure; " if not _is_dev_environment(settings) else ""
     return GovernanceStatusResponse(

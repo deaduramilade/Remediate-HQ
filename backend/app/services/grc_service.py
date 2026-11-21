@@ -11,6 +11,9 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import (
@@ -18,9 +21,25 @@ from app.core.security import (
     enforce_segregation_of_duties,
     validate_https_evidence_url,
 )
+from app.db.session import (
+    Base,
+    get_engine,
+    get_session_factory,
+    has_configured_database_url,
+)
+from app.models.grc import (
+    AuditLog,
+    Control,
+    ControlTest,
+    EvidenceItem,
+    EvidenceVersion,
+    Finding,
+    User,
+)
 from app.schemas.grc import (
     AttachmentDownloadResponse,
     AuditLogRead,
+    AuthenticatedUserRead,
     ControlCreate,
     ControlDetail,
     ControlDomain,
@@ -56,6 +75,12 @@ from app.services.session_service import (
     _memory_store,
     list_directory_users,
     send_transactional_email,
+)
+from app.services.storage_service import (
+    build_signed_download_url,
+    get_stored_attachment_digest,
+    read_private_attachment,
+    store_private_attachment,
 )
 
 
@@ -520,6 +545,372 @@ class _GrcStore:
 _grc_store = _GrcStore()
 
 
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _open_grc_db_session() -> Session | None:
+    """Open a validated SQLAlchemy session when DATABASE_URL is configured."""
+    settings = get_settings()
+    if not has_configured_database_url():
+        if settings.ENVIRONMENT.strip().lower() in ("development", "dev", "local", "test", "testing"):
+            return None
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="DATABASE_URL must be configured in non-development environments.",
+        )
+    try:
+        engine = get_engine()
+        Base.metadata.create_all(bind=engine)
+        return get_session_factory()()
+    except (RuntimeError, SQLAlchemyError) as exc:
+        if settings.ENVIRONMENT.strip().lower() in ("development", "dev", "local"):
+            return None
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Compliance database unavailable: {exc}",
+        ) from exc
+
+
+def _ensure_db_user_row(
+    db: Session,
+    user_id: UUID | None,
+    users_by_id: dict[UUID, UserSummary],
+    fallback_user: AuthenticatedUserRead | None = None,
+) -> None:
+    """Ensure a referenced user row exists in PostgreSQL/SQLite before inserting FK rows."""
+    if user_id is None or db.get(User, user_id) is not None:
+        return
+    u = users_by_id.get(user_id)
+    if u is not None:
+        existing_email = db.scalar(select(User).where(User.email == u.email))
+        if existing_email is None:
+            db.add(
+                User(
+                    id=u.id,
+                    email=u.email,
+                    full_name=u.full_name,
+                    role=u.role,
+                    domain_specialty=u.domain_specialty,
+                    is_active=True,
+                )
+            )
+            db.flush()
+    elif fallback_user is not None and fallback_user.id == user_id:
+        existing_email = db.scalar(select(User).where(User.email == fallback_user.email))
+        if existing_email is None:
+            db.add(
+                User(
+                    id=fallback_user.id,
+                    email=fallback_user.email,
+                    full_name=fallback_user.full_name,
+                    role=fallback_user.role,
+                    domain_specialty=fallback_user.domain_specialty,
+                    is_active=True,
+                )
+            )
+            db.flush()
+
+
+def _hydrate_store_from_db_locked(db: Session) -> None:
+    """Load controls, evidence, versions, tests, findings, and audit logs from DB into _grc_store."""
+    db_users = {u.id: u for u in db.execute(select(User)).scalars().all()}
+    versions_by_ev: dict[str, list[_EvidenceVersionRecord]] = {}
+    for v in db.execute(
+        select(EvidenceVersion).order_by(EvidenceVersion.version_number.asc())
+    ).scalars().all():
+        versions_by_ev.setdefault(v.evidence_id, []).append(
+            _EvidenceVersionRecord(
+                id=v.id,
+                evidence_id=v.evidence_id,
+                version_number=v.version_number,
+                submission_type=v.submission_type,  # type: ignore[arg-type]
+                entry_notes=v.entry_notes,
+                external_link=v.external_link,
+                storage_key=v.storage_key,
+                original_filename=v.original_filename,
+                submitted_by=v.submitted_by,
+                submitted_at=_ensure_utc(v.submitted_at),
+                review_decision=v.review_decision,  # type: ignore[arg-type]
+                reviewer_id=v.reviewer_id,
+                reviewer_comment=v.reviewer_comment,
+                reviewed_at=_ensure_utc(v.reviewed_at) if v.reviewed_at else None,
+            )
+        )
+
+    _grc_store.controls.clear()
+    for c in db.execute(select(Control)).scalars().all():
+        _grc_store.controls[c.id] = _ControlRecord(
+            id=c.id,
+            title=c.title,
+            domain=c.domain,  # type: ignore[arg-type]
+            objective=c.objective,
+            owner_id=c.owner_id,
+            review_frequency=c.review_frequency,
+            regulatory_reference=c.regulatory_reference,
+            nist_csf_code=c.nist_csf_code,
+            nist_mapping_explanation=c.nist_mapping_explanation,
+            evidence_status=c.evidence_status,  # type: ignore[arg-type]
+            effectiveness_status=c.effectiveness_status,  # type: ignore[arg-type]
+            created_at=_ensure_utc(c.created_at),
+        )
+
+    _grc_store.evidence.clear()
+    for e in db.execute(select(EvidenceItem)).scalars().all():
+        _grc_store.evidence[e.id] = _EvidenceItemRecord(
+            id=e.id,
+            control_id=e.control_id,
+            title=e.title,
+            description=e.description,
+            assessment_period=e.assessment_period,
+            requested_by=e.requested_by,
+            owner_id=e.owner_id,
+            due_date=e.due_date,
+            expiry_date=e.expiry_date,
+            status=e.status,  # type: ignore[arg-type]
+            current_version=e.current_version,
+            created_at=_ensure_utc(e.created_at),
+            versions=versions_by_ev.get(e.id, []),
+        )
+
+    _grc_store.tests.clear()
+    for t in db.execute(select(ControlTest)).scalars().all():
+        _grc_store.tests[t.id] = _ControlTestRecord(
+            id=t.id,
+            control_id=t.control_id,
+            evidence_id=t.evidence_id,
+            tested_by=t.tested_by,
+            test_procedure=t.test_procedure,
+            sample_examined=t.sample_examined,
+            expected_result=t.expected_result,
+            actual_result=t.actual_result,
+            conclusion=t.conclusion,  # type: ignore[arg-type]
+            tested_at=_ensure_utc(t.tested_at),
+        )
+
+    _grc_store.findings.clear()
+    for f in db.execute(select(Finding)).scalars().all():
+        _grc_store.findings[f.id] = _FindingRecord(
+            id=f.id,
+            control_id=f.control_id,
+            control_test_id=f.control_test_id,
+            title=f.title,
+            severity=f.severity,  # type: ignore[arg-type]
+            raised_by=f.raised_by,
+            owner_id=f.owner_id,
+            corrective_action_plan=f.corrective_action_plan,
+            recommendations=f.recommendations,
+            due_date=f.due_date,
+            status=f.status,  # type: ignore[arg-type]
+            created_at=_ensure_utc(f.created_at),
+            remediation_notes=f.remediation_notes,
+            remediation_storage_key=f.remediation_storage_key,
+            remediation_link=f.remediation_link,
+            verified_by=f.verified_by,
+            reopen_reason=f.reopen_reason,
+            closed_at=_ensure_utc(f.closed_at) if f.closed_at else None,
+        )
+
+    _grc_store.audit_logs.clear()
+    for a in db.execute(select(AuditLog).order_by(AuditLog.created_at.asc())).scalars().all():
+        actor_name = db_users[a.actor_id].full_name if a.actor_id in db_users else "System"
+        _grc_store.audit_logs.append(
+            _AuditRecord(
+                id=a.id,
+                actor_id=a.actor_id,
+                actor_name=actor_name,
+                actor_role=a.actor_role,
+                action=a.action,
+                target_type=a.target_type,
+                target_id=a.target_id,
+                summary=a.summary,
+                created_at=_ensure_utc(a.created_at),
+            )
+        )
+
+
+def _ensure_db_seeded_and_hydrated_locked(db: Session) -> None:
+    """Seed PayBridge NG baseline into empty DB once, then hydrate runtime store."""
+    seed_users = list_directory_users()
+    user_id_map: dict[UUID, UUID] = {}
+    for u in seed_users:
+        existing = db.scalar(select(User).where((User.id == u.id) | (User.email == u.email)))
+        if existing is None:
+            db.add(
+                User(
+                    id=u.id,
+                    email=u.email,
+                    full_name=u.full_name,
+                    role=u.role,
+                    domain_specialty=u.domain_specialty,
+                    is_active=True,
+                )
+            )
+            user_id_map[u.id] = u.id
+        else:
+            user_id_map[u.id] = existing.id
+    db.flush()
+
+    control_count = int(db.scalar(select(func.count()).select_from(Control)) or 0)
+    if control_count == 0:
+        if not _grc_store.controls:
+            _grc_store._seed_paybridge_dataset_locked()
+
+        def ruid(uid: UUID) -> UUID:
+            return user_id_map.get(uid, uid)
+
+        def ropt(uid: UUID | None) -> UUID | None:
+            return None if uid is None else ruid(uid)
+
+        for c in _grc_store.controls.values():
+            db.add(
+                Control(
+                    id=c.id,
+                    title=c.title,
+                    domain=c.domain,
+                    objective=c.objective,
+                    owner_id=ruid(c.owner_id),
+                    review_frequency=c.review_frequency,
+                    regulatory_reference=c.regulatory_reference,
+                    nist_csf_code=c.nist_csf_code,
+                    nist_mapping_explanation=c.nist_mapping_explanation,
+                    evidence_status=c.evidence_status,
+                    effectiveness_status=c.effectiveness_status,
+                    created_at=c.created_at,
+                )
+            )
+        db.flush()
+
+        for e in _grc_store.evidence.values():
+            db.add(
+                EvidenceItem(
+                    id=e.id,
+                    control_id=e.control_id,
+                    title=e.title,
+                    description=e.description,
+                    assessment_period=e.assessment_period,
+                    requested_by=ruid(e.requested_by),
+                    owner_id=ruid(e.owner_id),
+                    due_date=e.due_date,
+                    expiry_date=e.expiry_date,
+                    status=e.status,
+                    current_version=e.current_version,
+                    created_at=e.created_at,
+                )
+            )
+        db.flush()
+
+        for e in _grc_store.evidence.values():
+            for v in e.versions:
+                db.add(
+                    EvidenceVersion(
+                        id=v.id,
+                        evidence_id=v.evidence_id,
+                        version_number=v.version_number,
+                        submission_type=v.submission_type,
+                        entry_notes=v.entry_notes,
+                        external_link=v.external_link,
+                        storage_key=v.storage_key,
+                        original_filename=v.original_filename,
+                        submitted_by=ruid(v.submitted_by),
+                        submitted_at=v.submitted_at,
+                        review_decision=v.review_decision,
+                        reviewer_id=ropt(v.reviewer_id),
+                        reviewer_comment=v.reviewer_comment,
+                        reviewed_at=v.reviewed_at,
+                    )
+                )
+        db.flush()
+
+        for t in _grc_store.tests.values():
+            db.add(
+                ControlTest(
+                    id=t.id,
+                    control_id=t.control_id,
+                    evidence_id=t.evidence_id,
+                    tested_by=ruid(t.tested_by),
+                    test_procedure=t.test_procedure,
+                    sample_examined=t.sample_examined,
+                    expected_result=t.expected_result,
+                    actual_result=t.actual_result,
+                    conclusion=t.conclusion,
+                    tested_at=t.tested_at,
+                )
+            )
+        db.flush()
+
+        for f in _grc_store.findings.values():
+            db.add(
+                Finding(
+                    id=f.id,
+                    control_id=f.control_id,
+                    control_test_id=f.control_test_id,
+                    title=f.title,
+                    severity=f.severity,
+                    raised_by=ruid(f.raised_by),
+                    owner_id=ruid(f.owner_id),
+                    corrective_action_plan=f.corrective_action_plan,
+                    recommendations=f.recommendations,
+                    due_date=f.due_date,
+                    status=f.status,
+                    remediation_notes=f.remediation_notes,
+                    remediation_storage_key=f.remediation_storage_key,
+                    remediation_link=f.remediation_link,
+                    verified_by=ropt(f.verified_by),
+                    reopen_reason=f.reopen_reason,
+                    closed_at=f.closed_at,
+                    created_at=f.created_at,
+                )
+            )
+
+        for a in _grc_store.audit_logs:
+            db.add(
+                AuditLog(
+                    id=a.id,
+                    actor_id=ropt(a.actor_id),
+                    actor_role=a.actor_role,
+                    action=a.action,
+                    target_type=a.target_type,
+                    target_id=a.target_id,
+                    summary=a.summary,
+                    created_at=a.created_at,
+                )
+            )
+        db.commit()
+    else:
+        db.commit()
+
+    _hydrate_store_from_db_locked(db)
+
+
+def _refresh_store_from_db_locked() -> None:
+    """Hydrate _grc_store from live SQLAlchemy database when configured."""
+    db = _open_grc_db_session()
+    if db is not None:
+        try:
+            _ensure_db_seeded_and_hydrated_locked(db)
+        finally:
+            db.close()
+
+
+def _add_audit_log_db(db: Session | None, record: _AuditRecord) -> None:
+    """Stage an AuditLog ORM row when database persistence is active."""
+    if db is None:
+        return
+    db.add(
+        AuditLog(
+            id=record.id,
+            actor_id=record.actor_id,
+            actor_role=record.actor_role,
+            action=record.action,
+            target_type=record.target_type,
+            target_id=record.target_id[:40],
+            summary=record.summary,
+            created_at=record.created_at,
+        )
+    )
+
+
 def _user_lookup() -> dict[UUID, UserSummary]:
     return {u.id: u for u in list_directory_users()}
 
@@ -795,13 +1186,11 @@ def get_dashboard_summary(
     status_filter: str | None = None,
 ) -> DashboardSummaryResponse:
     """Compute role-aware dashboard KPIs, pinned task, and filtered GRC records."""
-    users_by_id = _user_lookup()
     today = _today_wat()
 
-    with _memory_store.lock:
-        pass  # ensure directory synced
-
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
         all_controls = [
             _serialize_control(c, users_by_id)
             for c in sorted(_grc_store.controls.values(), key=lambda x: x.id)
@@ -924,8 +1313,9 @@ def list_controls(
     effectiveness_status: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[ControlDetail]:
-    users_by_id = _user_lookup()
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
         rows = [
             _serialize_control(c, users_by_id)
             for c in sorted(_grc_store.controls.values(), key=lambda x: x.id)
@@ -951,28 +1341,30 @@ def create_control(payload: ControlCreate, session: SessionInfoResponse) -> Cont
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned owner not found.")
 
     with _grc_store.lock:
-        ctl_id = payload.id.strip().upper() if payload.id else f"CTL-{len(_grc_store.controls) + 1:02d}"
-        if ctl_id in _grc_store.controls:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Control {ctl_id} already exists.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ctl_id = payload.id.strip().upper() if payload.id else f"CTL-{len(_grc_store.controls) + 1:02d}"
+            if ctl_id in _grc_store.controls:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Control {ctl_id} already exists.")
 
-        now = datetime.now(timezone.utc)
-        rec = _ControlRecord(
-            id=ctl_id,
-            title=payload.title.strip(),
-            domain=payload.domain,
-            objective=payload.objective.strip(),
-            owner_id=payload.owner_id,
-            review_frequency=payload.review_frequency.strip(),
-            regulatory_reference=payload.regulatory_reference.strip(),
-            nist_csf_code=payload.nist_csf_code.strip().upper(),
-            nist_mapping_explanation=payload.nist_mapping_explanation.strip(),
-            evidence_status="Requested",
-            effectiveness_status="Not Assessed",
-            created_at=now,
-        )
-        _grc_store.controls[ctl_id] = rec
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            now = datetime.now(timezone.utc)
+            rec = _ControlRecord(
+                id=ctl_id,
+                title=payload.title.strip(),
+                domain=payload.domain,
+                objective=payload.objective.strip(),
+                owner_id=payload.owner_id,
+                review_frequency=payload.review_frequency.strip(),
+                regulatory_reference=payload.regulatory_reference.strip(),
+                nist_csf_code=payload.nist_csf_code.strip().upper(),
+                nist_mapping_explanation=payload.nist_mapping_explanation.strip(),
+                evidence_status="Requested",
+                effectiveness_status="Not Assessed",
+                created_at=now,
+            )
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -983,8 +1375,38 @@ def create_control(payload: ControlCreate, session: SessionInfoResponse) -> Cont
                 summary=f"Registered control {ctl_id} ({rec.nist_csf_code}) assigned to {users_by_id[payload.owner_id].full_name}.",
                 created_at=now,
             )
-        )
-        return _serialize_control(rec, users_by_id)
+            if db is not None:
+                _ensure_db_user_row(db, payload.owner_id, users_by_id)
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db.add(
+                    Control(
+                        id=rec.id,
+                        title=rec.title,
+                        domain=rec.domain,
+                        objective=rec.objective,
+                        owner_id=rec.owner_id,
+                        review_frequency=rec.review_frequency,
+                        regulatory_reference=rec.regulatory_reference,
+                        nist_csf_code=rec.nist_csf_code,
+                        nist_mapping_explanation=rec.nist_mapping_explanation,
+                        evidence_status=rec.evidence_status,
+                        effectiveness_status=rec.effectiveness_status,
+                        created_at=rec.created_at,
+                    )
+                )
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            _grc_store.controls[ctl_id] = rec
+            _grc_store.audit_logs.append(audit_rec)
+            return _serialize_control(rec, users_by_id)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 def list_evidence_items(
@@ -992,9 +1414,10 @@ def list_evidence_items(
     assessment_period: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[EvidenceItemRead]:
-    users_by_id = _user_lookup()
     today = _today_wat()
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
         rows = [
             _serialize_evidence(e, _grc_store.controls, users_by_id, today)
             for e in sorted(_grc_store.evidence.values(), key=lambda x: x.created_at, reverse=True)
@@ -1028,96 +1451,80 @@ async def create_multimodal_intake(
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        ctl = _grc_store.controls.get(payload.control_id)
-        if ctl is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Control '{payload.control_id}' not found.",
-            )
-
-        assigned_owner = _auto_assign_owner_locked(
-            domain=ctl.domain,
-            fallback_owner_id=ctl.owner_id,
-            users_by_id=users_by_id,
-            preferred_owner_id=payload.preferred_owner_id,
-        )
-
-        ev_id = f"EV-{len(_grc_store.evidence) + 1:03d}"
-        has_artifact = bool(
-            (payload.entry_notes and payload.entry_notes.strip())
-            or validated_link
-            or (payload.original_filename and payload.original_filename.strip())
-        )
-        initial_status: EvidenceStatus = "Submitted" if has_artifact else "Requested"
-        versions: list[_EvidenceVersionRecord] = []
-
-        if has_artifact:
-            sub_type: SubmissionType = payload.submission_type or "MULTI"
-            clean_name = payload.original_filename.strip() if payload.original_filename else None
-            versions.append(
-                _EvidenceVersionRecord(
-                    id=uuid4(),
-                    evidence_id=ev_id,
-                    version_number=1,
-                    submission_type=sub_type,
-                    entry_notes=payload.entry_notes.strip() if payload.entry_notes else None,
-                    external_link=validated_link,
-                    storage_key=f"evidence/{ev_id}/{uuid4()}-{clean_name}" if clean_name else None,
-                    original_filename=clean_name,
-                    submitted_by=session.user.id,
-                    submitted_at=now,
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ctl = _grc_store.controls.get(payload.control_id)
+            if ctl is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Control '{payload.control_id}' not found.",
                 )
+
+            assigned_owner = _auto_assign_owner_locked(
+                domain=ctl.domain,
+                fallback_owner_id=ctl.owner_id,
+                users_by_id=users_by_id,
+                preferred_owner_id=payload.preferred_owner_id,
             )
 
-        rec = _EvidenceItemRecord(
-            id=ev_id,
-            control_id=ctl.id,
-            title=payload.title.strip(),
-            description=payload.description.strip(),
-            assessment_period=payload.assessment_period.strip(),
-            requested_by=session.user.id,
-            owner_id=assigned_owner.id,
-            due_date=payload.due_date,
-            expiry_date=payload.due_date + timedelta(days=60),
-            status=initial_status,
-            current_version=1 if has_artifact else 0,
-            created_at=now,
-            versions=versions,
-        )
-        _grc_store.evidence[ev_id] = rec
-        # NOTE: Updating evidence_status NEVER touches ctl.effectiveness_status
-        ctl.evidence_status = initial_status
+            ev_id = f"EV-{len(_grc_store.evidence) + 1:03d}"
+            has_artifact = bool(
+                (payload.entry_notes and payload.entry_notes.strip())
+                or validated_link
+                or (payload.original_filename and payload.original_filename.strip())
+            )
+            initial_status: EvidenceStatus = "Submitted" if has_artifact else "Requested"
+            versions: list[_EvidenceVersionRecord] = []
 
-        admin_emails = [
-            u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES
-        ]
-        admin_notif = _NotificationRecord(
-            id=uuid4(),
-            trigger_type="NEW_CASE_ASSIGNED",
-            recipients=admin_emails,
-            subject=f"New Case {ev_id} Auto-Assigned to {assigned_owner.full_name} ({ctl.id})",
-            summary=(
-                f"Submitted by {session.user.full_name}; domain={ctl.domain}; "
-                f"auto-assigned to {assigned_owner.full_name} due {payload.due_date.isoformat()}."
-            ),
-            related_entity_id=ev_id,
-            created_at=now,
-        )
-        owner_notif = _NotificationRecord(
-            id=uuid4(),
-            trigger_type="TASK_DESIGNATED_TO_OWNER",
-            recipients=[assigned_owner.email],
-            subject=f"Task Designated: {ev_id} — {rec.title} (Due {payload.due_date.isoformat()})",
-            summary=(
-                f"Control {ctl.id} ({ctl.nist_csf_code}) assigned to {assigned_owner.full_name}. "
-                "Pinned on User Dashboard."
-            ),
-            related_entity_id=ev_id,
-            created_at=now + timedelta(milliseconds=1),
-        )
-        _grc_store.notifications.extend([admin_notif, owner_notif])
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            if has_artifact:
+                sub_type: SubmissionType = payload.submission_type or "MULTI"
+                stored_key: str | None = None
+                clean_name: str | None = None
+                if payload.original_filename and payload.original_filename.strip():
+                    stored = store_private_attachment(
+                        category="evidence",
+                        entity_id=ev_id,
+                        original_filename=payload.original_filename,
+                        content_base64=payload.attachment_content_base64,
+                        content_type=payload.attachment_mime_type,
+                    )
+                    stored_key = stored.storage_key
+                    clean_name = stored.original_filename
+
+                versions.append(
+                    _EvidenceVersionRecord(
+                        id=uuid4(),
+                        evidence_id=ev_id,
+                        version_number=1,
+                        submission_type=sub_type,
+                        entry_notes=payload.entry_notes.strip() if payload.entry_notes else None,
+                        external_link=validated_link,
+                        storage_key=stored_key,
+                        original_filename=clean_name,
+                        submitted_by=session.user.id,
+                        submitted_at=now,
+                    )
+                )
+
+            rec = _EvidenceItemRecord(
+                id=ev_id,
+                control_id=ctl.id,
+                title=payload.title.strip(),
+                description=payload.description.strip(),
+                assessment_period=payload.assessment_period.strip(),
+                requested_by=session.user.id,
+                owner_id=assigned_owner.id,
+                due_date=payload.due_date,
+                expiry_date=payload.due_date + timedelta(days=60),
+                status=initial_status,
+                current_version=1 if has_artifact else 0,
+                created_at=now,
+                versions=versions,
+            )
+
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1128,8 +1535,89 @@ async def create_multimodal_intake(
                 summary=f"Created {ev_id} for {ctl.id}; auto-assigned to {assigned_owner.full_name}.",
                 created_at=now,
             )
-        )
-        serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                _ensure_db_user_row(db, assigned_owner.id, users_by_id)
+                db.add(
+                    EvidenceItem(
+                        id=rec.id,
+                        control_id=rec.control_id,
+                        title=rec.title,
+                        description=rec.description,
+                        assessment_period=rec.assessment_period,
+                        requested_by=rec.requested_by,
+                        owner_id=rec.owner_id,
+                        due_date=rec.due_date,
+                        expiry_date=rec.expiry_date,
+                        status=rec.status,
+                        current_version=rec.current_version,
+                        created_at=rec.created_at,
+                    )
+                )
+                db.flush()
+                for v in versions:
+                    db.add(
+                        EvidenceVersion(
+                            id=v.id,
+                            evidence_id=v.evidence_id,
+                            version_number=v.version_number,
+                            submission_type=v.submission_type,
+                            entry_notes=v.entry_notes,
+                            external_link=v.external_link,
+                            storage_key=v.storage_key,
+                            original_filename=v.original_filename,
+                            submitted_by=v.submitted_by,
+                            submitted_at=v.submitted_at,
+                        )
+                    )
+                db_ctl = db.get(Control, ctl.id)
+                if db_ctl is not None:
+                    db_ctl.evidence_status = initial_status
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            _grc_store.evidence[ev_id] = rec
+            # NOTE: Updating evidence_status NEVER touches ctl.effectiveness_status
+            ctl.evidence_status = initial_status
+
+            admin_emails = [
+                u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES
+            ]
+            admin_notif = _NotificationRecord(
+                id=uuid4(),
+                trigger_type="NEW_CASE_ASSIGNED",
+                recipients=admin_emails,
+                subject=f"New Case {ev_id} Auto-Assigned to {assigned_owner.full_name} ({ctl.id})",
+                summary=(
+                    f"Submitted by {session.user.full_name}; domain={ctl.domain}; "
+                    f"auto-assigned to {assigned_owner.full_name} due {payload.due_date.isoformat()}."
+                ),
+                related_entity_id=ev_id,
+                created_at=now,
+            )
+            owner_notif = _NotificationRecord(
+                id=uuid4(),
+                trigger_type="TASK_DESIGNATED_TO_OWNER",
+                recipients=[assigned_owner.email],
+                subject=f"Task Designated: {ev_id} — {rec.title} (Due {payload.due_date.isoformat()})",
+                summary=(
+                    f"Control {ctl.id} ({ctl.nist_csf_code}) assigned to {assigned_owner.full_name}. "
+                    "Pinned on User Dashboard."
+                ),
+                related_entity_id=ev_id,
+                created_at=now + timedelta(milliseconds=1),
+            )
+            _grc_store.notifications.extend([admin_notif, owner_notif])
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     await send_transactional_email(
         admin_notif.recipients,
@@ -1165,25 +1653,16 @@ async def override_evidence_owner(
     new_owner = users_by_id[payload.new_owner_id]
 
     with _grc_store.lock:
-        rec = _grc_store.evidence.get(evidence_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.evidence.get(evidence_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
 
-        old_owner_name = users_by_id[rec.owner_id].full_name if rec.owner_id in users_by_id else "Previous Owner"
-        rec.owner_id = new_owner.id
-
-        owner_notif = _NotificationRecord(
-            id=uuid4(),
-            trigger_type="TASK_DESIGNATED_TO_OWNER",
-            recipients=[new_owner.email],
-            subject=f"Task Reassigned: {rec.id} — {rec.title} (Due {rec.due_date.isoformat()})",
-            summary=f"Admin override by {session.user.full_name}: {payload.reason.strip()}",
-            related_entity_id=rec.id,
-            created_at=now,
-        )
-        _grc_store.notifications.append(owner_notif)
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            old_owner_name = users_by_id[rec.owner_id].full_name if rec.owner_id in users_by_id else "Previous Owner"
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1194,8 +1673,35 @@ async def override_evidence_owner(
                 summary=f"Reassigned {rec.id} from {old_owner_name} to {new_owner.full_name}: {payload.reason.strip()}",
                 created_at=now,
             )
-        )
-        serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+            if db is not None:
+                _ensure_db_user_row(db, new_owner.id, users_by_id)
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_ev = db.get(EvidenceItem, rec.id)
+                if db_ev is not None:
+                    db_ev.owner_id = new_owner.id
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.owner_id = new_owner.id
+            owner_notif = _NotificationRecord(
+                id=uuid4(),
+                trigger_type="TASK_DESIGNATED_TO_OWNER",
+                recipients=[new_owner.email],
+                subject=f"Task Reassigned: {rec.id} — {rec.title} (Due {rec.due_date.isoformat()})",
+                summary=f"Admin override by {session.user.full_name}: {payload.reason.strip()}",
+                related_entity_id=rec.id,
+                created_at=now,
+            )
+            _grc_store.notifications.append(owner_notif)
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     await send_transactional_email(owner_notif.recipients, owner_notif.subject, owner_notif.summary)
     return serialized
@@ -1222,37 +1728,42 @@ def submit_evidence_version(
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        rec = _grc_store.evidence.get(evidence_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.evidence.get(evidence_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
 
-        next_version = rec.current_version + 1
-        clean_name = payload.original_filename.strip() if payload.original_filename else None
-        rec.versions.append(
-            _EvidenceVersionRecord(
+            next_version = rec.current_version + 1
+            stored_key: str | None = None
+            clean_name: str | None = None
+            if payload.original_filename and payload.original_filename.strip():
+                stored = store_private_attachment(
+                    category="evidence",
+                    entity_id=rec.id,
+                    original_filename=payload.original_filename,
+                    content_base64=payload.attachment_content_base64,
+                    content_type=payload.attachment_mime_type,
+                )
+                stored_key = stored.storage_key
+                clean_name = stored.original_filename
+
+            ver_rec = _EvidenceVersionRecord(
                 id=uuid4(),
                 evidence_id=rec.id,
                 version_number=next_version,
                 submission_type=payload.submission_type,
                 entry_notes=payload.entry_notes.strip() if payload.entry_notes else None,
                 external_link=validated_link,
-                storage_key=f"evidence/{rec.id}/{uuid4()}-{clean_name}" if clean_name else None,
+                storage_key=stored_key,
                 original_filename=clean_name,
                 submitted_by=session.user.id,
                 submitted_at=now,
             )
-        )
-        rec.current_version = next_version
-        rec.status = "Submitted"
-        if rec.expiry_date is not None and rec.expiry_date < today:
-            rec.expiry_date = today + timedelta(days=90)
-
-        ctl = _grc_store.controls[rec.control_id]
-        ctl.evidence_status = "Submitted"
-        # Invariant: uploading replacement evidence NEVER alters ctl.effectiveness_status
-
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            new_expiry = today + timedelta(days=90) if (rec.expiry_date is not None and rec.expiry_date < today) else rec.expiry_date
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1263,8 +1774,51 @@ def submit_evidence_version(
                 summary=f"Submitted replacement v{next_version} for {rec.id}; prior versions retained.",
                 created_at=now,
             )
-        )
-        return _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db.add(
+                    EvidenceVersion(
+                        id=ver_rec.id,
+                        evidence_id=ver_rec.evidence_id,
+                        version_number=ver_rec.version_number,
+                        submission_type=ver_rec.submission_type,
+                        entry_notes=ver_rec.entry_notes,
+                        external_link=ver_rec.external_link,
+                        storage_key=ver_rec.storage_key,
+                        original_filename=ver_rec.original_filename,
+                        submitted_by=ver_rec.submitted_by,
+                        submitted_at=ver_rec.submitted_at,
+                    )
+                )
+                db_ev = db.get(EvidenceItem, rec.id)
+                if db_ev is not None:
+                    db_ev.current_version = next_version
+                    db_ev.status = "Submitted"
+                    db_ev.expiry_date = new_expiry
+                db_ctl = db.get(Control, rec.control_id)
+                if db_ctl is not None:
+                    db_ctl.evidence_status = "Submitted"
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.versions.append(ver_rec)
+            rec.current_version = next_version
+            rec.status = "Submitted"
+            rec.expiry_date = new_expiry
+
+            ctl = _grc_store.controls[rec.control_id]
+            ctl.evidence_status = "Submitted"
+            # Invariant: uploading replacement evidence NEVER alters ctl.effectiveness_status
+
+            _grc_store.audit_logs.append(audit_rec)
+            return _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 async def review_evidence_item(
@@ -1285,49 +1839,26 @@ async def review_evidence_item(
     rejection_notif: _NotificationRecord | None = None
 
     with _grc_store.lock:
-        rec = _grc_store.evidence.get(evidence_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.evidence.get(evidence_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
 
-        # Strict Segregation of Duties guard (even for ADMIN / SUPER_ADMIN)
-        enforce_segregation_of_duties(session.user.id, rec.owner_id, "review_evidence")
+            # Strict Segregation of Duties guard (even for ADMIN / SUPER_ADMIN)
+            enforce_segregation_of_duties(session.user.id, rec.owner_id, "review_evidence")
 
-        if not rec.versions:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot review an evidence item with zero submitted versions.",
-            )
-
-        latest_version = max(rec.versions, key=lambda v: v.version_number)
-        rec.status = payload.status
-        ctl = _grc_store.controls[rec.control_id]
-        ctl.evidence_status = payload.status
-        # CRITICAL INVARIANT: Accepting evidence NEVER sets ctl.effectiveness_status = "Effective"
-
-        if payload.status in ("Accepted", "Rejected"):
-            latest_version.review_decision = payload.status
-            latest_version.reviewer_id = session.user.id
-            latest_version.reviewer_comment = (
-                payload.reviewer_comment.strip() if payload.reviewer_comment else None
-            )
-            latest_version.reviewed_at = now
-
-        if payload.status == "Rejected":
-            owner = users_by_id.get(rec.owner_id)
-            if owner:
-                rejection_notif = _NotificationRecord(
-                    id=uuid4(),
-                    trigger_type="EVIDENCE_REJECTED",
-                    recipients=[owner.email],
-                    subject=f"{rec.id} v{latest_version.version_number} Rejected — Replacement Required",
-                    summary=f"Reason: {latest_version.reviewer_comment}",
-                    related_entity_id=rec.id,
-                    created_at=now,
+            if not rec.versions:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot review an evidence item with zero submitted versions.",
                 )
-                _grc_store.notifications.append(rejection_notif)
 
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            latest_version = max(rec.versions, key=lambda v: v.version_number)
+            cleaned_comment = payload.reviewer_comment.strip() if payload.reviewer_comment else None
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1338,8 +1869,58 @@ async def review_evidence_item(
                 summary=f"Marked {rec.id} v{latest_version.version_number} as {payload.status}.",
                 created_at=now,
             )
-        )
-        serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_ev = db.get(EvidenceItem, rec.id)
+                if db_ev is not None:
+                    db_ev.status = payload.status
+                db_ctl = db.get(Control, rec.control_id)
+                if db_ctl is not None:
+                    db_ctl.evidence_status = payload.status
+                db_ver = db.get(EvidenceVersion, latest_version.id)
+                if db_ver is not None and payload.status in ("Accepted", "Rejected"):
+                    db_ver.review_decision = payload.status
+                    db_ver.reviewer_id = session.user.id
+                    db_ver.reviewer_comment = cleaned_comment
+                    db_ver.reviewed_at = now
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.status = payload.status
+            ctl = _grc_store.controls[rec.control_id]
+            ctl.evidence_status = payload.status
+            # CRITICAL INVARIANT: Accepting evidence NEVER sets ctl.effectiveness_status = "Effective"
+
+            if payload.status in ("Accepted", "Rejected"):
+                latest_version.review_decision = payload.status
+                latest_version.reviewer_id = session.user.id
+                latest_version.reviewer_comment = cleaned_comment
+                latest_version.reviewed_at = now
+
+            if payload.status == "Rejected":
+                owner = users_by_id.get(rec.owner_id)
+                if owner:
+                    rejection_notif = _NotificationRecord(
+                        id=uuid4(),
+                        trigger_type="EVIDENCE_REJECTED",
+                        recipients=[owner.email],
+                        subject=f"{rec.id} v{latest_version.version_number} Rejected — Replacement Required",
+                        summary=f"Reason: {latest_version.reviewer_comment}",
+                        related_entity_id=rec.id,
+                        created_at=now,
+                    )
+                    _grc_store.notifications.append(rejection_notif)
+
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_evidence(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     if rejection_notif is not None:
         await send_transactional_email(
@@ -1351,8 +1932,9 @@ async def review_evidence_item(
 
 
 def list_control_tests() -> list[ControlTestRead]:
-    users_by_id = _user_lookup()
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
         return [
             _serialize_test(t, _grc_store.controls, users_by_id)
             for t in sorted(_grc_store.tests.values(), key=lambda x: x.tested_at, reverse=True)
@@ -1377,33 +1959,33 @@ async def execute_control_test(
     created_finding: FindingRead | None = None
 
     with _grc_store.lock:
-        ctl = _grc_store.controls.get(payload.control_id)
-        if ctl is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ctl = _grc_store.controls.get(payload.control_id)
+            if ctl is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
 
-        enforce_segregation_of_duties(session.user.id, ctl.owner_id, "test_control_effectiveness")
+            enforce_segregation_of_duties(session.user.id, ctl.owner_id, "test_control_effectiveness")
 
-        if payload.evidence_id and payload.evidence_id not in _grc_store.evidence:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced evidence item not found.")
+            if payload.evidence_id and payload.evidence_id not in _grc_store.evidence:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced evidence item not found.")
 
-        tid = f"TST-{len(_grc_store.tests) + 1:02d}"
-        test_rec = _ControlTestRecord(
-            id=tid,
-            control_id=ctl.id,
-            evidence_id=payload.evidence_id,
-            tested_by=session.user.id,
-            test_procedure=payload.test_procedure.strip(),
-            sample_examined=payload.sample_examined.strip(),
-            expected_result=payload.expected_result.strip(),
-            actual_result=payload.actual_result.strip(),
-            conclusion=payload.conclusion,
-            tested_at=now,
-        )
-        _grc_store.tests[tid] = test_rec
-        ctl.effectiveness_status = payload.conclusion
-
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            tid = f"TST-{len(_grc_store.tests) + 1:02d}"
+            test_rec = _ControlTestRecord(
+                id=tid,
+                control_id=ctl.id,
+                evidence_id=payload.evidence_id,
+                tested_by=session.user.id,
+                test_procedure=payload.test_procedure.strip(),
+                sample_examined=payload.sample_examined.strip(),
+                expected_result=payload.expected_result.strip(),
+                actual_result=payload.actual_result.strip(),
+                conclusion=payload.conclusion,
+                tested_at=now,
+            )
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1414,59 +1996,111 @@ async def execute_control_test(
                 summary=f"Recorded {tid} for {ctl.id} with conclusion '{payload.conclusion}'.",
                 created_at=now,
             )
-        )
-
-        if payload.conclusion == "Ineffective" and payload.auto_create_finding:
-            fid = f"FND-{len(_grc_store.findings) + 1:02d}"
-            due_d = payload.finding_due_date or (today + timedelta(days=14))
-            fnd_rec = _FindingRecord(
-                id=fid,
-                control_id=ctl.id,
-                control_test_id=tid,
-                title=(payload.finding_title or f"Failed Effectiveness Test {tid} on {ctl.id}").strip(),
-                severity=payload.finding_severity,
-                raised_by=session.user.id,
-                owner_id=ctl.owner_id,
-                corrective_action_plan=(
-                    payload.finding_corrective_action
-                    or f"Remediate control gap identified in {tid}: {payload.actual_result.strip()}"
-                ),
-                recommendations="Provide remediation evidence and trigger follow-up effectiveness test.",
-                due_date=due_d,
-                status="Open",
-                created_at=now,
-            )
-            _grc_store.findings[fid] = fnd_rec
-            created_finding = _serialize_finding(fnd_rec, _grc_store.controls, users_by_id, today)
-
-            owner = users_by_id.get(ctl.owner_id)
-            admin_emails = [u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES]
-            pending_notifs.append(
-                _NotificationRecord(
-                    id=uuid4(),
-                    trigger_type="NEW_CASE_ASSIGNED",
-                    recipients=admin_emails,
-                    subject=f"New CAPA Finding {fid} Raised from {tid} ({ctl.id})",
-                    summary=f"Assigned to {owner.full_name if owner else 'Owner'}; severity={fnd_rec.severity}.",
-                    related_entity_id=fid,
+            fnd_rec: _FindingRecord | None = None
+            if payload.conclusion == "Ineffective" and payload.auto_create_finding:
+                fid = f"FND-{len(_grc_store.findings) + 1:02d}"
+                due_d = payload.finding_due_date or (today + timedelta(days=14))
+                fnd_rec = _FindingRecord(
+                    id=fid,
+                    control_id=ctl.id,
+                    control_test_id=tid,
+                    title=(payload.finding_title or f"Failed Effectiveness Test {tid} on {ctl.id}").strip(),
+                    severity=payload.finding_severity,
+                    raised_by=session.user.id,
+                    owner_id=ctl.owner_id,
+                    corrective_action_plan=(
+                        payload.finding_corrective_action
+                        or f"Remediate control gap identified in {tid}: {payload.actual_result.strip()}"
+                    ),
+                    recommendations="Provide remediation evidence and trigger follow-up effectiveness test.",
+                    due_date=due_d,
+                    status="Open",
                     created_at=now,
                 )
-            )
-            if owner:
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                _ensure_db_user_row(db, ctl.owner_id, users_by_id)
+                db.add(
+                    ControlTest(
+                        id=test_rec.id,
+                        control_id=test_rec.control_id,
+                        evidence_id=test_rec.evidence_id,
+                        tested_by=test_rec.tested_by,
+                        test_procedure=test_rec.test_procedure,
+                        sample_examined=test_rec.sample_examined,
+                        expected_result=test_rec.expected_result,
+                        actual_result=test_rec.actual_result,
+                        conclusion=test_rec.conclusion,
+                        tested_at=test_rec.tested_at,
+                    )
+                )
+                db_ctl = db.get(Control, ctl.id)
+                if db_ctl is not None:
+                    db_ctl.effectiveness_status = payload.conclusion
+                db.flush()
+                if fnd_rec is not None:
+                    db.add(
+                        Finding(
+                            id=fnd_rec.id,
+                            control_id=fnd_rec.control_id,
+                            control_test_id=fnd_rec.control_test_id,
+                            title=fnd_rec.title,
+                            severity=fnd_rec.severity,
+                            raised_by=fnd_rec.raised_by,
+                            owner_id=fnd_rec.owner_id,
+                            corrective_action_plan=fnd_rec.corrective_action_plan,
+                            recommendations=fnd_rec.recommendations,
+                            due_date=fnd_rec.due_date,
+                            status=fnd_rec.status,
+                            created_at=fnd_rec.created_at,
+                        )
+                    )
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            _grc_store.tests[tid] = test_rec
+            ctl.effectiveness_status = payload.conclusion
+            _grc_store.audit_logs.append(audit_rec)
+
+            if fnd_rec is not None:
+                _grc_store.findings[fnd_rec.id] = fnd_rec
+                created_finding = _serialize_finding(fnd_rec, _grc_store.controls, users_by_id, today)
+                owner = users_by_id.get(ctl.owner_id)
+                admin_emails = [u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES]
                 pending_notifs.append(
                     _NotificationRecord(
                         id=uuid4(),
-                        trigger_type="TASK_DESIGNATED_TO_OWNER",
-                        recipients=[owner.email],
-                        subject=f"CAPA Assigned: {fid} — {fnd_rec.title} (Due {due_d.isoformat()})",
-                        summary=fnd_rec.corrective_action_plan,
-                        related_entity_id=fid,
-                        created_at=now + timedelta(milliseconds=1),
+                        trigger_type="NEW_CASE_ASSIGNED",
+                        recipients=admin_emails,
+                        subject=f"New CAPA Finding {fnd_rec.id} Raised from {tid} ({ctl.id})",
+                        summary=f"Assigned to {owner.full_name if owner else 'Owner'}; severity={fnd_rec.severity}.",
+                        related_entity_id=fnd_rec.id,
+                        created_at=now,
                     )
                 )
-            _grc_store.notifications.extend(pending_notifs)
+                if owner:
+                    pending_notifs.append(
+                        _NotificationRecord(
+                            id=uuid4(),
+                            trigger_type="TASK_DESIGNATED_TO_OWNER",
+                            recipients=[owner.email],
+                            subject=f"CAPA Assigned: {fnd_rec.id} — {fnd_rec.title} (Due {fnd_rec.due_date.isoformat()})",
+                            summary=fnd_rec.corrective_action_plan,
+                            related_entity_id=fnd_rec.id,
+                            created_at=now + timedelta(milliseconds=1),
+                        )
+                    )
+                _grc_store.notifications.extend(pending_notifs)
 
-        serialized_test = _serialize_test(test_rec, _grc_store.controls, users_by_id)
+            serialized_test = _serialize_test(test_rec, _grc_store.controls, users_by_id)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     for notif in pending_notifs:
         await send_transactional_email(notif.recipients, notif.subject, notif.summary)
@@ -1477,9 +2111,10 @@ def list_findings(
     status_filter: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[FindingRead]:
-    users_by_id = _user_lookup()
     today = _today_wat()
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
         rows = [
             _serialize_finding(f, _grc_store.controls, users_by_id, today)
             for f in sorted(_grc_store.findings.values(), key=lambda x: x.created_at, reverse=True)
@@ -1508,60 +2143,37 @@ async def create_finding(
     pending_notifs: list[_NotificationRecord] = []
 
     with _grc_store.lock:
-        ctl = _grc_store.controls.get(payload.control_id)
-        if ctl is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ctl = _grc_store.controls.get(payload.control_id)
+            if ctl is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
 
-        assigned_owner = _auto_assign_owner_locked(
-            domain=ctl.domain,
-            fallback_owner_id=ctl.owner_id,
-            users_by_id=users_by_id,
-            preferred_owner_id=payload.owner_id,
-        )
+            assigned_owner = _auto_assign_owner_locked(
+                domain=ctl.domain,
+                fallback_owner_id=ctl.owner_id,
+                users_by_id=users_by_id,
+                preferred_owner_id=payload.owner_id,
+            )
 
-        fid = f"FND-{len(_grc_store.findings) + 1:02d}"
-        rec = _FindingRecord(
-            id=fid,
-            control_id=ctl.id,
-            control_test_id=payload.control_test_id,
-            title=payload.title.strip(),
-            severity=payload.severity,
-            raised_by=session.user.id,
-            owner_id=assigned_owner.id,
-            corrective_action_plan=payload.corrective_action_plan.strip(),
-            recommendations=payload.recommendations.strip() if payload.recommendations else None,
-            due_date=payload.due_date,
-            status="Open",
-            created_at=now,
-        )
-        _grc_store.findings[fid] = rec
-
-        admin_emails = [u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES]
-        pending_notifs.append(
-            _NotificationRecord(
-                id=uuid4(),
-                trigger_type="NEW_CASE_ASSIGNED",
-                recipients=admin_emails,
-                subject=f"New Finding {fid} Assigned to {assigned_owner.full_name} ({ctl.id})",
-                summary=f"Raised by {session.user.full_name}; severity={rec.severity}; due {rec.due_date.isoformat()}.",
-                related_entity_id=fid,
+            fid = f"FND-{len(_grc_store.findings) + 1:02d}"
+            rec = _FindingRecord(
+                id=fid,
+                control_id=ctl.id,
+                control_test_id=payload.control_test_id,
+                title=payload.title.strip(),
+                severity=payload.severity,
+                raised_by=session.user.id,
+                owner_id=assigned_owner.id,
+                corrective_action_plan=payload.corrective_action_plan.strip(),
+                recommendations=payload.recommendations.strip() if payload.recommendations else None,
+                due_date=payload.due_date,
+                status="Open",
                 created_at=now,
             )
-        )
-        pending_notifs.append(
-            _NotificationRecord(
-                id=uuid4(),
-                trigger_type="TASK_DESIGNATED_TO_OWNER",
-                recipients=[assigned_owner.email],
-                subject=f"CAPA Designated: {fid} — {rec.title} (Due {rec.due_date.isoformat()})",
-                summary=rec.corrective_action_plan,
-                related_entity_id=fid,
-                created_at=now + timedelta(milliseconds=1),
-            )
-        )
-        _grc_store.notifications.extend(pending_notifs)
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1572,8 +2184,63 @@ async def create_finding(
                 summary=f"Created finding {fid} for {ctl.id}; assigned to {assigned_owner.full_name}.",
                 created_at=now,
             )
-        )
-        serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                _ensure_db_user_row(db, assigned_owner.id, users_by_id)
+                db.add(
+                    Finding(
+                        id=rec.id,
+                        control_id=rec.control_id,
+                        control_test_id=rec.control_test_id,
+                        title=rec.title,
+                        severity=rec.severity,
+                        raised_by=rec.raised_by,
+                        owner_id=rec.owner_id,
+                        corrective_action_plan=rec.corrective_action_plan,
+                        recommendations=rec.recommendations,
+                        due_date=rec.due_date,
+                        status=rec.status,
+                        created_at=rec.created_at,
+                    )
+                )
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            _grc_store.findings[fid] = rec
+            admin_emails = [u.email for u in users_by_id.values() if u.role in PRIVILEGED_ROLES]
+            pending_notifs.append(
+                _NotificationRecord(
+                    id=uuid4(),
+                    trigger_type="NEW_CASE_ASSIGNED",
+                    recipients=admin_emails,
+                    subject=f"New Finding {fid} Assigned to {assigned_owner.full_name} ({ctl.id})",
+                    summary=f"Raised by {session.user.full_name}; severity={rec.severity}; due {rec.due_date.isoformat()}.",
+                    related_entity_id=fid,
+                    created_at=now,
+                )
+            )
+            pending_notifs.append(
+                _NotificationRecord(
+                    id=uuid4(),
+                    trigger_type="TASK_DESIGNATED_TO_OWNER",
+                    recipients=[assigned_owner.email],
+                    subject=f"CAPA Designated: {fid} — {rec.title} (Due {rec.due_date.isoformat()})",
+                    summary=rec.corrective_action_plan,
+                    related_entity_id=fid,
+                    created_at=now + timedelta(milliseconds=1),
+                )
+            )
+            _grc_store.notifications.extend(pending_notifs)
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     for notif in pending_notifs:
         await send_transactional_email(notif.recipients, notif.subject, notif.summary)
@@ -1600,19 +2267,27 @@ def submit_finding_remediation(
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        rec = _grc_store.findings.get(finding_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.findings.get(finding_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
 
-        clean_name = payload.remediation_filename.strip() if payload.remediation_filename else None
-        rec.remediation_notes = payload.remediation_notes.strip()
-        rec.remediation_link = validated_link
-        if clean_name:
-            rec.remediation_storage_key = f"capa/{rec.id}/{uuid4()}-{clean_name}"
-        rec.status = "Remediation Submitted"
+            stored_key = rec.remediation_storage_key
+            if payload.remediation_filename and payload.remediation_filename.strip():
+                stored = store_private_attachment(
+                    category="capa",
+                    entity_id=rec.id,
+                    original_filename=payload.remediation_filename,
+                    content_base64=payload.attachment_content_base64,
+                    content_type=payload.attachment_mime_type,
+                )
+                stored_key = stored.storage_key
 
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            cleaned_notes = payload.remediation_notes.strip()
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1623,8 +2298,31 @@ def submit_finding_remediation(
                 summary=f"Submitted remediation proof for {rec.id}; awaiting independent SoD verification.",
                 created_at=now,
             )
-        )
-        return _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_fnd = db.get(Finding, rec.id)
+                if db_fnd is not None:
+                    db_fnd.remediation_notes = cleaned_notes
+                    db_fnd.remediation_link = validated_link
+                    db_fnd.remediation_storage_key = stored_key
+                    db_fnd.status = "Remediation Submitted"
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.remediation_notes = cleaned_notes
+            rec.remediation_link = validated_link
+            rec.remediation_storage_key = stored_key
+            rec.status = "Remediation Submitted"
+            _grc_store.audit_logs.append(audit_rec)
+            return _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 async def verify_and_close_finding(
@@ -1644,38 +2342,26 @@ async def verify_and_close_finding(
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        rec = _grc_store.findings.get(finding_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.findings.get(finding_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
 
-        enforce_segregation_of_duties(session.user.id, rec.owner_id, "verify_and_close_finding")
+            enforce_segregation_of_duties(session.user.id, rec.owner_id, "verify_and_close_finding")
 
-        rec.status = "Closed"
-        rec.verified_by = session.user.id
-        rec.closed_at = now
-        if payload.verification_summary.strip():
-            rec.remediation_notes = (
-                f"{rec.remediation_notes + ' | ' if rec.remediation_notes else ''}"
-                f"Verified Solution: {payload.verification_summary.strip()}"
-            )
+            updated_notes = rec.remediation_notes
+            if payload.verification_summary.strip():
+                updated_notes = (
+                    f"{rec.remediation_notes + ' | ' if rec.remediation_notes else ''}"
+                    f"Verified Solution: {payload.verification_summary.strip()}"
+                )
 
-        submitter = users_by_id.get(rec.raised_by)
-        submitter_email = submitter.email if submitter else "submitter@paybridge.ng"
-        completion_notif = _NotificationRecord(
-            id=uuid4(),
-            trigger_type="CASE_COMPLETED_WITH_SOLUTION",
-            recipients=[submitter_email],
-            subject=f"Case Completed: {rec.id} ({rec.control_id}) Verified Closed with Solution",
-            summary=(
-                f"Verified by {session.user.full_name}. Completed solution: "
-                f"{payload.verification_summary.strip()}"
-            ),
-            related_entity_id=rec.id,
-            created_at=now,
-        )
-        _grc_store.notifications.append(completion_notif)
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            submitter = users_by_id.get(rec.raised_by)
+            submitter_email = submitter.email if submitter else "submitter@paybridge.ng"
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1686,8 +2372,45 @@ async def verify_and_close_finding(
                 summary=f"Verified closure of {rec.id} and notified original submitter ({submitter_email}).",
                 created_at=now,
             )
-        )
-        serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_fnd = db.get(Finding, rec.id)
+                if db_fnd is not None:
+                    db_fnd.status = "Closed"
+                    db_fnd.verified_by = session.user.id
+                    db_fnd.closed_at = now
+                    db_fnd.remediation_notes = updated_notes
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.status = "Closed"
+            rec.verified_by = session.user.id
+            rec.closed_at = now
+            rec.remediation_notes = updated_notes
+
+            completion_notif = _NotificationRecord(
+                id=uuid4(),
+                trigger_type="CASE_COMPLETED_WITH_SOLUTION",
+                recipients=[submitter_email],
+                subject=f"Case Completed: {rec.id} ({rec.control_id}) Verified Closed with Solution",
+                summary=(
+                    f"Verified by {session.user.full_name}. Completed solution: "
+                    f"{payload.verification_summary.strip()}"
+                ),
+                related_entity_id=rec.id,
+                created_at=now,
+            )
+            _grc_store.notifications.append(completion_notif)
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     await send_transactional_email(
         completion_notif.recipients,
@@ -1714,32 +2437,17 @@ async def reopen_finding(
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        rec = _grc_store.findings.get(finding_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.findings.get(finding_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
 
-        enforce_segregation_of_duties(session.user.id, rec.owner_id, "reopen_finding")
-
-        rec.status = "Reopened"
-        rec.reopen_reason = payload.reopen_reason.strip()
-        rec.closed_at = None
-        rec.verified_by = None
-
-        owner = users_by_id.get(rec.owner_id)
-        reopen_notif = _NotificationRecord(
-            id=uuid4(),
-            trigger_type="FINDING_REOPENED",
-            recipients=[owner.email] if owner else [],
-            subject=f"{rec.id} Reopened — Additional CAPA Remediation Required",
-            summary=f"Reopen reason: {rec.reopen_reason}",
-            related_entity_id=rec.id,
-            created_at=now,
-        )
-        if reopen_notif.recipients:
-            _grc_store.notifications.append(reopen_notif)
-
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            enforce_segregation_of_duties(session.user.id, rec.owner_id, "reopen_finding")
+            reason_clean = payload.reopen_reason.strip()
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1747,11 +2455,48 @@ async def reopen_finding(
                 action="FINDING_REOPENED",
                 target_type="finding",
                 target_id=rec.id,
-                summary=f"Reopened {rec.id}: {rec.reopen_reason}",
+                summary=f"Reopened {rec.id}: {reason_clean}",
                 created_at=now,
             )
-        )
-        serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_fnd = db.get(Finding, rec.id)
+                if db_fnd is not None:
+                    db_fnd.status = "Reopened"
+                    db_fnd.reopen_reason = reason_clean
+                    db_fnd.closed_at = None
+                    db_fnd.verified_by = None
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.status = "Reopened"
+            rec.reopen_reason = reason_clean
+            rec.closed_at = None
+            rec.verified_by = None
+
+            owner = users_by_id.get(rec.owner_id)
+            reopen_notif = _NotificationRecord(
+                id=uuid4(),
+                trigger_type="FINDING_REOPENED",
+                recipients=[owner.email] if owner else [],
+                subject=f"{rec.id} Reopened — Additional CAPA Remediation Required",
+                summary=f"Reopen reason: {rec.reopen_reason}",
+                related_entity_id=rec.id,
+                created_at=now,
+            )
+            if reopen_notif.recipients:
+                _grc_store.notifications.append(reopen_notif)
+
+            _grc_store.audit_logs.append(audit_rec)
+            serialized = _serialize_finding(rec, _grc_store.controls, users_by_id, today)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
     if reopen_notif.recipients:
         await send_transactional_email(
@@ -1804,21 +2549,22 @@ def update_control(
 
     now = datetime.now(timezone.utc)
     with _grc_store.lock:
-        rec = _grc_store.controls.get(control_id)
-        if rec is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.controls.get(control_id)
+            if rec is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Control not found.")
 
-        rec.title = payload.title.strip()
-        rec.domain = payload.domain
-        rec.objective = payload.objective.strip()
-        rec.owner_id = payload.owner_id
-        rec.review_frequency = payload.review_frequency.strip()
-        rec.regulatory_reference = payload.regulatory_reference.strip()
-        rec.nist_csf_code = payload.nist_csf_code.strip().upper()
-        rec.nist_mapping_explanation = payload.nist_mapping_explanation.strip()
+            cleaned_title = payload.title.strip()
+            cleaned_obj = payload.objective.strip()
+            cleaned_freq = payload.review_frequency.strip()
+            cleaned_reg = payload.regulatory_reference.strip()
+            cleaned_nist = payload.nist_csf_code.strip().upper()
+            cleaned_mapping = payload.nist_mapping_explanation.strip()
 
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            audit_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1827,13 +2573,45 @@ def update_control(
                 target_type="control",
                 target_id=rec.id,
                 summary=(
-                    f"Updated {rec.id} ({rec.nist_csf_code}) metadata; assigned owner "
+                    f"Updated {rec.id} ({cleaned_nist}) metadata; assigned owner "
                     f"{users_by_id[payload.owner_id].full_name}."
                 ),
                 created_at=now,
             )
-        )
-        return _serialize_control(rec, users_by_id)
+
+            if db is not None:
+                _ensure_db_user_row(db, payload.owner_id, users_by_id)
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                db_ctl = db.get(Control, rec.id)
+                if db_ctl is not None:
+                    db_ctl.title = cleaned_title
+                    db_ctl.domain = payload.domain
+                    db_ctl.objective = cleaned_obj
+                    db_ctl.owner_id = payload.owner_id
+                    db_ctl.review_frequency = cleaned_freq
+                    db_ctl.regulatory_reference = cleaned_reg
+                    db_ctl.nist_csf_code = cleaned_nist
+                    db_ctl.nist_mapping_explanation = cleaned_mapping
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+
+            rec.title = cleaned_title
+            rec.domain = payload.domain
+            rec.objective = cleaned_obj
+            rec.owner_id = payload.owner_id
+            rec.review_frequency = cleaned_freq
+            rec.regulatory_reference = cleaned_reg
+            rec.nist_csf_code = cleaned_nist
+            rec.nist_mapping_explanation = cleaned_mapping
+            _grc_store.audit_logs.append(audit_rec)
+            return _serialize_control(rec, users_by_id)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 def record_external_audit_event(
@@ -1844,20 +2622,33 @@ def record_external_audit_event(
     summary: str,
 ) -> None:
     """Append an immutable audit log entry for Admin / Super-Admin governance actions."""
+    audit_rec = _AuditRecord(
+        id=uuid4(),
+        actor_id=session.user.id,
+        actor_name=session.user.full_name,
+        actor_role=session.user.role,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        summary=summary,
+        created_at=datetime.now(timezone.utc),
+    )
     with _grc_store.lock:
-        _grc_store.audit_logs.append(
-            _AuditRecord(
-                id=uuid4(),
-                actor_id=session.user.id,
-                actor_name=session.user.full_name,
-                actor_role=session.user.role,
-                action=action,
-                target_type=target_type,
-                target_id=target_id,
-                summary=summary,
-                created_at=datetime.now(timezone.utc),
-            )
-        )
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+                _ensure_db_user_row(db, session.user.id, _user_lookup(), session.user)
+                _add_audit_log_db(db, audit_rec)
+                db.commit()
+            _grc_store.audit_logs.append(audit_rec)
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 def list_audit_logs(
@@ -1866,6 +2657,7 @@ def list_audit_logs(
 ) -> list[AuditLogRead]:
     """Return immutable read-only audit trail ordered newest-first."""
     with _grc_store.lock:
+        _refresh_store_from_db_locked()
         rows = [
             AuditLogRead(
                 id=a.id,
@@ -1894,32 +2686,35 @@ def authorize_attachment_download(
     session: SessionInfoResponse,
 ) -> AttachmentDownloadResponse:
     """Authorize attachment access for Reviewers/Auditors/Admins/Assigned Owner; log 403 otherwise."""
-    settings = get_settings()
     now = datetime.now(timezone.utc)
 
     with _grc_store.lock:
-        ev = _grc_store.evidence.get(evidence_id)
-        if ev is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ev = _grc_store.evidence.get(evidence_id)
+            if ev is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
 
-        version = next(
-            (v for v in ev.versions if v.version_number == version_number),
-            None,
-        )
-        if version is None or not version.storage_key:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Protected attachment version not found.",
+            version = next(
+                (v for v in ev.versions if v.version_number == version_number),
+                None,
+            )
+            if version is None or not version.storage_key:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Protected attachment version not found.",
+                )
+
+            users_by_id = _user_lookup()
+            is_authorized = (
+                session.user.role in ("EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN")
+                or session.user.id == ev.owner_id
             )
 
-        is_authorized = (
-            session.user.role in ("EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN")
-            or session.user.id == ev.owner_id
-        )
-
-        if not is_authorized:
-            _grc_store.audit_logs.append(
-                _AuditRecord(
+            if not is_authorized:
+                denied_rec = _AuditRecord(
                     id=uuid4(),
                     actor_id=session.user.id,
                     actor_name=session.user.full_name,
@@ -1933,14 +2728,17 @@ def authorize_attachment_download(
                     ),
                     created_at=now,
                 )
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Forbidden: Unauthorized attachment access blocked and logged (ATTACHMENT_ACCESS_DENIED).",
-            )
+                if db is not None:
+                    _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                    _add_audit_log_db(db, denied_rec)
+                    db.commit()
+                _grc_store.audit_logs.append(denied_rec)
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Forbidden: Unauthorized attachment access blocked and logged (ATTACHMENT_ACCESS_DENIED).",
+                )
 
-        _grc_store.audit_logs.append(
-            _AuditRecord(
+            allowed_rec = _AuditRecord(
                 id=uuid4(),
                 actor_id=session.user.id,
                 actor_name=session.user.full_name,
@@ -1951,23 +2749,53 @@ def authorize_attachment_download(
                 summary=f"Issued short-lived signed download URL for {ev.id} v{version.version_number}.",
                 created_at=now,
             )
-        )
+            if db is not None:
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                _add_audit_log_db(db, allowed_rec)
+                db.commit()
+            _grc_store.audit_logs.append(allowed_rec)
 
-        ttl = settings.SIGNED_URL_TTL_SECONDS
-        bucket = settings.STORAGE_BUCKET_NAME or "remediatehq-private-evidence-dev"
-        signed_url = (
-            f"https://storage.paybridge.ng/{bucket}/{version.storage_key}"
-            f"?X-Signed-Expires={ttl}&actor={session.user.id}"
-        )
-        return AttachmentDownloadResponse(
-            evidence_id=ev.id,
-            version_number=version.version_number,
-            original_filename=version.original_filename or f"{ev.id}_v{version.version_number}.pdf",
-            storage_key=version.storage_key,
-            signed_download_url=signed_url,
-            expires_in_seconds=ttl,
-            authorized_role=session.user.role,
-        )
+            signed_url, ttl = build_signed_download_url(
+                storage_key=version.storage_key,
+                evidence_id=ev.id,
+                version_number=version.version_number,
+                actor_id=session.user.id,
+            )
+            return AttachmentDownloadResponse(
+                evidence_id=ev.id,
+                version_number=version.version_number,
+                original_filename=version.original_filename or f"{ev.id}_v{version.version_number}.pdf",
+                storage_key=version.storage_key,
+                signed_download_url=signed_url,
+                expires_in_seconds=ttl,
+                authorized_role=session.user.role,
+                sha256_digest=get_stored_attachment_digest(version.storage_key),
+            )
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
+
+
+def download_protected_attachment_bytes(
+    evidence_id: str,
+    version_number: int,
+    session: SessionInfoResponse,
+) -> tuple[bytes, str, str]:
+    """Verify attachment authorization and read validated private bytes + MIME type."""
+    auth_meta = authorize_attachment_download(evidence_id, version_number, session)
+    with _grc_store.lock:
+        ev = _grc_store.evidence.get(evidence_id)
+        fallback_title = ev.title if ev else evidence_id
+    data, media_type, _ = read_private_attachment(
+        auth_meta.storage_key,
+        original_filename=auth_meta.original_filename,
+        fallback_title=fallback_title,
+    )
+    return data, media_type, auth_meta.original_filename
 
 
 def _sanitize_csv_cell(value: object) -> str:
