@@ -5,20 +5,192 @@ import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   Bell,
-  Clock,
+  ClipboardList,
   Filter,
   Loader2,
   ShieldAlert,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import { StatusPill } from "@/components/ui/StatusPill";
+import TaskCard, { type TaskCardSubtask } from "@/components/ui/task-card";
 import { fetchDashboardSummary, GrcApiError } from "@/lib/grc-client";
-import type { DashboardSummaryResponse } from "@/types/grc";
+import type {
+  ControlDetail,
+  DashboardSummaryResponse,
+  EvidenceItemRead,
+  FindingRead,
+} from "@/types/grc";
+
+function computeDaysUntilDue(dueDate: string): number {
+  const parsed = Date.parse(`${dueDate}T23:59:59Z`);
+  if (Number.isNaN(parsed)) return 0;
+  return Math.ceil((parsed - Date.now()) / 86_400_000);
+}
+
+function mapStatusToCardStatus(status: string): string {
+  if (status === "Accepted" || status === "Closed") return "Done";
+  if (status === "Under Review" || status === "Remediation Submitted")
+    return "In Review";
+  if (status === "Submitted") return "In Progress";
+  return "To Do";
+}
+
+function mapUrgencyToPriority(daysUntilDue: number, severity?: string): string {
+  if (daysUntilDue < 0 || severity === "Critical") return "Urgent";
+  if (daysUntilDue <= 5 || severity === "High") return "High";
+  if (severity === "Low") return "Low";
+  return "Medium";
+}
+
+function buildEvidenceSubtasks(
+  status: string,
+  effectivenessStatus: string
+): TaskCardSubtask[] {
+  return [
+    { label: "Confirm control artifact scope", done: true },
+    {
+      label: "Submit evidence entry or file",
+      done: ["Submitted", "Under Review", "Accepted"].includes(status),
+    },
+    {
+      label: "Independent reviewer sign-off (SoD)",
+      done: status === "Accepted",
+    },
+    {
+      label: "Independent control effectiveness test",
+      done: effectivenessStatus === "Effective",
+    },
+  ];
+}
+
+function buildFindingSubtasks(
+  status: string,
+  effectivenessStatus: string
+): TaskCardSubtask[] {
+  return [
+    { label: "Review CAPA root-cause scope", done: true },
+    {
+      label: "Execute remediation & attach proof",
+      done: ["Remediation Submitted", "Closed"].includes(status),
+    },
+    {
+      label: "Independent verifier closure (SoD)",
+      done: status === "Closed",
+    },
+    {
+      label: "Re-test control effectiveness (/testing)",
+      done: effectivenessStatus === "Effective",
+    },
+  ];
+}
+
+type QueueCardModel = {
+  id: string;
+  taskType: "EVIDENCE_REQUEST" | "CAPA_FINDING";
+  controlId: string;
+  nistCsfCode: string;
+  assessmentPeriod: string;
+  title: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  dueDate: string;
+  daysUntilDue: number;
+  evidenceStatus: string;
+  effectivenessStatus: string;
+  priority: string;
+  cardStatus: string;
+  subtasks: TaskCardSubtask[];
+  actionHref: string;
+  actionLabel: string;
+  sortWeight: number;
+};
+
+function buildPriorityQueue(
+  controls: ControlDetail[],
+  evidenceItems: EvidenceItemRead[],
+  findings: FindingRead[],
+  pinnedTaskId: string | undefined
+): QueueCardModel[] {
+  const controlMap = new Map(controls.map((c) => [c.id, c]));
+  const items: QueueCardModel[] = [];
+
+  for (const f of findings) {
+    if (f.status === "Closed" || f.id === pinnedTaskId) continue;
+    const ctl = controlMap.get(f.control_id);
+    const days = computeDaysUntilDue(f.due_date);
+    const effectiveness = ctl?.effectiveness_status ?? "Ineffective";
+    const evidenceStat = ctl?.evidence_status ?? "Under Review";
+    const weight =
+      (f.is_overdue || days < 0 ? 100 : 0) +
+      (f.status === "Reopened" ? 50 : 0) +
+      (f.severity === "Critical" ? 30 : f.severity === "High" ? 20 : 10);
+
+    items.push({
+      id: f.id,
+      taskType: "CAPA_FINDING",
+      controlId: f.control_id,
+      nistCsfCode: f.nist_csf_code,
+      assessmentPeriod: ctl?.review_frequency ?? "CAPA Cycle",
+      title: f.title,
+      description: f.corrective_action_plan,
+      ownerId: f.owner_id,
+      ownerName: f.owner_name,
+      dueDate: f.due_date,
+      daysUntilDue: days,
+      evidenceStatus: evidenceStat,
+      effectivenessStatus: effectiveness,
+      priority: mapUrgencyToPriority(days, f.severity),
+      cardStatus: mapStatusToCardStatus(f.status),
+      subtasks: buildFindingSubtasks(f.status, effectiveness),
+      actionHref: "/findings",
+      actionLabel: "Open CAPA Drawer",
+      sortWeight: weight,
+    });
+  }
+
+  for (const ev of evidenceItems) {
+    if (ev.status === "Accepted" || ev.id === pinnedTaskId) continue;
+    const ctl = controlMap.get(ev.control_id);
+    const days = computeDaysUntilDue(ev.due_date);
+    const effectiveness = ctl?.effectiveness_status ?? "Not Assessed";
+    const weight =
+      (ev.status === "Expired" || ev.is_expired ? 90 : 0) +
+      (ev.status === "Rejected" ? 75 : 0) +
+      (days < 0 ? 60 : 0) +
+      (ev.status === "Requested" ? 35 : 20);
+
+    items.push({
+      id: ev.id,
+      taskType: "EVIDENCE_REQUEST",
+      controlId: ev.control_id,
+      nistCsfCode: ev.nist_csf_code,
+      assessmentPeriod: ev.assessment_period,
+      title: ev.title,
+      description: ev.description,
+      ownerId: ev.owner_id,
+      ownerName: ev.owner_name,
+      dueDate: ev.due_date,
+      daysUntilDue: days,
+      evidenceStatus: ev.status,
+      effectivenessStatus: effectiveness,
+      priority: mapUrgencyToPriority(days),
+      cardStatus: mapStatusToCardStatus(ev.status),
+      subtasks: buildEvidenceSubtasks(ev.status, effectiveness),
+      actionHref: "/evidence",
+      actionLabel: "Open Evidence Drawer",
+      sortWeight: weight,
+    });
+  }
+
+  return items.sort((a, b) => b.sortWeight - a.sortWeight).slice(0, 4);
+}
 
 export default function DashboardPage() {
   const { session } = usePortalSession();
+  const { theme } = useTheme();
   const [data, setData] = useState<DashboardSummaryResponse | null>(null);
   const [ownerFilter, setOwnerFilter] = useState("");
   const [periodFilter, setPeriodFilter] = useState("");
@@ -73,53 +245,83 @@ export default function DashboardPage() {
   if (!data) return null;
 
   const { pinned_newest_task: pinned, kpis, filter_options: opts } = data;
+  const controlById = new Map(data.controls.map((c) => [c.id, c]));
   const totalEvaluated =
-    kpis.controls_effective + kpis.controls_ineffective + kpis.controls_not_assessed;
+    kpis.controls_effective +
+    kpis.controls_ineffective +
+    kpis.controls_not_assessed;
   const pct = (count: number) =>
     totalEvaluated > 0 ? Math.round((count / totalEvaluated) * 100) : 0;
+
+  const pinnedControl = pinned ? controlById.get(pinned.control_id) : undefined;
+  const pinnedEvidence =
+    pinned && pinned.task_type === "EVIDENCE_REQUEST"
+      ? data.evidence_items.find((ev) => ev.id === pinned.task_id)
+      : undefined;
+  const pinnedFinding =
+    pinned && pinned.task_type === "CAPA_FINDING"
+      ? data.findings.find((f) => f.id === pinned.task_id)
+      : undefined;
+
+  const pinnedEffectiveness =
+    pinnedControl?.effectiveness_status ?? "Not Assessed";
+  const pinnedEvidenceStatus =
+    pinnedControl?.evidence_status ??
+    (pinned?.task_type === "EVIDENCE_REQUEST" ? pinned.status : "Under Review");
+  const pinnedAssessmentPeriod =
+    pinnedEvidence?.assessment_period ??
+    pinnedControl?.review_frequency ??
+    "2026-Q1";
+  const pinnedSubtasks = pinned
+    ? pinned.task_type === "CAPA_FINDING"
+      ? buildFindingSubtasks(pinned.status, pinnedEffectiveness)
+      : buildEvidenceSubtasks(pinned.status, pinnedEffectiveness)
+    : [];
+  const pinnedIsOwn = Boolean(pinned && pinned.owner_id === session?.user.id);
+
+  const priorityQueue = buildPriorityQueue(
+    data.controls,
+    data.evidence_items,
+    data.findings,
+    pinned?.task_id
+  );
 
   return (
     <div className="space-y-6">
       {/* Pinned Top Banner: Newest Assigned Task & Deadline */}
       {pinned && (
-        <section className="flex flex-col justify-between gap-4 rounded-xl border border-emerald-500/35 bg-white p-5 shadow-sm sm:flex-row sm:items-center dark:border-emerald-500/30 dark:bg-obsidian-900">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                <Clock className="h-3.5 w-3.5" />
-                Newest Assigned Task &amp; Deadline
-              </span>
-              <StatusPill value={pinned.status} />
-              {pinned.days_until_due < 0 ? (
-                <StatusPill value="Overdue" />
-              ) : (
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  Due in {pinned.days_until_due} day(s) ({pinned.due_date})
-                </span>
-              )}
-            </div>
-            <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-              <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                {pinned.task_id}
-              </span>{" "}
-              · {pinned.title}
-            </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Control{" "}
-              <span className="font-mono text-slate-800 dark:text-slate-200">
-                {pinned.control_id} ({pinned.nist_csf_code})
-              </span>{" "}
-              · Assigned Owner: <strong>{pinned.owner_name}</strong> · {pinned.description}
-            </p>
-          </div>
-
-          <Link
-            href={pinned.action_href}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-          >
-            Work on Task
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+        <section aria-label="Newest Assigned Task and Deadline">
+          <TaskCard
+            theme={theme}
+            fullWidth
+            badgeLabel="Newest Assigned Task & Deadline"
+            taskId={pinned.task_id}
+            controlId={pinned.control_id}
+            nistCsfCode={pinned.nist_csf_code}
+            assessmentPeriod={pinnedAssessmentPeriod}
+            dueDate={pinned.due_date}
+            daysUntilDue={pinned.days_until_due}
+            title={pinned.title}
+            description={pinned.description}
+            evidenceStatus={pinnedEvidenceStatus}
+            effectivenessStatus={pinnedEffectiveness}
+            sodNotice={
+              pinnedIsOwn
+                ? pinned.task_type === "CAPA_FINDING"
+                  ? "Assigned to you · Self-verification blocked (SoD)"
+                  : "Assigned to you · Self-approval blocked (SoD)"
+                : null
+            }
+            priority={mapUrgencyToPriority(
+              pinned.days_until_due,
+              pinnedFinding?.severity
+            )}
+            status={mapStatusToCardStatus(pinned.status)}
+            subtasks={pinnedSubtasks}
+            people={[{ name: pinned.owner_name, color: "#d1fae5" }]}
+            actionHref={pinned.action_href}
+            actionLabel="Work on Task"
+          />
         </section>
       )}
 
@@ -237,6 +439,69 @@ export default function DashboardPage() {
           </p>
         </Link>
       </section>
+
+      {/* Priority Action Queue using adapted PinUI TaskCards */}
+      {priorityQueue.length > 0 && (
+        <section className="space-y-3" aria-label="Priority Action Queue">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-emerald-500" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Priority Action Queue (Evidence &amp; CAPA Tasks)
+              </h2>
+            </div>
+            <div className="flex items-center gap-3 font-mono text-[11px]">
+              <Link
+                href="/evidence"
+                className="text-emerald-700 hover:underline dark:text-emerald-400"
+              >
+                All Evidence Requests →
+              </Link>
+              <Link
+                href="/findings"
+                className="text-emerald-700 hover:underline dark:text-emerald-400"
+              >
+                All CAPA Findings →
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            {priorityQueue.map((item) => {
+              const isOwn = item.ownerId === session?.user.id;
+              return (
+                <TaskCard
+                  key={item.id}
+                  theme={theme}
+                  taskId={item.id}
+                  controlId={item.controlId}
+                  nistCsfCode={item.nistCsfCode}
+                  assessmentPeriod={item.assessmentPeriod}
+                  dueDate={item.dueDate}
+                  daysUntilDue={item.daysUntilDue}
+                  title={item.title}
+                  description={item.description}
+                  evidenceStatus={item.evidenceStatus}
+                  effectivenessStatus={item.effectivenessStatus}
+                  sodNotice={
+                    isOwn
+                      ? item.taskType === "CAPA_FINDING"
+                        ? "Owner — Self-verification blocked (SoD)"
+                        : "Owner — Self-approval blocked (SoD)"
+                      : null
+                  }
+                  priority={item.priority}
+                  status={item.cardStatus}
+                  subtasks={item.subtasks}
+                  people={[{ name: item.ownerName, color: "#dbeafe" }]}
+                  actionHref={item.actionHref}
+                  actionLabel={item.actionLabel}
+                />
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Two Balanced Summary Panels */}
       <section className="grid gap-6 lg:grid-cols-2">

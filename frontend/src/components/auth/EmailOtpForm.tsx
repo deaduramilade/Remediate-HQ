@@ -1,15 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
   KeyRound,
   Loader2,
+  Lock,
   Mail,
   RotateCcw,
   User,
 } from "lucide-react";
+import OtpInput from "@/components/ui/otp-input";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import {
   AuthApiError,
   requestEmailOtp,
@@ -36,17 +39,21 @@ export function EmailOtpForm({
   onRequireTurnstileReset,
   onAuthenticated,
 }: EmailOtpFormProps) {
+  const { theme } = useTheme();
   const [step, setStep] = useState<"request" | "verify">("request");
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpMeta, setOtpMeta] = useState<OtpRequestResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLockedOut, setIsLockedOut] = useState(false);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const normalizedEmail = email.trim().toLowerCase();
   const canRequest = Boolean(turnstileToken && normalizedEmail.includes("@") && !isSubmitting);
-  const canVerify = Boolean(/^\d{6}$/.test(otpCode.trim()) && !isSubmitting);
+  const canVerify = Boolean(/^\d{6}$/.test(otpCode.trim()) && !isSubmitting && !isLockedOut);
 
   async function handleRequestOtp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,6 +63,8 @@ export function EmailOtpForm({
     }
 
     setErrorMessage(null);
+    setErrorStatus(null);
+    setIsLockedOut(false);
     setIsSubmitting(true);
     try {
       const response = await requestEmailOtp({
@@ -68,8 +77,10 @@ export function EmailOtpForm({
       setStep("verify");
     } catch (error) {
       if (error instanceof AuthApiError) {
+        setErrorStatus(error.status);
         setErrorMessage(error.message);
       } else {
+        setErrorStatus(null);
         setErrorMessage("Unable to reach authentication API. Verify the backend server is running.");
       }
       onRequireTurnstileReset();
@@ -78,15 +89,23 @@ export function EmailOtpForm({
     }
   }
 
-  async function handleVerifyOtp(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const cleanedCode = otpCode.trim();
+  async function check(code: string): Promise<boolean> {
+    const cleanedCode = code.replace(/\D/g, "").slice(0, 6);
+    setOtpCode(cleanedCode);
+
+    if (isSubmittingRef.current || isLockedOut) {
+      return false;
+    }
+
     if (!/^\d{6}$/.test(cleanedCode)) {
+      setErrorStatus(null);
       setErrorMessage("Enter the 6-digit numeric passcode sent to your email.");
-      return;
+      return false;
     }
 
     setErrorMessage(null);
+    setErrorStatus(null);
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       const session = await verifyEmailOtp({
@@ -94,21 +113,36 @@ export function EmailOtpForm({
         otp_code: cleanedCode,
       });
       onAuthenticated(session);
+      return true;
     } catch (error) {
       if (error instanceof AuthApiError) {
+        setErrorStatus(error.status);
+        if (error.status === 403) {
+          setIsLockedOut(true);
+        }
         setErrorMessage(error.message);
       } else {
+        setErrorStatus(null);
         setErrorMessage("Unable to verify OTP due to a network error.");
       }
+      return false;
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
+  }
+
+  async function handleVerifyOtp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await check(otpCode);
   }
 
   function handleResetToEmailStep() {
     setStep("request");
     setOtpCode("");
     setOtpMeta(null);
+    setIsLockedOut(false);
+    setErrorStatus(null);
     setErrorMessage(null);
     onRequireTurnstileReset();
   }
@@ -133,8 +167,9 @@ export function EmailOtpForm({
               </span>
               <button
                 type="button"
+                disabled={isLockedOut || isSubmitting}
                 onClick={() => setOtpCode(otpMeta.dev_otp_preview ?? "")}
-                className="rounded border border-amber-500/40 bg-white px-2 py-0.5 text-[10px] font-semibold hover:bg-amber-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
+                className="rounded border border-amber-500/40 bg-white px-2 py-0.5 text-[10px] font-semibold hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
               >
                 Fill Code
               </button>
@@ -142,32 +177,49 @@ export function EmailOtpForm({
           )}
         </div>
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            6-Digit One-Time Passcode
-          </span>
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
+        <div className="space-y-2 overflow-visible">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              6-Digit One-Time Passcode
+            </p>
+            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              Paste or type 6 digits · 3-strike lock
+            </span>
+          </div>
+          <OtpInput
+            length={6}
+            verify={(code) => check(code)}
+            theme={theme}
             value={otpCode}
-            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="000000"
-            className="w-full rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-center font-mono text-lg tracking-[0.45em] text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+            onChange={setOtpCode}
+            disabled={isSubmitting || isLockedOut}
+            autoFocus
+            hint={
+              isLockedOut
+                ? "Passcode locked (HTTP 403). Request a new OTP below."
+                : undefined
+            }
           />
-          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-            Token locks automatically after 3 failed verification attempts.
-          </span>
-        </label>
+        </div>
 
         {errorMessage && (
           <div
             role="alert"
             className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{errorMessage}</span>
+            {errorStatus === 403 ? (
+              <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <div>
+              {errorStatus && (
+                <span className="mr-1.5 rounded border border-rose-500/30 bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold dark:bg-rose-500/20">
+                  {errorStatus === 403 ? "403 LOCKED" : `${errorStatus} INVALID`}
+                </span>
+              )}
+              <span>{errorMessage}</span>
+            </div>
           </div>
         )}
 
@@ -181,7 +233,7 @@ export function EmailOtpForm({
           ) : (
             <KeyRound className="h-3.5 w-3.5" />
           )}
-          Verify OTP & Issue Session
+          Verify OTP &amp; Issue Session
         </button>
 
         <button

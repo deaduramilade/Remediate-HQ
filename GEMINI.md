@@ -2,12 +2,12 @@
 
 You are building **RemediateHQ**, the **Control Evidence and Compliance Assurance Platform** for **GRC208 Capstone (Group 2)** using a fictitious Nigerian FinTech dataset (**PayBridge NG**).
 
-Before writing or modifying any code, read the companion specification files in this repository:
-1. `charter.md` (and `docs/charter.md`) — Project charter, scope, governance, and timeline.
-2. `docs/ARCHITECTURE.md` — Core compliance invariants, role hierarchy, auto-assignment logic, and email notification rules.
-3. `docs/DESIGN_AND_STRUCTURE.md` — Dark Command-Center & Light Enterprise UI/UX design system, page map, and directory layout.
-4. `docs/DATABASE_AND_API.md` — PostgreSQL schema, REST endpoints, and mandatory seed dataset requirements.
-5. `docs/SECURITY_AND_AUTH.md` — Cloudflare Turnstile, Email OTP, Google/Microsoft SSO, 24h vs. 12h session rules, and SoD enforcement.
+Before writing or modifying any code, read the canonical specification files in this repository:
+1. `charter.md` — Project charter, scope, governance, and timeline.
+2. `docs/architecture/ARCHITECTURE.md` — Core compliance invariants, role hierarchy, auto-assignment logic, and email notification rules.
+3. `docs/architecture/DESIGN_AND_STRUCTURE.md` — Dark Command-Center & Light Enterprise UI/UX design system, page map, and directory layout.
+4. `docs/architecture/DATABASE_AND_API.md` — PostgreSQL schema, HTTP API reference, and mandatory seed dataset requirements.
+5. `docs/security-and-compliance/SECURITY_AND_AUTH.md` — Cloudflare Turnstile, Email OTP, Google/Microsoft SSO, 24h vs. 12h session rules, and SoD enforcement.
 
 ---
 

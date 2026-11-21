@@ -70,7 +70,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-See [backend/README.md](backend/README.md) and [backend/app/db/schema.sql](backend/app/db/schema.sql) for database schema initialization and integration guidance.
+See [docs/operations-and-engineering/DEVELOPMENT.md](docs/operations-and-engineering/DEVELOPMENT.md) and [backend/app/db/schema.sql](backend/app/db/schema.sql) for database schema initialization, seeding, and integration guidance.
 
 ---
 
