@@ -6,7 +6,7 @@
 
 This policy covers the **RemediateHQ** repository (`deaduramilade/Remediate-HQ`), covering the Next.js portal (`frontend/`), FastAPI service (`backend/`), PostgreSQL schema, and private object storage integrations developed by **GRC208 Capstone Group 2**.
 
-* **Private Disclosure:** Never open public GitHub issues for authentication bypasses, SoD privilege escalations, attachment leakage, exposed secrets, or XSS vulnerabilities. Report issues privately to project maintainers and the Course Sponsor ([charter.md](../governance-and-project/charter.md)).
+* **Private Disclosure:** Never open public GitHub issues for authentication bypasses, SoD privilege escalations, attachment leakage, exposed secrets, or XSS vulnerabilities. Report issues privately to project maintainers and the Course Sponsor ([charter.md](../../charter.md)).
 * Include affected file paths/endpoints, reproduction steps using synthetic **PayBridge NG** accounts, expected vs. actual HTTP status codes, and suggested remediation.
 
 ---
