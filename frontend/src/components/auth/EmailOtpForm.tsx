@@ -32,8 +32,8 @@ export const PAYBRIDGE_QUICK_PERSONAS = [
   { label: "Owner (24h)", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
   { label: "Reviewer (24h)", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
   { label: "Auditor (24h)", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
-  { label: "Admin (12h)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Johnson" },
-  { label: "Super-Admin (12h)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
+  { label: "Super-Admin · Dolapo (12h)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Olayimika Johnson" },
+  { label: "Super-Admin · Samuel (12h)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
 ];
 
 export function EmailOtpForm({

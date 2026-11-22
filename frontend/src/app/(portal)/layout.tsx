@@ -63,7 +63,7 @@ const PAYBRIDGE_ACCOUNTS = [
   { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (24h)" },
   { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (24h)" },
   { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (24h)" },
-  { email: "dolapo.johnson@paybridge.ng", role: "ADMIN (12h Strict)" },
+  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
   { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
 ];
 

@@ -105,7 +105,7 @@ PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
     ("ngozi.eze@paybridge.ng", "Ngozi Eze", "CONTROL_OWNER", "Governance"),
     ("tunde.bakare@paybridge.ng", "Tunde Bakare", "EVIDENCE_REVIEWER", "Compliance & Testing"),
     ("kemi.folarin@paybridge.ng", "Kemi Folarin", "READ_ONLY_AUDITOR", "Internal Audit"),
-    ("dolapo.johnson@paybridge.ng", "Dolapo Johnson", "ADMIN", "GRC Operations"),
+    ("dolapo.johnson@paybridge.ng", "Dolapo Olayimika Johnson", "SUPER_ADMIN", "GRC Operations"),
     ("samuel.okunribido@paybridge.ng", "Samuel Okunribido", "SUPER_ADMIN", "Platform Governance"),
 )
 

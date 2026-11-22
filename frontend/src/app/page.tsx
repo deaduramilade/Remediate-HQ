@@ -185,8 +185,8 @@ const DEMO_ROLES = [
     ttl: "24h Max Session",
   },
   {
-    name: "Admin",
-    personaName: "Dolapo Johnson",
+    name: "Super-Admin",
+    personaName: "Dolapo Olayimika Johnson",
     email: "dolapo.johnson@paybridge.ng",
     ttl: "12h Strict",
   },

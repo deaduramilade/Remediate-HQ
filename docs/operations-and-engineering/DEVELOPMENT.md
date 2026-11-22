@@ -57,8 +57,7 @@ Access the portal at `http://localhost:3000`. Evaluate seeded **PayBridge NG** p
 - Control Owners: `adaeze.okafor@paybridge.ng`, `funke.adeyemi@paybridge.ng`, `chinedu.obi@paybridge.ng`, `musa.danjuma@paybridge.ng`, `ngozi.eze@paybridge.ng` (`24h` max)
 - Evidence Reviewer: `tunde.bakare@paybridge.ng` (`24h` max)
 - Read-Only Auditor: `kemi.folarin@paybridge.ng` (`24h` max)
-- Admin: `dolapo.johnson@paybridge.ng` (`12h` strict)
-- Super-Admin: `samuel.okunribido@paybridge.ng` (`12h` strict)
+- Super-Admins: `dolapo.johnson@paybridge.ng`, `samuel.okunribido@paybridge.ng` (`12h` strict)
 
 ---
 

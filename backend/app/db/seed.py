@@ -170,6 +170,9 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
                 user_id_map[user_item.id] = user_item.id
                 inserted["users"] += 1
             else:
+                existing_user.role = user_item.role
+                existing_user.full_name = user_item.full_name
+                existing_user.domain_specialty = user_item.domain_specialty
                 user_id_map[user_item.id] = existing_user.id
 
         db.flush()
