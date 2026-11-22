@@ -1,13 +1,29 @@
-# RemediateHQ — Control Evidence and Compliance Assurance Platform
+<div align="center">
+  <img src="./frontend/public/brand/rhq-project-emblem-3d.jpg" alt="RemediateHQ 3D Project Emblem Crest" width="140" />
 
-![RemediateHQ 3D Hero Logo](./frontend/public/brand/rhq-hero-logo-3d.jpg)
+  <h1>RemediateHQ</h1>
+  <p><strong>Control Evidence and Compliance Assurance Platform</strong></p>
+  <p>
+    <strong>GRC208 Capstone Project (Group 2)</strong> · Nigerian FinTech Domain (<strong>PayBridge NG</strong> — Fictitious Dataset) · Mapped to <strong>NIST CSF 2.0</strong>
+  </p>
+  <p>
+    <a href="./docs/governance-and-project/PROJECT_STATUS.md">Project Status</a> ·
+    <a href="./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md">Submission Readiness</a> ·
+    <a href="./docs/README.md">Documentation Hub</a> ·
+    <a href="./docs/architecture/ARCHITECTURE.md">Architecture</a> ·
+    <a href="./docs/security-and-compliance/SECURITY_AND_AUTH.md">Security &amp; Auth</a>
+  </p>
 
-**GRC208 Capstone Project (Group 2)** · Nigerian FinTech Domain (**PayBridge NG** — Fictitious Dataset) · Mapped to **NIST CSF 2.0**
+  <br />
+  <img src="./frontend/public/brand/rhq-hero-logo-3d.jpg" alt="RemediateHQ 3D Hero Logo" width="100%" />
+</div>
+
+<br />
 
 | Brand Asset | Path | Purpose |
 | :--- | :--- | :--- |
-| **3D Hero Logo Lockup** | [`frontend/public/brand/rhq-hero-logo-3d.jpg`](./frontend/public/brand/rhq-hero-logo-3d.jpg) | Landing hero banner & defense slide title graphic |
-| **3D Project Emblem Crest** | [`frontend/public/brand/rhq-project-emblem-3d.jpg`](./frontend/public/brand/rhq-project-emblem-3d.jpg) | PDF Project Report cover medallion & GRC208 NIST CSF 2.0 seal |
+| **3D Project Emblem Crest** | [`frontend/public/brand/rhq-project-emblem-3d.jpg`](./frontend/public/brand/rhq-project-emblem-3d.jpg) | Header crest logo, **RHQ** navigation mark, `/login` card crest, and PDF cover seal |
+| **3D Hero Logo Lockup** | [`frontend/public/brand/rhq-hero-logo-3d.jpg`](./frontend/public/brand/rhq-hero-logo-3d.jpg) | Landing hero backdrop & defense slide title graphic |
 | **Vector Brand Kit (`.svg`)** | [`frontend/public/brand/`](./frontend/public/brand/) | Scalable `rhq-logo-vector.svg`, `rhq-hero-logo.svg`, and `rhq-project-emblem.svg` |
 
 RemediateHQ is a centralized Control Evidence and Compliance Assurance Platform designed to replace fragmented spreadsheets, email chains, and shared drives with closed-loop, auditable governance across security controls, evidence requests, independent effectiveness testing, corrective actions (CAPA), and immutable audit trails.
@@ -24,6 +40,18 @@ RemediateHQ is a centralized Control Evidence and Compliance Assurance Platform 
    - **Admins & Super-Admins** (`ADMIN`, `SUPER_ADMIN`): **12 hours strict** (`created_at + 12h`), with automatic session revocation upon privilege elevation.
 5. **Cloudflare Edge & Multi-Modal Auth:** Protected by Cloudflare WAF & Turnstile verification prior to dispatching 6-digit Passwordless Email OTPs (10-minute TTL) or initiating Google / Microsoft Entra ID OAuth 2.0 (PKCE) flows.
 6. **Zero Hardcoded Secrets:** All configuration loads exclusively from environment variables via `.env` (never committed).
+
+---
+
+## Project Status Overview (Done · Partially Done · Next to Do)
+
+Full milestone details and pre-defense checklists live in [PROJECT_STATUS.md](./docs/governance-and-project/PROJECT_STATUS.md) and [CAPSTONE_SUBMISSION_READINESS.md](./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md).
+
+| Stage | Current Summary | Verification / Target |
+| :--- | :--- | :--- |
+| **Done** | Full Next.js + FastAPI platform covering auth (`Turnstile`, `OTP`, `OAuth PKCE`, `24h`/`12h` strict sessions), all 9 GRC portal routes, PinUI `TaskCard` & `OtpInput`, 3D Emblem/Hero brand integration, mobile-to-widescreen (`320px–1840px+`) responsive UI, CSV/PDF live-parity reports, `/audit-log`, `/admin`, `/super-admin`, and PayBridge NG seed edge cases (`CTL-02`, `EV-014`, `EV-019`, `FND-04`). | `20/20` Python `py_compile`, `6/6` backend suites, `tsc --noEmit`, `14/14` `next build` routes passing |
+| **Partially Done** | External PostgreSQL persistence, Cloudflare Turnstile, Google/Microsoft OAuth PKCE, Resend/SMTP notifications, and private S3/R2 storage are wired via environment variables and verified locally with SQLite/test fixtures; live cloud execution awaits external `.env` credentials (`DATABASE_URL` currently unset). | Pending external `.env` & live PostgreSQL instance |
+| **Next to Do** | Provision live `.env` secrets, execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit log `UPDATE`/`DELETE`, smoke-test responsive views in staging, export PDF report & 11-slide deck, and record the 8–12 min 10-scenario video. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
 
 ---
 

@@ -4,6 +4,13 @@
 
 All notable engineering milestones for **RemediateHQ** (`GRC208 Capstone Group 2 — PayBridge NG`) are recorded below.
 
+## [0.5.0] — 2026-11-22 (3D Brand Identity, Deduplicated Landing/Login UX, PinUI Adaptations & End-to-End Automatic Responsiveness)
+### Added / Changed
+- Integrated 3D Hero Logo (`rhq-hero-logo-3d.jpg`) as the landing hero backdrop with a closed-loop `DETECT → COLLECT → TEST → REMEDIATE → VERIFY` pentagon circuit and placed the 3D Project Emblem (`rhq-project-emblem-3d.jpg`) across the header mark, `/login` card crest, and `README.md` crest logo.
+- Integrated PinUI `TaskCard` (pinned **"Newest Assigned Task & Deadline"** + Priority Action Queue on `/dashboard`) and segmented 6-digit `OtpInput` (`EmailOtpForm.tsx`) aligned to RemediateHQ Dark Command-Center & Light Enterprise themes.
+- Deduplicated the landing page (`page.tsx`), interactive Role Evaluation modal (`/login?persona=...`), `/login` side panel (`SessionRetentionCard.tsx`), and shared `AssuranceDisclaimerFooter`.
+- Upgraded global viewport sizing (`100dvh`), `.rhq-container` (`320px–1840px+`), mobile table column collapsing, `SlideOverDrawer` breakpoints, and fluid OTP cell sizing across mobile, tablet, desktop, and widescreen viewports (`4c5ed3e`).
+
 ## [0.4.0] — 2026-11-20 (PostgreSQL Persistence, Private Storage & Documentation Categorization)
 ### Added
 - Validated SQLAlchemy `DATABASE_URL` checks (`is_placeholder_database_url`, `validate_database_url`, `reset_engine`) rejecting malformed or placeholder DSNs in live/strict mode.

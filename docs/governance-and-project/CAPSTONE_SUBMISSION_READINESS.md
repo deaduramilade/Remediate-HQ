@@ -87,9 +87,15 @@ Consistent with [GOVERNANCE.md](./GOVERNANCE.md), record each member's verified 
 
 ## 6. E-Campus Final Pre-Submission Checklist
 
+| Readiness Tier | Summary | Reference |
+| :--- | :--- | :--- |
+| **Done** | Local codebase complete (`20` Python modules compiled, `6/6` backend suites passed, `tsc` + `14/14` `next build` routes passed), PinUI & 3D brand assets integrated, responsive across mobile (`320px+`), tablet, desktop & widescreen (`1840px+`), clean `.skills`/`.env*` hygiene. | [PROJECT_STATUS.md](./PROJECT_STATUS.md) |
+| **Partially Done** | External PostgreSQL seeding, Cloudflare Turnstile, Google/Microsoft OAuth PKCE, Resend/SMTP, and S3/R2 storage verified against local SQLite/in-memory fixtures (`DATABASE_URL` unset locally). | [DEPLOYMENT.md](../operations-and-engineering/DEPLOYMENT.md) |
+| **Next to Do** | Provision live `.env` credentials + double `seed --strict` against live PostgreSQL, staging browser/viewport smoke test, export final PDF report & 11-slide deck, record 8–12 min video, and upload before **Dec 15, 2026 (11:59 PM WAT)**. | Section 2–5 above |
+
 - [x] **Core Application & Invariants:** All 10 mandatory demo scenarios verified across code and automated backend verification suites (`verify_auth.py`, `verify_step3_grc.py`, `verify_step4.py`, `verify_item2.py`, `verify_item3.py`, `verify_item4.py`).
-- [x] **Frontend Build & Responsive Width:** `npx tsc --noEmit` and `npm run build` pass cleanly (`exit code 0`), covering edge-to-edge desktop/widescreen/tablet/mobile layouts and Light/Dark `/login`.
+- [x] **Frontend Build & Automatic Responsiveness:** `npx tsc --noEmit` and `npm run build` pass cleanly (`exit code 0`), covering edge-to-edge mobile (`320px+`), tablet, desktop, and widescreen (`1840px+`) layouts across landing, `/login`, and all 9 portal modules, plus Light/Dark themes.
 - [x] **Security & Repo Hygiene:** Zero hardcoded secrets in Git; `.skills/` and `.env*` confirmed untracked/ignored; `.env.example` documents all required env vars.
 - [x] **Project Hero Logo & Emblem Integrated:** Tracked 3D Hero Logo ([rhq-hero-logo-3d.jpg](../../frontend/public/brand/rhq-hero-logo-3d.jpg)), 3D Project Emblem ([rhq-project-emblem-3d.jpg](../../frontend/public/brand/rhq-project-emblem-3d.jpg)), and companion SVG vectors under `frontend/public/brand/` integrated across `/`, `/login`, and `README.md`.
 - [ ] **Live Cloud Provisioning (Environment Credentials Required):** Populate live `DATABASE_URL` (PostgreSQL), `CLOUDFLARE_TURNSTILE_*`, `RESEND_API_KEY` / SMTP, `GOOGLE_*` / `MICROSOFT_*`, and R2/S3 credentials in production `.env`, then run `PYTHONPATH=backend python -m app.db.seed --strict` twice against the live PostgreSQL database.
-- [ ] **Artifact Rendering & E-Campus Upload:** Export PDF project report & 10–12 slide deck, record 8–12 min live demo walkthrough covering Scenarios 1–10 against the running app, verify exact abstract word count (`200–300` words), and submit package before **December 15, 2026 (11:59 PM WAT)**.
+- [ ] **Artifact Rendering & E-Campus Upload:** Export PDF project report & 11-slide deck, record 8–12 min live demo walkthrough covering Scenarios 1–10 against the running app, confirm Group 2 member sign-offs, and submit package before **December 15, 2026 (11:59 PM WAT)**.

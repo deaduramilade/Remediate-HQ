@@ -29,10 +29,10 @@
 ### 3. [Governance & Project (`docs/governance-and-project/`)](./governance-and-project/)
 - [CAPSTONE_SUBMISSION_READINESS.md](./governance-and-project/CAPSTONE_SUBMISSION_READINESS.md) — 200–300 word executive abstract, PDF report contents, 8–12 min 10-scenario walkthrough script, 11-slide outline, and Group 2 contribution matrix for Dec 15, 2026.
 - [GOVERNANCE.md](./governance-and-project/GOVERNANCE.md) — Team roles, application/repo Separation of Duties, and hygiene controls.
-- [PROJECT_STATUS.md](./governance-and-project/PROJECT_STATUS.md) — Completed engineering milestones and remaining deployment/capstone package tracks.
+- [PROJECT_STATUS.md](./governance-and-project/PROJECT_STATUS.md) — Current **Done / Partially Done / Next to Do** milestones, test pass counts, and remaining cloud/capstone tracks.
 - [PRODUCTION_ASSURANCE.md](./governance-and-project/PRODUCTION_ASSURANCE.md) — Pre-live readiness gate before handling real institutional data.
 - [PRODUCTION_ROADMAP.md](./governance-and-project/PRODUCTION_ROADMAP.md) — Phased implementation, cloud provisioning, and post-capstone roadmap.
-- [CHANGELOG.md](./governance-and-project/CHANGELOG.md) — Engineering release history (`v0.1.0`–`v0.4.0`).
+- [CHANGELOG.md](./governance-and-project/CHANGELOG.md) — Engineering release history (`v0.1.0`–`v0.5.0`).
 - [CONTRIBUTING.md](./governance-and-project/CONTRIBUTING.md) — Branching workflow, invariant guardrails, schema sync rules, and Dec 15, 2026 submission checklist.
 - [CODE_OF_CONDUCT.md](./governance-and-project/CODE_OF_CONDUCT.md) — Group 2 collaboration standards.
 - [SUPPORT.md](./governance-and-project/SUPPORT.md) — Issue reporting and synthetic troubleshooting guide.
