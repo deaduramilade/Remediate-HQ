@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" fill="none" role="img" aria-labelledby="emblemTitle3d emblemDesc3d">
+  <title id="emblemTitle3d">RemediateHQ 3D-Extruded Project Emblem (Vector)</title>
+  <desc id="emblemDesc3d">Sculpted 3D metallic crest vector with layered gunmetal bezel, 6 raised NIST CSF 2.0 nodes, split emerald/amber glass core shield, and beveled RHQ monogram.</desc>
+  <defs>
+    <radialGradient id="sealBezel" cx="42%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="48%" stop-color="#1E293B" />
+      <stop offset="85%" stop-color="#0B111D" />
+      <stop offset="100%" stop-color="#050810" />
+    </radialGradient>
+    <radialGradient id="sealCore" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#131E33" />
+      <stop offset="100%" stop-color="#070B14" />
+    </radialGradient>
+    <linearGradient id="platinumBevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="60%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#64748B" />
+    </linearGradient>
+    <linearGradient id="shieldRim" x1="140" y1="120" x2="340" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7" />
+      <stop offset="50%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+    <filter id="sealShadow" x="-15%" y="-15%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.72" />
+    </filter>
+    <pattern id="emblemGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#94A3B8" stroke-opacity="0.05" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Floor Caustic Pedestal Glow -->
+  <ellipse cx="240" cy="452" rx="158" ry="18" fill="#10B981" fill-opacity="0.16" />
+  <ellipse cx="240" cy="448" rx="146" ry="14" fill="#020617" stroke="#334155" stroke-width="1.5" />
+
+  <!-- Outer 3D Chamfered Titanium Bezel -->
+  <g filter="url(#sealShadow)">
+    <circle cx="240" cy="236" r="218" fill="url(#sealBezel)" stroke="#64748B" stroke-width="2" />
+    <circle cx="240" cy="236" r="196" fill="url(#sealCore)" stroke="#334155" stroke-width="2" />
+    <circle cx="240" cy="236" r="196" fill="url(#emblemGrid)" />
+  </g>
+
+  <circle cx="240" cy="236" r="204" stroke="#94A3B8" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="3 9" />
+  <circle cx="240" cy="236" r="168" stroke="#10B981" stroke-opacity="0.3" stroke-width="1.5" />
+  <polygon points="240,68 385.5,152 385.5,320 240,404 94.5,320 94.5,152" stroke="#64748B" stroke-opacity="0.55" stroke-width="3" />
+
+  <!-- Plaques -->
+  <rect x="148" y="20" width="184" height="26" rx="13" fill="#0F172A" stroke="#64748B" stroke-width="1.5" />
+  <text x="240" y="37" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="2.2">REMEDIATE-HQ</text>
+
+  <rect x="136" y="418" width="208" height="24" rx="12" fill="#0F172A" stroke="#475569" stroke-width="1.5" />
+  <text x="240" y="434" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.6">NIST CSF 2.0 · GROUP 2</text>
+
+  <!-- Central 3D Split Glass Shield -->
+  <g filter="url(#sealShadow)">
+    <path d="M 164 134 H 316 L 344 162 V 274 C 344 314 294 340 240 356 C 186 340 136 314 136 274 V 162 Z" fill="#050810" stroke="url(#shieldRim)" stroke-width="3" />
+    <path d="M 168 139 H 240 V 350 C 190 335 142 311 142 273 V 166 Z" fill="#10B981" fill-opacity="0.16" />
+    <path d="M 240 139 H 312 L 338 166 V 273 C 338 311 290 335 240 350 Z" fill="#F59E0B" fill-opacity="0.13" />
+    <line x1="240" y1="140" x2="240" y2="348" stroke="#94A3B8" stroke-opacity="0.65" stroke-width="1.5" />
+  </g>
+
+  <text x="190" y="164" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700" letter-spacing="1">EVIDENCE</text>
+  <text x="290" y="164" text-anchor="middle" fill="#FDE68A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700" letter-spacing="1">EFFECTIVENESS</text>
+
+  <!-- Sculpted Raised Platinum RHQ -->
+  <g filter="url(#sealShadow)">
+    <path d="M 164 266 V 198 H 190 C 202 198 203 232 188 232 H 164 M 182 232 L 199 266" stroke="url(#platinumBevel)" stroke-width="9.5" stroke-linecap="square" />
+    <path d="M 214 198 V 266 M 214 232 H 242 M 242 198 V 266" stroke="url(#platinumBevel)" stroke-width="9.5" stroke-linecap="square" />
+    <rect x="256" y="198" width="42" height="68" rx="21" stroke="url(#platinumBevel)" stroke-width="9.5" />
+    <path d="M 278 244 L 306 274" stroke="#10B981" stroke-width="11" stroke-linecap="square" />
+  </g>
+
+  <!-- 6 Beveled NIST CSF 2.0 Nodes -->
+  <circle cx="240" cy="68" r="20" fill="#0F172A" stroke="#10B981" stroke-width="2.2" />
+  <text x="240" y="72" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">GV</text>
+
+  <circle cx="386" cy="152" r="20" fill="#0F172A" stroke="#CBD5E1" stroke-width="2" />
+  <text x="386" y="156" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">ID</text>
+
+  <circle cx="386" cy="320" r="20" fill="#0F172A" stroke="#10B981" stroke-width="2.2" />
+  <text x="386" y="324" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">PR</text>
+
+  <circle cx="240" cy="404" r="20" fill="#0F172A" stroke="#F59E0B" stroke-width="2.2" />
+  <text x="240" y="408" text-anchor="middle" fill="#FDE68A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">DE</text>
+
+  <circle cx="94" cy="320" r="20" fill="#0F172A" stroke="#F43F5E" stroke-width="2.2" />
+  <text x="94" y="324" text-anchor="middle" fill="#FDA4AF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">RS</text>
+
+  <circle cx="94" cy="152" r="20" fill="#0F172A" stroke="#34D399" stroke-width="2" />
+  <text x="94" y="156" text-anchor="middle" fill="#E2E8F0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">RC</text>
+</svg>

@@ -1,6 +1,14 @@
 # RemediateHQ — Control Evidence and Compliance Assurance Platform
 
+![RemediateHQ 3D Hero Logo](./frontend/public/brand/rhq-hero-logo-3d.jpg)
+
 **GRC208 Capstone Project (Group 2)** · Nigerian FinTech Domain (**PayBridge NG** — Fictitious Dataset) · Mapped to **NIST CSF 2.0**
+
+| Brand Asset | Path | Purpose |
+| :--- | :--- | :--- |
+| **3D Hero Logo Lockup** | [`frontend/public/brand/rhq-hero-logo-3d.jpg`](./frontend/public/brand/rhq-hero-logo-3d.jpg) | Landing hero banner & defense slide title graphic |
+| **3D Project Emblem Crest** | [`frontend/public/brand/rhq-project-emblem-3d.jpg`](./frontend/public/brand/rhq-project-emblem-3d.jpg) | PDF Project Report cover medallion & GRC208 NIST CSF 2.0 seal |
+| **Vector Brand Kit (`.svg`)** | [`frontend/public/brand/`](./frontend/public/brand/) | Scalable `rhq-logo-vector.svg`, `rhq-hero-logo.svg`, and `rhq-project-emblem.svg` |
 
 RemediateHQ is a centralized Control Evidence and Compliance Assurance Platform designed to replace fragmented spreadsheets, email chains, and shared drives with closed-loop, auditable governance across security controls, evidence requests, independent effectiveness testing, corrective actions (CAPA), and immutable audit trails.
 

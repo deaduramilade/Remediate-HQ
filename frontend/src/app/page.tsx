@@ -207,8 +207,27 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Command-Center Telemetry Preview Card */}
-              <div className="lg:col-span-5">
+              {/* Command-Center Brand Showcase & Telemetry Preview Column */}
+              <div className="space-y-4 lg:col-span-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.65fr_1fr]">
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#070B14] shadow-md dark:border-slate-800">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/brand/rhq-hero-logo-3d.jpg"
+                      alt="RemediateHQ 3D Hero Logo Lockup"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#070B14] shadow-md dark:border-slate-800">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/brand/rhq-project-emblem-3d.jpg"
+                      alt="RemediateHQ GRC208 NIST CSF 2.0 3D Project Emblem"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                </div>
+
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-obsidian-900 dark:shadow-black/40">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-3.5 dark:border-slate-800">
                     <div className="flex items-center gap-2">

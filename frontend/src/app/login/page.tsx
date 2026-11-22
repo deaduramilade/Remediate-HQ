@@ -223,30 +223,38 @@ export default function LoginPage() {
 
           <div className="min-w-0 space-y-5 lg:col-span-5">
             <SessionRetentionCard />
-            <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-7 dark:border-slate-800 dark:bg-obsidian-900">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                PayBridge NG · Access Control Policy
-              </p>
-              <p className="text-xs leading-relaxed text-slate-600 sm:text-[13px] dark:text-slate-300">
-                All authenticated sessions are strictly non-sliding (
-                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
-                  24h
-                </span>{" "}
-                standard user,{" "}
-                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
-                  12h
-                </span>{" "}
-                strict for{" "}
-                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
-                  ADMIN
-                </span>{" "}
-                &amp;{" "}
-                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
-                  SUPER_ADMIN
-                </span>
-                ) with Cloudflare Turnstile gating and server-side Segregation of
-                Duties enforcement.
-              </p>
+            <div className="flex flex-col gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:p-7 dark:border-slate-800 dark:bg-obsidian-900">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/rhq-project-emblem-3d.jpg"
+                alt="RemediateHQ GRC208 NIST CSF 2.0 Project Emblem"
+                className="h-20 w-20 shrink-0 rounded-xl border border-[#E5E7EB] object-cover shadow-xs dark:border-slate-700"
+              />
+              <div className="space-y-2">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  PayBridge NG · Access Control Policy
+                </p>
+                <p className="text-xs leading-relaxed text-slate-600 sm:text-[13px] dark:text-slate-300">
+                  All authenticated sessions are strictly non-sliding (
+                  <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                    24h
+                  </span>{" "}
+                  standard user,{" "}
+                  <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                    12h
+                  </span>{" "}
+                  strict for{" "}
+                  <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                    ADMIN
+                  </span>{" "}
+                  &amp;{" "}
+                  <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                    SUPER_ADMIN
+                  </span>
+                  ) with Cloudflare Turnstile gating and server-side Segregation of
+                  Duties enforcement.
+                </p>
+              </div>
             </div>
           </div>
         </div>

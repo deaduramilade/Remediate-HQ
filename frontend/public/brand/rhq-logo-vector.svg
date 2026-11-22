@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="rhqLogoTitle rhqLogoDesc">
+  <title id="rhqLogoTitle">RemediateHQ Primary Logo Vector (RHQ)</title>
+  <desc id="rhqLogoDesc">Chamfered octagonal compliance shield housing interlocking R, H, and Q geometric strokes, an emerald assurance tail, and decoupled Evidence and Effectiveness nodes.</desc>
+  <defs>
+    <linearGradient id="rhqBgGrad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#070B14" />
+    </linearGradient>
+    <linearGradient id="rhqEmerald" x1="168" y1="128" x2="216" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <pattern id="rhqMicroGrid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#94A3B8" stroke-opacity="0.06" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Outer Chamfered Command-Center Badge -->
+  <path d="M 56 16 H 200 L 240 56 V 200 L 200 240 H 56 L 16 200 V 56 Z" fill="url(#rhqBgGrad)" stroke="#334155" stroke-width="2" />
+  <path d="M 56 16 H 200 L 240 56 V 200 L 200 240 H 56 L 16 200 V 56 Z" fill="url(#rhqMicroGrid)" />
+
+  <!-- Inner Assurance Perimeter -->
+  <path d="M 64 28 H 192 L 228 64 V 192 L 192 228 H 64 L 28 192 V 64 Z" stroke="#10B981" stroke-opacity="0.35" stroke-width="1.5" />
+
+  <!-- Decoupled Assurance Corner Nodes (Top-Left Track B Amber, Top-Right Track A Emerald) -->
+  <rect x="44" y="42" width="14" height="14" rx="3" stroke="#F59E0B" stroke-width="2.2" fill="#F59E0B" fill-opacity="0.14" />
+  <circle cx="51" cy="49" r="2.2" fill="#F59E0B" />
+  <rect x="196" y="42" width="16" height="16" rx="3.5" fill="#10B981" />
+  <path d="M 200 50 L 203 53 L 209 47" stroke="#070B14" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Geometric R -->
+  <path d="M 48 168 V 88 H 78 C 92 88 94 128 76 128 H 48 M 69 128 L 89 168" stroke="#F8FAFC" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter" />
+
+  <!-- Geometric H Bridge -->
+  <path d="M 105 88 V 168 M 105 128 H 139 M 139 88 V 168" stroke="#F8FAFC" stroke-width="11" stroke-linecap="square" />
+
+  <!-- Geometric Q Ring + Emerald Verification Tail -->
+  <rect x="155" y="88" width="48" height="80" rx="24" stroke="#F8FAFC" stroke-width="11" />
+  <path d="M 180 142 L 210 174" stroke="url(#rhqEmerald)" stroke-width="12" stroke-linecap="square" />
+
+  <!-- Bottom Calibration Tick Marks -->
+  <path d="M 88 210 H 168" stroke="#334155" stroke-width="2" stroke-linecap="round" />
+  <path d="M 108 210 H 148" stroke="#10B981" stroke-width="3" stroke-linecap="round" />
+</svg>
