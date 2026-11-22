@@ -93,11 +93,11 @@ const ROUTE_DIRECTORY = [
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
       {/* Top Command Navigation */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="focus:outline-none">
+      <header className="sticky top-0 z-30 w-full border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-6 lg:px-10">
+          <Link href="/" className="shrink-0 focus:outline-none">
             <RhqLogo />
           </Link>
 
@@ -113,7 +113,7 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-700 lg:inline-flex dark:text-emerald-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               Cloudflare Protected
@@ -121,13 +121,13 @@ export default function LandingPage() {
             <ThemeToggle />
             <Link
               href="/login"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+              className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:px-3 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
             >
               Sign In
             </Link>
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:px-3.5 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
             >
               Console
               <ArrowRight className="h-3.5 w-3.5" />
@@ -136,12 +136,12 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="w-full flex-1">
         {/* Closed-Loop Assurance Hero */}
-        <section className="command-grid-bg relative border-b border-slate-200/80 dark:border-slate-800/80">
-          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
-            <div className="grid items-center gap-12 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-7">
+        <section className="command-grid-bg relative w-full border-b border-slate-200/80 dark:border-slate-800/80">
+          <div className="mx-auto w-full max-w-7xl px-6 py-12 sm:py-16 lg:px-10 lg:py-20">
+            <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="min-w-0 space-y-6 lg:col-span-7">
                 <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm dark:border-slate-700/80 dark:bg-obsidian-900 dark:text-slate-300">
                   <Shield className="h-3.5 w-3.5 text-emerald-500" />
                   <span>GRC208 Capstone · Nigerian FinTech Assurance</span>
@@ -158,7 +158,7 @@ export default function LandingPage() {
                   assurance.
                 </h1>
 
-                <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
                   RemediateHQ unifies security controls mapped to{" "}
                   <span className="font-mono text-sm text-slate-900 dark:text-slate-100">
                     NIST CSF 2.0
@@ -183,7 +183,7 @@ export default function LandingPage() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 pt-4 sm:grid-cols-2 xl:grid-cols-4">
                   {CLOSED_LOOP_STAGES.map((stage) => (
                     <Link
                       key={stage.step}
@@ -293,10 +293,8 @@ export default function LandingPage() {
         </section>
 
         {/* Decoupled Evidence vs. Effectiveness Preview */}
-        <section
-          id="decoupled-assurance"
-          className="mx-auto max-w-7xl px-4 py-16 sm:px-6"
-        >
+        <section id="decoupled-assurance" className="w-full py-14 sm:py-16">
+          <div className="mx-auto w-full max-w-7xl px-6 lg:px-10">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -424,14 +422,15 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+          </div>
         </section>
 
         {/* Security & Session Governance Strip */}
         <section
           id="security-governance"
-          className="border-y border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-obsidian-900/60"
+          className="w-full border-y border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-obsidian-900/60"
         >
-          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+          <div className="mx-auto w-full max-w-7xl px-6 py-14 lg:px-10">
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
               <div>
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -454,8 +453,8 @@ export default function LandingPage() {
                     key={item.title}
                     className="rounded-xl border border-slate-200 bg-[#FAFAFA] p-5 dark:border-slate-800 dark:bg-obsidian-950"
                   >
-                    <div className="flex items-center justify-between">
-                      <Icon className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                    <div className="flex items-center justify-between gap-2">
+                      <Icon className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <span className="rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300">
                         {item.metric}
                       </span>
@@ -474,8 +473,9 @@ export default function LandingPage() {
         </section>
 
         {/* Platform Route Directory */}
-        <section id="module-routes" className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-          <div className="flex items-center justify-between">
+        <section id="module-routes" className="w-full py-14">
+          <div className="mx-auto w-full max-w-7xl px-6 lg:px-10">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 Application Shell Routes
@@ -484,10 +484,10 @@ export default function LandingPage() {
                 Ready-to-Wire RemediateHQ Modules
               </h2>
             </div>
-            <ScrollText className="h-5 w-5 text-slate-400" />
+            <ScrollText className="h-5 w-5 shrink-0 text-slate-400" />
           </div>
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {ROUTE_DIRECTORY.map((route) => (
               <Link
                 key={route.path}
@@ -508,6 +508,7 @@ export default function LandingPage() {
                 </p>
               </Link>
             ))}
+          </div>
           </div>
         </section>
       </main>

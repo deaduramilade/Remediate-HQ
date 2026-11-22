@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -14,10 +14,12 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Menu,
   ScrollText,
   Settings2,
   Shield,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { RhqLogo } from "@/components/brand/RhqLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -75,11 +77,25 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { session, isLoading, signOut } = usePortalSession();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (!item.roles) return true;
     return session ? item.roles.includes(session.user.role) : false;
   });
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
 
   async function handleSignOut() {
     await signOut();
@@ -87,9 +103,9 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
-      {/* Persistent Command-Center Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:flex dark:border-slate-800 dark:bg-obsidian-900">
+    <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+      {/* Persistent Command-Center Sidebar (PC & Widescreen) */}
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:flex xl:w-64 2xl:w-72 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex h-16 items-center border-b border-[#E5E7EB] px-4 dark:border-slate-800">
           <Link href="/">
             <RhqLogo />
@@ -132,21 +148,96 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
+      {/* Mobile & Tablet Slide-Over Navigation Drawer */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Portal Navigation"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[#E5E7EB] bg-white shadow-2xl dark:border-slate-800 dark:bg-obsidian-900">
+            <div className="flex h-16 items-center justify-between border-b border-[#E5E7EB] px-4 dark:border-slate-800">
+              <Link href="/" onClick={() => setMobileNavOpen(false)}>
+                <RhqLogo />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close navigation menu"
+                className="rounded-lg border border-[#E5E7EB] p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-obsidian-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+              {visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition ${
+                      isActive
+                        ? "bg-slate-900 text-white dark:bg-emerald-500/15 dark:text-emerald-300"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-obsidian-850 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="border-t border-[#E5E7EB] p-3 dark:border-slate-800">
+              <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
+                <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  <Lock className="h-3 w-3 text-emerald-500" />
+                  {session ? `${session.ttl_policy_hours}h Non-Sliding TTL` : "Session Policy"}
+                </div>
+                <p className="mt-1 text-slate-500 dark:text-slate-400">
+                  {session
+                    ? `${session.user.full_name} · ${session.user.role} (${formatRemainingTtl(session.remaining_seconds)})`
+                    : "24h Standard · 12h Admin Strict"}
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Main Workspace Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-obsidian-950/90">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="lg:hidden">
+      <div className="flex w-full min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white/90 px-3 backdrop-blur-md sm:px-5 lg:px-6 xl:px-8 dark:border-slate-800 dark:bg-obsidian-950/90">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <Link href="/" className="shrink-0 lg:hidden">
               <RhqLogo compact />
             </Link>
-            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+            <span className="hidden truncate font-mono text-xs text-slate-500 sm:inline dark:text-slate-400">
               TENANT: <strong className="text-slate-800 dark:text-slate-200">PayBridge NG</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {session && (
-              <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] sm:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
+              <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] md:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
                 <Clock className="h-3.5 w-3.5 text-emerald-500" />
                 <span className="font-medium text-slate-800 dark:text-slate-100">
                   {session.user.full_name}
@@ -154,7 +245,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                 <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                   {session.user.role}
                 </span>
-                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="hidden font-mono text-[10px] text-slate-500 xl:inline dark:text-slate-400">
                   {session.ttl_policy_hours}h ({formatRemainingTtl(session.remaining_seconds)})
                 </span>
               </div>
@@ -166,15 +257,15 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:px-3 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Sign Out
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             ) : (
               <Link
                 href="/login"
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                className="whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
               >
                 Sign In
               </Link>
@@ -182,9 +273,9 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile Quick Route Bar */}
+        {/* Mobile & Tablet Quick Route Bar */}
         {session && (
-          <div className="flex gap-1.5 overflow-x-auto border-b border-[#E5E7EB] bg-white px-4 py-2 lg:hidden dark:border-slate-800 dark:bg-obsidian-900">
+          <div className="flex w-full gap-1.5 overflow-x-auto border-b border-[#E5E7EB] bg-white px-3 py-2 sm:px-5 lg:hidden dark:border-slate-800 dark:bg-obsidian-900">
             {visibleNavItems.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -204,7 +295,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="w-full min-w-0 flex-1 p-3 sm:p-5 lg:p-6 xl:p-8 2xl:p-10">
           {isLoading ? (
             <div className="flex min-h-[50vh] items-center justify-center">
               <div className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-5 py-3 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-300">
@@ -213,7 +304,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           ) : !session ? (
-            <div className="mx-auto mt-8 max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-obsidian-900">
+            <div className="mx-auto mt-4 w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:mt-8 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
                 <Lock className="h-3 w-3" />
                 401 · Authentication Required
@@ -227,7 +318,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                 Google/Microsoft SSO on <span className="font-mono">/login</span>.
               </p>
 
-              <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
+              <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:p-4 dark:border-slate-800 dark:bg-obsidian-950">
                 <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   PayBridge NG Evaluation Accounts (Email OTP)
                 </p>
@@ -235,10 +326,10 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                   {PAYBRIDGE_ACCOUNTS.map((acct) => (
                     <div
                       key={acct.email}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-obsidian-900"
+                      className="flex flex-col justify-between gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 sm:flex-row sm:items-center sm:gap-2 dark:border-slate-800 dark:bg-obsidian-900"
                     >
-                      <span className="text-slate-800 dark:text-slate-200">{acct.email}</span>
-                      <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      <span className="break-all text-slate-800 dark:text-slate-200">{acct.email}</span>
+                      <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">
                         {acct.role}
                       </span>
                     </div>
@@ -249,7 +340,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
               <div className="mt-5 flex justify-end">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                 >
                   Proceed to /login
                   <ArrowRight className="h-3.5 w-3.5" />

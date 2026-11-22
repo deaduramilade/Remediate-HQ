@@ -53,17 +53,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
-      <header className="border-b border-[#E5E7EB] bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+      <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-6 lg:px-10">
           <Link href="/">
             <RhqLogo />
           </Link>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <ThemeToggle />
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Landing
@@ -72,141 +72,183 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <main className="command-grid-bg flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-lg space-y-5">
-          {activeSession ? (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-obsidian-900">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Active Non-Sliding Session
-                </span>
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  {activeSession.ttl_policy_hours}h Policy
-                </span>
-              </div>
-
-              <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                Signed in as {activeSession.user.full_name}
-              </h1>
-              <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
-                {activeSession.user.email} · {activeSession.user.role}
-              </p>
-
-              <div className="mt-4 space-y-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 font-mono text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Auth Provider</span>
-                  <span className="text-slate-800 dark:text-slate-200">
-                    {activeSession.auth_provider}
+      <main className="command-grid-bg flex w-full flex-1 items-center py-8 sm:py-12 lg:py-16">
+        <div className="mx-auto grid w-full max-w-7xl gap-8 px-6 lg:grid-cols-12 lg:items-start lg:px-10">
+          <div className="min-w-0 lg:col-span-7">
+            {activeSession ? (
+              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-obsidian-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Active Non-Sliding Session
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    {activeSession.ttl_policy_hours}h Policy
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Expires At (Strict)</span>
-                  <span className="text-slate-800 dark:text-slate-200">
-                    {new Date(activeSession.expires_at).toLocaleString()}
+
+                <div>
+                  <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
+                    Signed in as {activeSession.user.full_name}
+                  </h1>
+                  <p className="mt-1.5 break-all font-mono text-xs text-slate-600 dark:text-slate-300">
+                    {activeSession.user.email} · {activeSession.user.role}
+                  </p>
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 font-mono text-xs dark:border-slate-800 dark:bg-obsidian-950">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Auth Provider</span>
+                    <span className="text-right text-slate-800 dark:text-slate-200">
+                      {activeSession.auth_provider}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Expires At (Strict)</span>
+                    <span className="text-right text-slate-800 dark:text-slate-200">
+                      {new Date(activeSession.expires_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Remaining TTL</span>
+                    <span className="text-right text-emerald-700 dark:text-emerald-400">
+                      {Math.floor(activeSession.remaining_seconds / 3600)}h{" "}
+                      {Math.floor((activeSession.remaining_seconds % 3600) / 60)}m
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                  >
+                    Continue to Dashboard
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={isLoggingOut}
+                    onClick={handleLogout}
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-obsidian-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Cloudflare Turnstile Gate
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    /login
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Remaining TTL</span>
-                  <span className="text-emerald-700 dark:text-emerald-400">
-                    {Math.floor(activeSession.remaining_seconds / 3600)}h{" "}
-                    {Math.floor((activeSession.remaining_seconds % 3600) / 60)}m
-                  </span>
+
+                <div>
+                  <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
+                    Sign in or Sign up to RemediateHQ
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
+                    Passwordless Email OTP and Google / Microsoft Entra ID SSO for{" "}
+                    <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                      PayBridge NG
+                    </span>
+                    .
+                  </p>
                 </div>
-              </div>
 
-              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-                <Link
-                  href="/dashboard"
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                {/* Auth Method Switcher */}
+                <div
+                  role="tablist"
+                  aria-label="Authentication method"
+                  className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-1.5 dark:border-slate-800 dark:bg-obsidian-950"
                 >
-                  Continue to Dashboard
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-                <button
-                  type="button"
-                  disabled={isLoggingOut}
-                  onClick={handleLogout}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sign Out
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-obsidian-900">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Cloudflare Turnstile Gate
-                </span>
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  /login
-                </span>
-              </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authTab === "otp"}
+                    onClick={() => setAuthTab("otp")}
+                    className={`h-10 rounded-lg px-3 text-xs font-semibold transition sm:text-sm ${
+                      authTab === "otp"
+                        ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-obsidian-850 dark:text-slate-50 dark:ring-slate-700/80"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Passwordless Email OTP
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authTab === "sso"}
+                    onClick={() => setAuthTab("sso")}
+                    className={`h-10 rounded-lg px-3 text-xs font-semibold transition sm:text-sm ${
+                      authTab === "sso"
+                        ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-obsidian-850 dark:text-slate-50 dark:ring-slate-700/80"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Google &amp; Microsoft SSO
+                  </button>
+                </div>
 
-              <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                Sign in or Sign up to RemediateHQ
-              </h1>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Passwordless Email OTP and Google / Microsoft Entra ID SSO for{" "}
-                <span className="font-mono text-slate-800 dark:text-slate-200">PayBridge NG</span>.
-              </p>
-
-              {/* Auth Method Switcher */}
-              <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-1 dark:border-slate-800 dark:bg-obsidian-950">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab("otp")}
-                  className={`rounded-lg py-1.5 text-xs font-medium transition ${
-                    authTab === "otp"
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-obsidian-850 dark:text-slate-50"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
-                >
-                  Passwordless Email OTP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab("sso")}
-                  className={`rounded-lg py-1.5 text-xs font-medium transition ${
-                    authTab === "sso"
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-obsidian-850 dark:text-slate-50"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                  }`}
-                >
-                  Google &amp; Microsoft SSO
-                </button>
-              </div>
-
-              {/* Cloudflare Turnstile Gate */}
-              <div className="mt-4">
+                {/* Cloudflare Turnstile Gate */}
                 <TurnstileGate
                   token={turnstileToken}
                   onTokenChange={setTurnstileToken}
                   resetSignal={turnstileResetSignal}
                 />
-              </div>
 
-              {/* Active Auth Method Form */}
-              <div className="mt-4">
-                {authTab === "otp" ? (
-                  <EmailOtpForm
-                    turnstileToken={turnstileToken}
-                    onRequireTurnstileReset={() =>
-                      setTurnstileResetSignal((prev) => prev + 1)
-                    }
-                    onAuthenticated={(session) => setActiveSession(session)}
-                  />
-                ) : (
-                  <OAuthProviderButtons turnstileToken={turnstileToken} />
-                )}
+                {/* Active Auth Method Form */}
+                <div>
+                  {authTab === "otp" ? (
+                    <EmailOtpForm
+                      turnstileToken={turnstileToken}
+                      onRequireTurnstileReset={() =>
+                        setTurnstileResetSignal((prev) => prev + 1)
+                      }
+                      onAuthenticated={(session) => setActiveSession(session)}
+                    />
+                  ) : (
+                    <OAuthProviderButtons turnstileToken={turnstileToken} />
+                  )}
+                </div>
               </div>
+            )}
+          </div>
+
+          <div className="min-w-0 space-y-5 lg:col-span-5">
+            <SessionRetentionCard />
+            <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm sm:p-7 dark:border-slate-800 dark:bg-obsidian-900">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                PayBridge NG · Access Control Policy
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-[13px] dark:text-slate-300">
+                All authenticated sessions are strictly non-sliding (
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                  24h
+                </span>{" "}
+                standard user,{" "}
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                  12h
+                </span>{" "}
+                strict for{" "}
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                  ADMIN
+                </span>{" "}
+                &amp;{" "}
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                  SUPER_ADMIN
+                </span>
+                ) with Cloudflare Turnstile gating and server-side Segregation of
+                Duties enforcement.
+              </p>
             </div>
-          )}
-
-          <SessionRetentionCard />
+          </div>
         </div>
       </main>
 

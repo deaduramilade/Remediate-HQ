@@ -46,14 +46,14 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       <button
         type="button"
         disabled={!turnstileToken || loadingProvider !== null}
         onClick={() => handleOAuthSignIn("google")}
-        className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
+        className="flex h-11 w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
       >
-        <span className="inline-flex items-center gap-2.5">
+        <span className="inline-flex items-center gap-3">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="#4285F4"
@@ -75,9 +75,9 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
           <span>Continue with Google (OAuth 2.0 PKCE)</span>
         </span>
         {loadingProvider === "google" ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         ) : (
-          <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+          <ExternalLink className="h-4 w-4 text-slate-400" />
         )}
       </button>
 
@@ -85,9 +85,9 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
         type="button"
         disabled={!turnstileToken || loadingProvider !== null}
         onClick={() => handleOAuthSignIn("microsoft")}
-        className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
+        className="flex h-11 w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
       >
-        <span className="inline-flex items-center gap-2.5">
+        <span className="inline-flex items-center gap-3">
           <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
             <rect x="1" y="1" width="9" height="9" fill="#F25022" />
             <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
@@ -97,24 +97,25 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
           <span>Continue with Microsoft Entra ID</span>
         </span>
         {loadingProvider === "microsoft" ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         ) : (
-          <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+          <ExternalLink className="h-4 w-4 text-slate-400" />
         )}
       </button>
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+          className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
-        First-time SSO sign-ups provision as <span className="text-slate-700 dark:text-slate-300">CONTROL_OWNER</span> (24h max).
+      <p className="pt-1 text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        First-time SSO sign-ups provision as{" "}
+        <span className="text-slate-700 dark:text-slate-300">CONTROL_OWNER</span> (24h max).
       </p>
     </div>
   );

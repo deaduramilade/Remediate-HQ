@@ -14,8 +14,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className="min-h-screen font-sans selection:bg-emerald-500/20 selection:text-emerald-300">
+    <html
+      lang="en"
+      className="dark w-full max-w-none overflow-x-clip"
+      suppressHydrationWarning
+    >
+      <body className="min-h-screen w-full max-w-none overflow-x-clip font-sans selection:bg-emerald-500/20 selection:text-emerald-300">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

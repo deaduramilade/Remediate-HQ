@@ -149,19 +149,19 @@ export function EmailOtpForm({
 
   if (step === "verify" && otpMeta) {
     return (
-      <form onSubmit={handleVerifyOtp} className="space-y-4">
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+      <form onSubmit={handleVerifyOtp} className="space-y-5">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-900 dark:text-emerald-200">
           <div className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             6-Digit OTP Dispatched
           </div>
-          <p className="mt-1 leading-relaxed">
+          <p className="mt-1.5 leading-relaxed">
             Sent to <span className="font-mono font-medium">{otpMeta.masked_email}</span> ·
             Expires in <span className="font-mono">{Math.round(otpMeta.expires_in_seconds / 60)}m</span> ·
             Remaining quota: <span className="font-mono">{otpMeta.rate_limit_remaining}</span>
           </p>
           {otpMeta.dev_otp_preview && (
-            <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-50/80 px-2.5 py-1.5 font-mono text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-50/85 px-3 py-2 font-mono text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
               <span>
                 Dev Sandbox OTP: <strong>{otpMeta.dev_otp_preview}</strong>
               </span>
@@ -169,7 +169,7 @@ export function EmailOtpForm({
                 type="button"
                 disabled={isLockedOut || isSubmitting}
                 onClick={() => setOtpCode(otpMeta.dev_otp_preview ?? "")}
-                className="rounded border border-amber-500/40 bg-white px-2 py-0.5 text-[10px] font-semibold hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
+                className="rounded-md border border-amber-500/40 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
               >
                 Fill Code
               </button>
@@ -177,12 +177,12 @@ export function EmailOtpForm({
           )}
         </div>
 
-        <div className="space-y-2 overflow-visible">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+        <div className="space-y-2.5 overflow-visible">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
               6-Digit One-Time Passcode
             </p>
-            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
               Paste or type 6 digits · 3-strike lock
             </span>
           </div>
@@ -205,7 +205,7 @@ export function EmailOtpForm({
         {errorMessage && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+            className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
           >
             {errorStatus === 403 ? (
               <Lock className="mt-0.5 h-4 w-4 shrink-0" />
@@ -223,98 +223,107 @@ export function EmailOtpForm({
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={!canVerify}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-        >
-          {isSubmitting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <KeyRound className="h-3.5 w-3.5" />
-          )}
-          Verify OTP &amp; Issue Session
-        </button>
+        <div className="space-y-3">
+          <button
+            type="submit"
+            disabled={!canVerify}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+          >
+            {isSubmitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <KeyRound className="h-4 w-4" />
+            )}
+            Verify OTP &amp; Issue Session
+          </button>
 
-        <button
-          type="button"
-          onClick={handleResetToEmailStep}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300 dark:hover:bg-obsidian-800"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Use a different email or request new code
-        </button>
+          <button
+            type="button"
+            onClick={handleResetToEmailStep}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300 dark:hover:bg-obsidian-800"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Use a different email or request new code
+          </button>
+        </div>
       </form>
     );
   }
 
   return (
-    <form onSubmit={handleRequestOtp} className="space-y-3.5">
-      <label className="block space-y-1.5">
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          Work Email Address
-        </span>
-        <div className="relative">
-          <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@paybridge.ng"
-            className="w-full rounded-lg border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
-          />
-        </div>
-      </label>
+    <form onSubmit={handleRequestOtp} className="space-y-5">
+      <div className="space-y-4">
+        <label className="block space-y-1.5">
+          <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+            Work Email Address
+          </span>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@paybridge.ng"
+              className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+            />
+          </div>
+        </label>
 
-      <label className="block space-y-1.5">
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          Full Name <span className="font-normal text-slate-400">(optional for first-time sign-up)</span>
-        </span>
-        <div className="relative">
-          <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Adaeze Okafor"
-            className="w-full rounded-lg border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
-          />
-        </div>
-      </label>
+        <label className="block space-y-1.5">
+          <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+            Full Name{" "}
+            <span className="font-normal text-slate-500 dark:text-slate-400">
+              (optional for first-time sign-up)
+            </span>
+          </span>
+          <div className="relative">
+            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Adaeze Okafor"
+              className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+            />
+          </div>
+        </label>
+      </div>
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+          className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={!canRequest}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-      >
-        {isSubmitting ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <KeyRound className="h-3.5 w-3.5" />
-        )}
-        Send 6-Digit Email OTP (10m TTL)
-      </button>
+      <div className="space-y-2.5">
+        <button
+          type="submit"
+          disabled={!canRequest}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+        >
+          {isSubmitting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <KeyRound className="h-4 w-4" />
+          )}
+          Send 6-Digit Email OTP (10m TTL)
+        </button>
 
-      <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
-        Rate-limited: max 5 requests / 15m per IP &amp; email
-      </p>
+        <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
+          Rate-limited: max 5 requests / 15m per IP &amp; email
+        </p>
+      </div>
 
-      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3 dark:border-slate-800 dark:bg-obsidian-950">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
           Quick-Fill PayBridge NG Persona
         </p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2.5 flex flex-wrap gap-2">
           {PAYBRIDGE_QUICK_PERSONAS.map((persona) => (
             <button
               key={persona.email}
@@ -324,7 +333,7 @@ export function EmailOtpForm({
                 setFullName(persona.fullName);
                 setErrorMessage(null);
               }}
-              className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[10px] font-medium text-slate-700 transition hover:border-emerald-500/40 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-300 dark:hover:text-emerald-300"
+              className="whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-mono text-xs font-medium text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200 dark:hover:text-emerald-300"
             >
               {persona.label}
             </button>

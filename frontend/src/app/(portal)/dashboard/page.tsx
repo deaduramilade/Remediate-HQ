@@ -287,7 +287,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
       {/* Pinned Top Banner: Newest Assigned Task & Deadline */}
       {pinned && (
         <section aria-label="Newest Assigned Task and Deadline">
@@ -332,7 +332,7 @@ export default function DashboardPage() {
           <span>Dashboard Filters</span>
         </div>
 
-        <div className="grid flex-1 gap-2.5 sm:max-w-2xl sm:grid-cols-3">
+        <div className="grid w-full flex-1 gap-2.5 sm:grid-cols-3 lg:max-w-4xl xl:max-w-5xl">
           <select
             aria-label="Filter by Owner"
             value={ownerFilter}
@@ -466,7 +466,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
             {priorityQueue.map((item) => {
               const isOwn = item.ownerId === session?.user.id;
               return (

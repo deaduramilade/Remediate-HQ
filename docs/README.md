@@ -27,6 +27,7 @@
 - [RISK_REGISTER.md](./security-and-compliance/RISK_REGISTER.md) — Technical & operational residual-risk tracker (`RHQ-R01`–`RHQ-R08`).
 
 ### 3. [Governance & Project (`docs/governance-and-project/`)](./governance-and-project/)
+- [CAPSTONE_SUBMISSION_READINESS.md](./governance-and-project/CAPSTONE_SUBMISSION_READINESS.md) — 200–300 word executive abstract, PDF report contents, 8–12 min 10-scenario walkthrough script, 11-slide outline, and Group 2 contribution matrix for Dec 15, 2026.
 - [GOVERNANCE.md](./governance-and-project/GOVERNANCE.md) — Team roles, application/repo Separation of Duties, and hygiene controls.
 - [PROJECT_STATUS.md](./governance-and-project/PROJECT_STATUS.md) — Completed engineering milestones and remaining deployment/capstone package tracks.
 - [PRODUCTION_ASSURANCE.md](./governance-and-project/PRODUCTION_ASSURANCE.md) — Pre-live readiness gate before handling real institutional data.
