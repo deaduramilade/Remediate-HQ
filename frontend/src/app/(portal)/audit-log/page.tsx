@@ -38,7 +38,7 @@ export default function AuditLogPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <ScrollText className="h-3.5 w-3.5" />
@@ -54,19 +54,19 @@ export default function AuditLogPage() {
           </p>
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
+        <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 font-mono text-[11px] text-slate-600 sm:self-auto dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
           <Lock className="h-3 w-3 text-emerald-500" />
           UPDATE / DELETE Revoked
         </span>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex sm:flex-wrap sm:gap-3 dark:border-slate-800 dark:bg-obsidian-900">
         <select
           aria-label="Filter by Action"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
+          className="w-full max-w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 font-mono text-xs text-slate-800 sm:w-auto dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
         >
           <option value="">All Actions</option>
           <option value="ATTACHMENT_ACCESS_DENIED">ATTACHMENT_ACCESS_DENIED</option>
@@ -85,7 +85,7 @@ export default function AuditLogPage() {
           aria-label="Filter by Target Type"
           value={targetFilter}
           onChange={(e) => setTargetFilter(e.target.value)}
-          className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
+          className="w-full max-w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 font-mono text-xs text-slate-800 sm:w-auto dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
         >
           <option value="">All Entity Types</option>
           <option value="evidence_item">evidence_item</option>
@@ -104,7 +104,7 @@ export default function AuditLogPage() {
         </div>
       )}
 
-      {/* Audit Ledger Table (5 columns) */}
+      {/* Audit Ledger Table (responsive across mobile, tablet & widescreen) */}
       <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
         {loading ? (
           <div className="flex items-center gap-2 p-6 text-xs text-slate-500">
@@ -115,55 +115,75 @@ export default function AuditLogPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Timestamp (WAT)</th>
-                <th className="px-5 py-3">Actor &amp; Role</th>
-                <th className="px-5 py-3">Action</th>
-                <th className="px-5 py-3">Entity</th>
-                <th className="px-5 py-3">Details</th>
+                <th className="hidden px-3 py-3 lg:table-cell sm:px-5">Timestamp (WAT)</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Actor &amp; Role</th>
+                <th className="hidden px-3 py-3 sm:table-cell sm:px-5">Action</th>
+                <th className="hidden px-3 py-3 xl:table-cell sm:px-5">Entity</th>
+                <th className="px-3 py-3 sm:px-5">Event &amp; Details</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
-              {logs.map((entry) => (
-                <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-obsidian-850/60">
-                  <td className="px-5 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                    {new Date(entry.created_at).toLocaleString()}
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="font-medium text-slate-900 dark:text-slate-100">
-                      {entry.actor_name}
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-500">{entry.actor_role}</div>
-                  </td>
-                  <td className="px-5 py-3">
-                    <StatusPill
-                      value={
-                        entry.action.includes("DENIED") || entry.action.includes("REJECTED") || entry.action.includes("REOPENED")
-                          ? "Rejected"
-                          : entry.action.includes("CLOSED") || entry.action.includes("AUTHORIZED")
-                            ? "Accepted"
-                            : "Submitted"
-                      }
-                      className="hidden"
-                    />
-                    <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                        entry.action.includes("DENIED") ||
-                        entry.action.includes("REJECTED") ||
-                        entry.action.includes("REOPENED") ||
-                        entry.action.includes("KILLSWITCH")
-                          ? "border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
-                          : "border-[#E5E7EB] bg-[#FAFAFA] text-slate-700 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200"
-                      }`}
-                    >
-                      {entry.action}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                    {entry.target_type}:{entry.target_id}
-                  </td>
-                  <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{entry.summary}</td>
-                </tr>
-              ))}
+              {logs.map((entry) => {
+                const isAlertAction =
+                  entry.action.includes("DENIED") ||
+                  entry.action.includes("REJECTED") ||
+                  entry.action.includes("REOPENED") ||
+                  entry.action.includes("KILLSWITCH");
+                const pillClass = `inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  isAlertAction
+                    ? "border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+                    : "border-[#E5E7EB] bg-[#FAFAFA] text-slate-700 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200"
+                }`;
+
+                return (
+                  <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-obsidian-850/60">
+                    <td className="hidden px-3 py-3 font-mono text-[11px] text-slate-500 lg:table-cell sm:px-5 dark:text-slate-400">
+                      {new Date(entry.created_at).toLocaleString()}
+                    </td>
+                    <td className="hidden px-3 py-3 md:table-cell sm:px-5">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">
+                        {entry.actor_name}
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-500">{entry.actor_role}</div>
+                    </td>
+                    <td className="hidden px-3 py-3 sm:table-cell sm:px-5">
+                      <StatusPill
+                        value={
+                          entry.action.includes("DENIED") || entry.action.includes("REJECTED") || entry.action.includes("REOPENED")
+                            ? "Rejected"
+                            : entry.action.includes("CLOSED") || entry.action.includes("AUTHORIZED")
+                              ? "Accepted"
+                              : "Submitted"
+                        }
+                        className="hidden"
+                      />
+                      <span className={pillClass}>{entry.action}</span>
+                    </td>
+                    <td className="hidden px-3 py-3 font-mono text-[11px] text-slate-700 xl:table-cell sm:px-5 dark:text-slate-300">
+                      {entry.target_type}:{entry.target_id}
+                    </td>
+                    <td className="px-3 py-3 sm:px-5">
+                      <div className="mb-1.5 sm:hidden">
+                        <span className={pillClass}>{entry.action}</span>
+                      </div>
+                      <p className="break-words text-slate-700 dark:text-slate-200">
+                        {entry.summary}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[10px] text-slate-500 xl:hidden dark:text-slate-400">
+                        <span className="md:hidden">
+                          {entry.actor_name} ({entry.actor_role}) ·
+                        </span>
+                        <span>
+                          {entry.target_type}:{entry.target_id}
+                        </span>
+                        <span className="lg:hidden">
+                          · {new Date(entry.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

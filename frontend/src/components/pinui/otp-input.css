@@ -8,8 +8,8 @@
 =========================================================================== */
 
 .potp {
-  --egg-w: clamp(36px, 11vw, 48px);
-  --egg-h: clamp(46px, 14vw, 60px);
+  --egg-w: clamp(32px, 9.8vw, 48px);
+  --egg-h: clamp(42px, 12.8vw, 60px);
 
   --idle: #ffffff;
   --idle-border: #e5e7eb;
@@ -68,7 +68,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(4px, 1.4vw, 7px);
+  gap: clamp(3px, 1.2vw, 7px);
   user-select: none;
   -webkit-user-select: none;
 }

@@ -506,8 +506,8 @@ export default function DashboardPage() {
       {/* Two Balanced Summary Panels */}
       <section className="grid gap-6 lg:grid-cols-2">
         {/* Panel 1: Decoupled Control Test Results Breakdown */}
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 dark:border-slate-800 dark:bg-obsidian-900">
-          <div className="flex items-center justify-between">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Control Test Results (Decoupled Effectiveness)
@@ -518,7 +518,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href="/testing"
-              className="font-mono text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+              className="shrink-0 font-mono text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-400"
             >
               Open /testing →
             </Link>
@@ -542,7 +542,7 @@ export default function DashboardPage() {
             />
           </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
+          <div className="mt-4 grid grid-cols-1 gap-3 text-xs min-[420px]:grid-cols-3">
             <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 dark:border-slate-800 dark:bg-obsidian-950">
               <StatusPill value="Effective" />
               <p className="mt-2 font-mono text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -565,10 +565,10 @@ export default function DashboardPage() {
         </div>
 
         {/* Panel 2: Automated Notification Dispatches */}
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 dark:border-slate-800 dark:bg-obsidian-900">
-          <div className="flex items-center justify-between">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <Bell className="h-4 w-4 text-emerald-500" />
+              <Bell className="h-4 w-4 shrink-0 text-emerald-500" />
               Automated Notification Matrix Log
             </h2>
             <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -604,7 +604,7 @@ export default function DashboardPage() {
 
       {/* Needs Attention Priority Table (max 5 columns) */}
       <section className="rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-500" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -623,32 +623,37 @@ export default function DashboardPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Control</th>
-                <th className="px-5 py-3">NIST CSF 2.0</th>
-                <th className="px-5 py-3">Owner</th>
-                <th className="px-5 py-3">Evidence Status</th>
-                <th className="px-5 py-3">Control Effectiveness</th>
+                <th className="px-3 py-3 sm:px-5">Control</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">NIST CSF 2.0</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
+                <th className="px-3 py-3 sm:px-5">Evidence</th>
+                <th className="px-3 py-3 sm:px-5">Effectiveness</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
               {data.controls.slice(0, 6).map((ctl) => (
                 <tr key={ctl.id} className="hover:bg-slate-50/80 dark:hover:bg-obsidian-850/60">
-                  <td className="px-5 py-3">
-                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                      {ctl.id}
-                    </span>{" "}
-                    <span className="text-slate-700 dark:text-slate-300">{ctl.title}</span>
+                  <td className="px-3 py-3 sm:px-5">
+                    <div>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                        {ctl.id}
+                      </span>{" "}
+                      <span className="text-slate-700 dark:text-slate-300">{ctl.title}</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                      {ctl.nist_csf_code} · {ctl.owner_name}
+                    </div>
                   </td>
-                  <td className="px-5 py-3 font-mono text-slate-600 dark:text-slate-300">
+                  <td className="hidden px-3 py-3 font-mono text-slate-600 md:table-cell sm:px-5 dark:text-slate-300">
                     {ctl.nist_csf_code}
                   </td>
-                  <td className="px-5 py-3 text-slate-600 dark:text-slate-300">
+                  <td className="hidden px-3 py-3 text-slate-600 md:table-cell sm:px-5 dark:text-slate-300">
                     {ctl.owner_name}
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-3 py-3 sm:px-5">
                     <StatusPill value={ctl.evidence_status} />
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-3 py-3 sm:px-5">
                     <StatusPill value={ctl.effectiveness_status} />
                   </td>
                 </tr>

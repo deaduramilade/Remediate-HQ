@@ -51,10 +51,10 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
         type="button"
         disabled={!turnstileToken || loadingProvider !== null}
         onClick={() => handleOAuthSignIn("google")}
-        className="flex h-11 w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
+        className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
       >
-        <span className="inline-flex items-center gap-3">
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+        <span className="inline-flex min-w-0 items-center gap-3 text-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
             <path
               fill="#4285F4"
               d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3.01h3.88c2.27-2.09 3.58-5.17 3.58-8.84Z"
@@ -75,9 +75,9 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
           <span>Continue with Google (OAuth 2.0 PKCE)</span>
         </span>
         {loadingProvider === "google" ? (
-          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
         ) : (
-          <ExternalLink className="h-4 w-4 text-slate-400" />
+          <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
         )}
       </button>
 
@@ -85,10 +85,10 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
         type="button"
         disabled={!turnstileToken || loadingProvider !== null}
         onClick={() => handleOAuthSignIn("microsoft")}
-        className="flex h-11 w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
+        className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100 dark:hover:bg-obsidian-800"
       >
-        <span className="inline-flex items-center gap-3">
-          <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
+        <span className="inline-flex min-w-0 items-center gap-3 text-left">
+          <svg width="16" height="16" viewBox="0 0 21 21" className="shrink-0" aria-hidden="true">
             <rect x="1" y="1" width="9" height="9" fill="#F25022" />
             <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
             <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
@@ -97,9 +97,9 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
           <span>Continue with Microsoft Entra ID</span>
         </span>
         {loadingProvider === "microsoft" ? (
-          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
         ) : (
-          <ExternalLink className="h-4 w-4 text-slate-400" />
+          <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
         )}
       </button>
 

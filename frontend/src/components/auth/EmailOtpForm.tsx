@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -24,9 +24,11 @@ interface EmailOtpFormProps {
   turnstileToken: string | null;
   onRequireTurnstileReset: () => void;
   onAuthenticated: (session: SessionInfoResponse) => void;
+  initialEmail?: string;
+  initialFullName?: string;
 }
 
-const PAYBRIDGE_QUICK_PERSONAS = [
+export const PAYBRIDGE_QUICK_PERSONAS = [
   { label: "Owner (24h)", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
   { label: "Reviewer (24h)", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
   { label: "Auditor (24h)", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
@@ -38,11 +40,13 @@ export function EmailOtpForm({
   turnstileToken,
   onRequireTurnstileReset,
   onAuthenticated,
+  initialEmail = "",
+  initialFullName = "",
 }: EmailOtpFormProps) {
   const { theme } = useTheme();
   const [step, setStep] = useState<"request" | "verify">("request");
-  const [email, setEmail] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState(initialEmail);
+  const [fullName, setFullName] = useState(initialFullName);
   const [otpCode, setOtpCode] = useState("");
   const [otpMeta, setOtpMeta] = useState<OtpRequestResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,6 +54,12 @@ export function EmailOtpForm({
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    if (step !== "request") return;
+    if (initialEmail) setEmail(initialEmail);
+    if (initialFullName) setFullName(initialFullName);
+  }, [initialEmail, initialFullName, step]);
 
   const normalizedEmail = email.trim().toLowerCase();
   const canRequest = Boolean(turnstileToken && normalizedEmail.includes("@") && !isSubmitting);
@@ -323,7 +333,7 @@ export function EmailOtpForm({
         <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
           Quick-Fill PayBridge NG Persona
         </p>
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-2.5 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex sm:flex-wrap">
           {PAYBRIDGE_QUICK_PERSONAS.map((persona) => (
             <button
               key={persona.email}
@@ -333,7 +343,7 @@ export function EmailOtpForm({
                 setFullName(persona.fullName);
                 setErrorMessage(null);
               }}
-              className="whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-mono text-xs font-medium text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200 dark:hover:text-emerald-300"
+              className="whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-center font-mono text-xs font-medium text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200 dark:hover:text-emerald-300"
             >
               {persona.label}
             </button>

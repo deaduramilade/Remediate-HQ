@@ -205,7 +205,7 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
             <Settings2 className="h-3.5 w-3.5" />
@@ -244,7 +244,7 @@ export default function AdminPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Standard User Assignment */}
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-obsidian-900">
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-4 dark:border-slate-800 dark:bg-obsidian-900">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <UserPlus className="h-4 w-4 text-emerald-500" />
               Invite / Assign Standard User
@@ -303,7 +303,7 @@ export default function AdminPage() {
           </section>
 
           {/* Auto-Assigned Evidence Triage & Owner Override */}
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-obsidian-900">
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-8 dark:border-slate-800 dark:bg-obsidian-900">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Evidence Triage &amp; Owner Assignment Override
             </h2>
@@ -366,7 +366,7 @@ export default function AdminPage() {
 
           {/* Controls Catalogue CRUD Table */}
           <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white lg:col-span-12 dark:border-slate-800 dark:bg-obsidian-900">
-            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+            <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Controls Catalogue Editor ({controls.length} Controls)
               </h2>
@@ -374,28 +374,33 @@ export default function AdminPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
                 <tr>
-                  <th className="px-5 py-3">Control</th>
-                  <th className="px-5 py-3">NIST CSF 2.0</th>
-                  <th className="px-5 py-3">Owner</th>
-                  <th className="px-5 py-3">Effectiveness</th>
-                  <th className="px-5 py-3">Action</th>
+                  <th className="px-3 py-3 sm:px-5">Control</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">NIST CSF 2.0</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
+                  <th className="px-3 py-3 sm:px-5">Effectiveness</th>
+                  <th className="px-3 py-3 sm:px-5">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
                 {controls.map((ctl) => (
                   <tr key={ctl.id}>
-                    <td className="px-5 py-3">
-                      <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                        {ctl.id}
-                      </span>
-                      {ctl.title}
+                    <td className="px-3 py-3 sm:px-5">
+                      <div>
+                        <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                          {ctl.id}
+                        </span>
+                        {ctl.title}
+                      </div>
+                      <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                        {ctl.nist_csf_code} · {ctl.owner_name}
+                      </div>
                     </td>
-                    <td className="px-5 py-3 font-mono">{ctl.nist_csf_code}</td>
-                    <td className="px-5 py-3">{ctl.owner_name}</td>
-                    <td className="px-5 py-3">
+                    <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">{ctl.nist_csf_code}</td>
+                    <td className="hidden px-3 py-3 md:table-cell sm:px-5">{ctl.owner_name}</td>
+                    <td className="px-3 py-3 sm:px-5">
                       <StatusPill value={ctl.effectiveness_status} />
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 sm:px-5">
                       <button
                         type="button"
                         onClick={() => openEditControl(ctl)}

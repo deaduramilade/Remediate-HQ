@@ -177,7 +177,7 @@ export default function FindingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <AlertTriangle className="h-3.5 w-3.5" />
@@ -197,7 +197,7 @@ export default function FindingsPage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+            className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
           >
             <Plus className="h-3.5 w-3.5" />
             Raise Finding
@@ -211,7 +211,7 @@ export default function FindingsPage() {
           aria-label="Filter findings by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
+          className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-xs text-slate-800 sm:w-auto dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200"
         >
           <option value="">All Statuses</option>
           <option value="Open">Open</option>
@@ -235,7 +235,7 @@ export default function FindingsPage() {
         </div>
       )}
 
-      {/* Findings Table (5 columns) */}
+      {/* Findings Table (5 columns on md+, collapsed cleanly on mobile) */}
       <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
         {loading ? (
           <div className="flex items-center gap-2 p-6 text-xs text-slate-500">
@@ -246,11 +246,11 @@ export default function FindingsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Finding</th>
-                <th className="px-5 py-3">Severity</th>
-                <th className="px-5 py-3">Owner</th>
-                <th className="px-5 py-3">Due Date</th>
-                <th className="px-5 py-3">Status</th>
+                <th className="px-3 py-3 sm:px-5">Finding</th>
+                <th className="px-3 py-3 sm:px-5">Severity</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Due Date</th>
+                <th className="px-3 py-3 sm:px-5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
@@ -260,7 +260,7 @@ export default function FindingsPage() {
                   onClick={() => setSelected(fnd)}
                   className="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-obsidian-850/70"
                 >
-                  <td className="px-5 py-3.5">
+                  <td className="px-3 py-3 sm:px-5 sm:py-3.5">
                     <div className="font-medium text-slate-900 dark:text-slate-100">
                       <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                         {fnd.id}
@@ -270,18 +270,21 @@ export default function FindingsPage() {
                     <div className="mt-0.5 font-mono text-[11px] text-slate-500">
                       {fnd.control_id} ({fnd.nist_csf_code}) · Submitter: {fnd.raised_by_name}
                     </div>
+                    <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                      Owner: {fnd.owner_name} · Due {fnd.due_date}
+                    </div>
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td className="px-3 py-3 sm:px-5 sm:py-3.5">
                     <StatusPill value={fnd.severity} />
                   </td>
-                  <td className="px-5 py-3.5 text-slate-700 dark:text-slate-300">
+                  <td className="hidden px-3 py-3 text-slate-700 md:table-cell sm:px-5 sm:py-3.5 dark:text-slate-300">
                     {fnd.owner_name}
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                  <td className="hidden px-3 py-3 font-mono text-[11px] text-slate-600 md:table-cell sm:px-5 sm:py-3.5 dark:text-slate-400">
                     {fnd.due_date}
                   </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-1.5">
+                  <td className="px-3 py-3 sm:px-5 sm:py-3.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <StatusPill value={fnd.status} />
                       {fnd.is_overdue && <StatusPill value="Overdue" />}
                     </div>

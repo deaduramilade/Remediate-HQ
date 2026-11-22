@@ -7,6 +7,7 @@
   body {
     width: 100%;
     min-height: 100vh;
+    min-height: 100dvh;
     max-width: none;
     margin: 0;
     padding: 0;
@@ -24,6 +25,12 @@
 
   body {
     @apply bg-[#FAFAFA] text-slate-900 antialiased transition-colors duration-200 dark:bg-obsidian-950 dark:text-slate-100;
+  }
+}
+
+@layer components {
+  .rhq-container {
+    @apply mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:max-w-[1840px] 2xl:px-16;
   }
 }
 

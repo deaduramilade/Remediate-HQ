@@ -129,7 +129,7 @@ export default function SuperAdminPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
           <ShieldCheck className="h-3.5 w-3.5" />
           Super-Admin Governance &amp; Kill-Switch Console (12h Strict Session)
@@ -198,7 +198,7 @@ export default function SuperAdminPage() {
 
           {/* Admin Privilege Promotion / Revocation */}
           <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
-            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+            <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Role &amp; Admin Privilege Governance ({users.length} Users)
               </h2>
@@ -206,27 +206,30 @@ export default function SuperAdminPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
                 <tr>
-                  <th className="px-5 py-3">User</th>
-                  <th className="px-5 py-3">Current Role</th>
-                  <th className="px-5 py-3">Specialty</th>
-                  <th className="px-5 py-3">Assign Role</th>
+                  <th className="px-3 py-3 sm:px-5">User</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Current Role</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Specialty</th>
+                  <th className="px-3 py-3 sm:px-5">Assign Role</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 sm:px-5">
                       <div className="font-medium text-slate-900 dark:text-slate-100">
                         {u.full_name}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">{u.email}</div>
+                      <div className="break-all font-mono text-[11px] text-slate-500">{u.email}</div>
+                      <div className="mt-1 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
+                        {u.role} · {u.domain_specialty || "General"}
+                      </div>
                     </td>
-                    <td className="px-5 py-3 font-mono font-semibold">{u.role}</td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-slate-400">
+                    <td className="hidden px-3 py-3 font-mono font-semibold md:table-cell sm:px-5">{u.role}</td>
+                    <td className="hidden px-3 py-3 text-slate-600 md:table-cell sm:px-5 dark:text-slate-400">
                       {u.domain_specialty || "—"}
                     </td>
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2">
+                    <td className="px-3 py-3 sm:px-5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <select
                           value={roleDrafts[u.id] || u.role}
                           onChange={(e) =>
@@ -235,7 +238,7 @@ export default function SuperAdminPage() {
                               [u.id]: e.target.value as UserRole,
                             }))
                           }
-                          className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono dark:border-slate-700 dark:bg-obsidian-950"
+                          className="min-w-0 max-w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono dark:border-slate-700 dark:bg-obsidian-950"
                         >
                           {ALL_ROLES.map((r) => (
                             <option key={r} value={r}>
@@ -261,7 +264,7 @@ export default function SuperAdminPage() {
 
           {/* Active Sessions & Kill-Switch */}
           <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
-            <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+            <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Server-Side Sessions &amp; Kill-Switch ({sessions.length} Total)
               </h2>
@@ -269,29 +272,32 @@ export default function SuperAdminPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
                 <tr>
-                  <th className="px-5 py-3">User &amp; Role</th>
-                  <th className="px-5 py-3">Provider</th>
-                  <th className="px-5 py-3">TTL Policy</th>
-                  <th className="px-5 py-3">State</th>
-                  <th className="px-5 py-3">Kill-Switch</th>
+                  <th className="px-3 py-3 sm:px-5">User &amp; Role</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Provider</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">TTL Policy</th>
+                  <th className="px-3 py-3 sm:px-5">State</th>
+                  <th className="px-3 py-3 sm:px-5">Kill-Switch</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
                 {sessions.map((s) => (
                   <tr key={s.session_id}>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 sm:px-5">
                       <div className="font-medium text-slate-900 dark:text-slate-100">
                         {s.user_name}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="break-all font-mono text-[11px] text-slate-500">
                         {s.user_email} · {s.user_role}
                       </div>
+                      <div className="mt-1 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
+                        {s.auth_provider} · {s.ttl_policy_hours}h ({Math.floor(s.remaining_seconds / 60)}m left)
+                      </div>
                     </td>
-                    <td className="px-5 py-3 font-mono">{s.auth_provider}</td>
-                    <td className="px-5 py-3 font-mono">
+                    <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">{s.auth_provider}</td>
+                    <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">
                       {s.ttl_policy_hours}h ({Math.floor(s.remaining_seconds / 60)}m left)
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 sm:px-5">
                       <StatusPill value={s.is_revoked ? "Rejected" : "Accepted"} className="hidden" />
                       <span
                         className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
@@ -303,7 +309,7 @@ export default function SuperAdminPage() {
                         {s.is_revoked ? "Revoked / Expired" : "Active"}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3 sm:px-5">
                       {!s.is_revoked && (
                         <button
                           type="button"

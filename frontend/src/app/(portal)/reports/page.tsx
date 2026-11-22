@@ -79,7 +79,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <BarChart3 className="h-3.5 w-3.5" />
@@ -94,12 +94,12 @@ export default function ReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           <button
             type="button"
             disabled={exporting !== null || loading}
             onClick={() => void handleExport("csv")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-100"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             Export CSV
@@ -108,7 +108,7 @@ export default function ReportsPage() {
             type="button"
             disabled={exporting !== null || loading}
             onClick={() => void handleExport("pdf")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
           >
             <Download className="h-3.5 w-3.5" />
             Export PDF
@@ -123,7 +123,7 @@ export default function ReportsPage() {
           <span>Report Filters</span>
         </div>
 
-        <div className="grid flex-1 gap-2.5 sm:max-w-2xl sm:grid-cols-3">
+        <div className="grid w-full flex-1 gap-2.5 sm:max-w-2xl sm:grid-cols-3">
           <select
             aria-label="Filter report by owner"
             value={ownerFilter}
@@ -183,11 +183,11 @@ export default function ReportsPage() {
       )}
 
       {/* Report Type Tabs */}
-      <div className="inline-flex gap-1 rounded-xl border border-[#E5E7EB] bg-white p-1 dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="grid w-full grid-cols-1 gap-1 rounded-xl border border-[#E5E7EB] bg-white p-1 sm:inline-flex sm:w-auto dark:border-slate-800 dark:bg-obsidian-900">
         <button
           type="button"
           onClick={() => setReportTab("assurance_report")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:py-1.5 ${
             reportTab === "assurance_report"
               ? "bg-slate-900 text-white dark:bg-emerald-500/15 dark:text-emerald-300"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -199,7 +199,7 @@ export default function ReportsPage() {
         <button
           type="button"
           onClick={() => setReportTab("evidence_index")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:py-1.5 ${
             reportTab === "evidence_index"
               ? "bg-slate-900 text-white dark:bg-emerald-500/15 dark:text-emerald-300"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -212,7 +212,7 @@ export default function ReportsPage() {
 
       {/* Live Reconciliation KPI Strip */}
       {data && (
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 dark:border-slate-800 dark:bg-obsidian-900">
             <p className="text-[11px] text-slate-500">Total Controls / Effective</p>
             <p className="mt-1 font-mono text-lg font-semibold">
@@ -263,28 +263,33 @@ export default function ReportsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Control</th>
-                <th className="px-5 py-3">NIST CSF 2.0</th>
-                <th className="px-5 py-3">Owner</th>
-                <th className="px-5 py-3">Evidence Status</th>
-                <th className="px-5 py-3">Control Effectiveness</th>
+                <th className="px-3 py-3 sm:px-5">Control</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">NIST CSF 2.0</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
+                <th className="px-3 py-3 sm:px-5">Evidence</th>
+                <th className="px-3 py-3 sm:px-5">Effectiveness</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
               {data.controls.map((ctl) => (
                 <tr key={ctl.id}>
-                  <td className="px-5 py-3">
-                    <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                      {ctl.id}
-                    </span>
-                    {ctl.title}
+                  <td className="px-3 py-3 sm:px-5">
+                    <div>
+                      <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                        {ctl.id}
+                      </span>
+                      {ctl.title}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                      {ctl.nist_csf_code} · {ctl.owner_name}
+                    </div>
                   </td>
-                  <td className="px-5 py-3 font-mono">{ctl.nist_csf_code}</td>
-                  <td className="px-5 py-3">{ctl.owner_name}</td>
-                  <td className="px-5 py-3">
+                  <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">{ctl.nist_csf_code}</td>
+                  <td className="hidden px-3 py-3 md:table-cell sm:px-5">{ctl.owner_name}</td>
+                  <td className="px-3 py-3 sm:px-5">
                     <StatusPill value={ctl.evidence_status} />
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-3 py-3 sm:px-5">
                     <StatusPill value={ctl.effectiveness_status} />
                   </td>
                 </tr>
@@ -295,30 +300,35 @@ export default function ReportsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Evidence ID</th>
-                <th className="px-5 py-3">Control</th>
-                <th className="px-5 py-3">Owner</th>
-                <th className="px-5 py-3">Period / Version</th>
-                <th className="px-5 py-3">Status</th>
+                <th className="px-3 py-3 sm:px-5">Evidence ID</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Control</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Period / Version</th>
+                <th className="px-3 py-3 sm:px-5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
               {data.evidence_items.map((ev) => (
                 <tr key={ev.id}>
-                  <td className="px-5 py-3">
-                    <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                      {ev.id}
-                    </span>
-                    {ev.title}
+                  <td className="px-3 py-3 sm:px-5">
+                    <div>
+                      <span className="mr-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                        {ev.id}
+                      </span>
+                      {ev.title}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                      {ev.control_id} · {ev.owner_name} · {ev.assessment_period} · v{ev.current_version}
+                    </div>
                   </td>
-                  <td className="px-5 py-3 font-mono">
+                  <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">
                     {ev.control_id} · {ev.nist_csf_code}
                   </td>
-                  <td className="px-5 py-3">{ev.owner_name}</td>
-                  <td className="px-5 py-3 font-mono text-[11px]">
+                  <td className="hidden px-3 py-3 md:table-cell sm:px-5">{ev.owner_name}</td>
+                  <td className="hidden px-3 py-3 font-mono text-[11px] md:table-cell sm:px-5">
                     {ev.assessment_period} · v{ev.current_version}
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-3 py-3 sm:px-5">
                     <StatusPill value={ev.status} />
                   </td>
                 </tr>

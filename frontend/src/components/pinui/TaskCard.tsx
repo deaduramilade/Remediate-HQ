@@ -686,7 +686,7 @@ export default function TaskCard({
                     <circle cx="12" cy="12" r="3.4" />
                   </svg>
                 </span>
-                <h3 className="ptask__title truncate">{title}</h3>
+                <h3 className="ptask__title line-clamp-2 sm:line-clamp-none sm:truncate">{title}</h3>
               </div>
 
               <div className="ptask__dd shrink-0" data-dd>

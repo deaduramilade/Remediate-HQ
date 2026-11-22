@@ -120,7 +120,7 @@ export default function TestingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#E5E7EB] bg-white p-6 dark:border-slate-800 dark:bg-obsidian-900">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
           <FlaskConical className="h-3.5 w-3.5" />
           Dedicated Operating Effectiveness Testing
@@ -170,7 +170,7 @@ export default function TestingPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Structured Test Execution Form */}
-        <section className="rounded-xl border border-[#E5E7EB] bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-obsidian-900">
+        <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-5 dark:border-slate-800 dark:bg-obsidian-900">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Execute Control Effectiveness Test
           </h2>
@@ -201,11 +201,11 @@ export default function TestingPage() {
               </label>
 
               {selectedControl && (
-                <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 dark:border-slate-800 dark:bg-obsidian-950">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 dark:border-slate-800 dark:bg-obsidian-950">
                   <span className="text-slate-600 dark:text-slate-400">
                     Owner: <strong className="text-slate-900 dark:text-slate-100">{selectedControl.owner_name}</strong>
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <StatusPill value={selectedControl.evidence_status} />
                     <StatusPill value={selectedControl.effectiveness_status} />
                   </div>
@@ -367,7 +367,7 @@ export default function TestingPage() {
 
         {/* Executed Tests Ledger */}
         <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white lg:col-span-7 dark:border-slate-800 dark:bg-obsidian-900">
-          <div className="border-b border-[#E5E7EB] px-5 py-4 dark:border-slate-800">
+          <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Executed Effectiveness Tests Ledger ({tests.length})
             </h2>
@@ -382,11 +382,11 @@ export default function TestingPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-3">Test ID</th>
-                  <th className="px-4 py-3">Control</th>
-                  <th className="px-4 py-3">Tested By</th>
-                  <th className="px-4 py-3">Sample</th>
-                  <th className="px-4 py-3">Conclusion</th>
+                  <th className="px-3 py-3 sm:px-4">Test ID</th>
+                  <th className="px-3 py-3 sm:px-4">Control</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-4">Tested By</th>
+                  <th className="hidden px-3 py-3 md:table-cell sm:px-4">Sample</th>
+                  <th className="px-3 py-3 sm:px-4">Conclusion</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
@@ -396,20 +396,25 @@ export default function TestingPage() {
                     onClick={() => setSelectedTest(t)}
                     className="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-obsidian-850/70"
                   >
-                    <td className="px-4 py-3 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    <td className="px-3 py-3 font-mono font-semibold text-emerald-700 sm:px-4 dark:text-emerald-400">
                       {t.id}
                     </td>
-                    <td className="px-4 py-3">
-                      <span className="font-mono font-semibold">{t.control_id}</span>{" "}
-                      <span className="text-slate-600 dark:text-slate-400">{t.nist_csf_code}</span>
+                    <td className="px-3 py-3 sm:px-4">
+                      <div>
+                        <span className="font-mono font-semibold">{t.control_id}</span>{" "}
+                        <span className="text-slate-600 dark:text-slate-400">{t.nist_csf_code}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                        By {t.tested_by_name} · {t.sample_examined}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                    <td className="hidden px-3 py-3 text-slate-700 md:table-cell sm:px-4 dark:text-slate-300">
                       {t.tested_by_name}
                     </td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                    <td className="hidden px-3 py-3 text-slate-600 md:table-cell sm:px-4 dark:text-slate-400">
                       {t.sample_examined}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 sm:px-4">
                       <StatusPill value={t.conclusion} />
                     </td>
                   </tr>

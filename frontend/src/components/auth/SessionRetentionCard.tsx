@@ -3,13 +3,26 @@ import { Clock, Lock, ShieldCheck } from "lucide-react";
 
 export function SessionRetentionCard() {
   return (
-    <section className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 text-xs text-slate-600 shadow-sm sm:p-7 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-400">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-          <Clock className="h-4 w-4 text-emerald-500" />
-          Strict Non-Sliding Session Retention
+    <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs text-slate-600 shadow-sm sm:p-6 md:p-7 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-400">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4 dark:border-slate-800">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/rhq-project-emblem-3d.jpg"
+            alt="RemediateHQ GRC208 NIST CSF 2.0 Project Emblem"
+            className="h-12 w-12 shrink-0 rounded-xl border border-[#E5E7EB] bg-[#070B14] object-cover shadow-xs sm:h-14 sm:w-14 dark:border-slate-700"
+          />
+          <div className="min-w-0">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              PayBridge NG · Access Control Policy
+            </p>
+            <h2 className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Clock className="h-4 w-4 shrink-0 text-emerald-500" />
+              <span>Strict Non-Sliding Session Retention</span>
+            </h2>
+          </div>
         </div>
-        <span className="rounded-md border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
+        <span className="shrink-0 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
           HttpOnly · SameSite=Lax
         </span>
       </div>
@@ -44,10 +57,17 @@ export function SessionRetentionCard() {
         </div>
       </div>
 
+      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        All sessions expire strictly on fixed creation cutoffs without sliding extensions, paired
+        with Cloudflare Turnstile gating before OTP/OAuth issuance and server-side{" "}
+        <span className="font-mono text-slate-800 dark:text-slate-100">403 Forbidden</span>{" "}
+        Segregation of Duties enforcement across evidence approval, control testing, and CAPA closure.
+      </p>
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3.5 text-xs dark:border-slate-800">
         <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
           <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          Cloudflare Turnstile enforced before OTP/OAuth issuance
+          Turnstile WAF + OTP / OAuth PKCE S256
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
           <Lock className="h-3 w-3" />
