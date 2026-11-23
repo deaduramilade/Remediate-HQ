@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -31,6 +32,7 @@ from app.models.grc import (
     EvidenceVersion,
     Finding,
     User,
+    UserSession,
 )
 from app.services.grc_service import _grc_store, _today_wat
 from app.services.session_service import list_directory_users
@@ -149,6 +151,7 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
     }
 
     try:
+        roles_synced = 0
         user_id_map: dict[UUID, UUID] = {}
         for user_item in users:
             existing_user = db.scalar(
@@ -170,6 +173,19 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
                 user_id_map[user_item.id] = user_item.id
                 inserted["users"] += 1
             else:
+                if existing_user.role != user_item.role:
+                    # Role changed (e.g. ADMIN -> SUPER_ADMIN, or standard -> privileged):
+                    # revoke live sessions so nobody keeps a session issued under the old
+                    # role's TTL (24h vs 12h strict). Mirrors /super-admin promotion.
+                    now_utc = datetime.now(timezone.utc)
+                    for live_sess in db.scalars(
+                        select(UserSession).where(
+                            UserSession.user_id == existing_user.id,
+                            UserSession.revoked_at.is_(None),
+                        )
+                    ):
+                        live_sess.revoked_at = now_utc
+                    roles_synced += 1
                 existing_user.role = user_item.role
                 existing_user.full_name = user_item.full_name
                 existing_user.domain_specialty = user_item.domain_specialty
@@ -334,6 +350,7 @@ def seed_postgres(strict: bool = False) -> dict[str, object]:
         return {
             "status": "seeded",
             "inserted": inserted,
+            "user_roles_synced": roles_synced,
             "totals_in_db": totals_in_db,
             **summary,
         }

@@ -926,6 +926,32 @@ def create_user_session(
     )
 
 
+def _effective_session_expiry(
+    created_at: datetime,
+    expires_at: datetime,
+    role: str,
+    settings: Settings,
+) -> datetime:
+    """Return the strict non-sliding expiry for a session under the user's CURRENT role.
+
+    A session's stored `expires_at` is stamped at sign-in. If the user's role later
+    becomes privileged (ADMIN / SUPER_ADMIN) without the session being revoked, the
+    stored 24h expiry would let that session outlive the 12h strict policy and the
+    UI would show e.g. "23h left" beside a "12h policy" badge. Clamp to
+    `created_at + role TTL` so remaining time can never exceed the role's policy.
+    """
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    ttl_hours = (
+        settings.ADMIN_SESSION_TTL_HOURS
+        if role in PRIVILEGED_ROLES
+        else settings.USER_SESSION_TTL_HOURS
+    )
+    return min(expires_at, created_at + timedelta(hours=ttl_hours))
+
+
 def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
     """Validate an active non-sliding session without extending `expires_at`."""
     if not raw_token or not raw_token.strip():
@@ -961,9 +987,9 @@ def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
                     detail="Session has been revoked. Please sign in again.",
                 )
 
-            expires_at = sess.expires_at
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            expires_at = _effective_session_expiry(
+                sess.created_at, sess.expires_at, user.role, settings
+            )
 
             if now >= expires_at:
                 raise HTTPException(
@@ -1014,16 +1040,19 @@ def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session has been revoked. Please sign in again.",
             )
-        if now >= mem_sess.expires_at:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session Expired (non-sliding TTL reached). Please sign in again.",
-            )
         mem_user = _memory_store.users_by_id.get(mem_sess.user_id)
         if mem_user is None or not mem_user.is_active:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User account is inactive or unavailable.",
+            )
+        effective_expires_at = _effective_session_expiry(
+            mem_sess.created_at, mem_sess.expires_at, mem_user.role, settings
+        )
+        if now >= effective_expires_at:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session Expired (non-sliding TTL reached). Please sign in again.",
             )
 
         ttl_policy_hours = (
@@ -1031,7 +1060,7 @@ def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
             if mem_user.role in PRIVILEGED_ROLES
             else settings.USER_SESSION_TTL_HOURS
         )
-        remaining_seconds = max(0, int((mem_sess.expires_at - now).total_seconds()))
+        remaining_seconds = max(0, int((effective_expires_at - now).total_seconds()))
         return SessionInfoResponse(
             session_id=mem_sess.id,
             user=AuthenticatedUserRead(
@@ -1043,7 +1072,7 @@ def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
             ),
             auth_provider=mem_sess.auth_provider,  # type: ignore[arg-type]
             created_at=mem_sess.created_at,
-            expires_at=mem_sess.expires_at,
+            expires_at=effective_expires_at,
             ttl_policy_hours=ttl_policy_hours,
             remaining_seconds=remaining_seconds,
             is_non_sliding=True,
