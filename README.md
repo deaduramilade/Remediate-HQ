@@ -110,14 +110,20 @@ See [docs/operations-and-engineering/DEVELOPMENT.md](docs/operations-and-enginee
 
 ---
 
-## Project Contributors (GRC208 Group 2)
+## Project Contributors & Active Participants (GRC208 Group 2)
 
-- **Samuel Adeoluwa Okunribido** — UI/UX, Frontend/Full-Stack, Cloud Hosting
-- **Dolapo Olayimika Johnson** — Backend/DB/Full-Stack
-- **Ibrahim Abdullahi** — GRC/AML, Effectiveness Testing, Walkthrough Video
-- **Oluwatimilehin Esther Adeleke** — Slides & Documentation
-- **Muhammad Ishaq** — Slides & Cybersecurity/GRC Support
-- *Project Sponsor / Supervisor:* Aminu Idris (`GRC208 Capstone`)
+For academy leadership and instructor grading inspection, the table below lists active Group 2 participants, their official ICDFA / GitHub identifiers, and their active-phase deliverables:
+
+| Participant Name | Student ID | ICDFA Email | GitHub Email | Active Phase Role &amp; Contributions |
+| :--- | :--- | :--- | :--- | :--- |
+| **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng` | `samokunribido@outlook.com` | UI/UX, Frontend/Full-Stack, Edge Security (`Turnstile`, `OTP`, `SSO`), Cloud Hosting &amp; Repo Setup |
+| **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
+| **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
+| **Dolapo Olayimika Johnson** | — | — | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
+| **Ibrahim Abdullahi** | — | — | — | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
+| **Oluwatimilehin Esther Adeleke** | — | — | — | Slides &amp; Capstone PDF Documentation |
+
+* *Project Sponsor / Supervisor:* **Aminu Idris** (`GRC208 Capstone`)
 
 ---
 
