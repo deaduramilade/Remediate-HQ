@@ -6,12 +6,23 @@
   <p>
     <strong>GRC208 Capstone Project (Group 2)</strong> · Nigerian FinTech Domain (<strong>PayBridge NG</strong> — Fictitious Dataset) · Mapped to <strong>NIST CSF 2.0</strong>
   </p>
+
   <p>
-    <a href="./docs/governance-and-project/PROJECT_STATUS.md">Project Status</a> ·
-    <a href="./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md">Submission Readiness</a> ·
-    <a href="./docs/README.md">Documentation Hub</a> ·
-    <a href="./docs/architecture/ARCHITECTURE.md">Architecture</a> ·
-    <a href="./docs/security-and-compliance/SECURITY_AND_AUTH.md">Security &amp; Auth</a>
+    <img src="https://img.shields.io/badge/Frontend-Next.js%2015-0F172A?style=flat-square&logo=nextdotjs" alt="Next.js 15" />
+    <img src="https://img.shields.io/badge/Backend-FastAPI-059669?style=flat-square&logo=fastapi" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/Database-PostgreSQL%2015%2B-1E3A8A?style=flat-square&logo=postgresql" alt="PostgreSQL" />
+    <img src="https://img.shields.io/badge/Framework-NIST%20CSF%202.0-10B981?style=flat-square" alt="NIST CSF 2.0" />
+    <img src="https://img.shields.io/badge/Edge-Cloudflare%20Turnstile-F59E0B?style=flat-square&logo=cloudflare" alt="Cloudflare Turnstile" />
+    <img src="https://img.shields.io/badge/Cohort-GRC208%20Group%202-334155?style=flat-square" alt="GRC208 Group 2" />
+  </p>
+
+  <p>
+    <a href="#closed-loop-assurance-workflow">Workflow</a> ·
+    <a href="#core-compliance--security-invariants">Invariants</a> ·
+    <a href="#paybridge-ng-seed--quick-evaluation-guide">Quick Eval</a> ·
+    <a href="#project-status-overview-done--partially-done--next-to-do">Project Status</a> ·
+    <a href="#documentation-index-docs">Documentation</a> ·
+    <a href="#project-contributors--active-participants-grc208-group-2">Participants</a>
   </p>
 
   <br />
@@ -23,23 +34,61 @@
 | Brand Asset | Path | Purpose |
 | :--- | :--- | :--- |
 | **3D Project Emblem Crest** | [`frontend/public/brand/rhq-project-emblem-3d.jpg`](./frontend/public/brand/rhq-project-emblem-3d.jpg) | Header crest logo, **RHQ** navigation mark, `/login` card crest, and PDF cover seal |
-| **3D Hero Logo Lockup** | [`frontend/public/brand/rhq-hero-logo-3d.jpg`](./frontend/public/brand/rhq-hero-logo-3d.jpg) | Landing hero backdrop & defense slide title graphic |
+| **3D Hero Logo Lockup** | [`frontend/public/brand/rhq-hero-logo-3d.jpg`](./frontend/public/brand/rhq-hero-logo-3d.jpg) | Landing hero backdrop &amp; defense slide title graphic |
 | **Vector Brand Kit (`.svg`)** | [`frontend/public/brand/`](./frontend/public/brand/) | Scalable `rhq-logo-vector.svg`, `rhq-hero-logo.svg`, and `rhq-project-emblem.svg` |
 
-RemediateHQ is a centralized Control Evidence and Compliance Assurance Platform designed to replace fragmented spreadsheets, email chains, and shared drives with closed-loop, auditable governance across security controls, evidence requests, independent effectiveness testing, corrective actions (CAPA), and immutable audit trails.
+**RemediateHQ** is a centralized Control Evidence and Compliance Assurance Platform designed to replace fragmented spreadsheets, email chains, and shared drives with closed-loop, auditable governance across security controls, evidence requests, independent effectiveness testing, corrective actions (CAPA), live-parity reporting, and immutable audit trails.
 
 ---
 
-## Core Compliance & Security Invariants
+## Closed-Loop Assurance Workflow
+
+```mermaid
+flowchart LR
+    A["1. Detect &amp; Intake<br/>/controls · /evidence<br/>Auto-assign + Admin/Owner alerts"] --> B["2. Collect Evidence<br/>Immutable v1..vn stack<br/>EV-019 v1 Rejected + v2 kept"]
+    B --> C["3. Independent Test<br/>/testing (SoD 403 enforced)<br/>CTL-02 Accepted != Effective"]
+    C --> D["4. Remediate CAPA<br/>/findings<br/>FND-04 Overdue &amp; Reopened"]
+    D --> E["5. Verify &amp; Report<br/>Trigger 3 Submitter Email<br/>100% Parity CSV/PDF + Audit Log"]
+```
+
+---
+
+## Core Compliance &amp; Security Invariants
 
 1. **Decoupled Evidence vs. Effectiveness:** Uploading or accepting supporting evidence (`evidence_status`) **never** automatically marks a control as `Effective`. Controls maintain independent `evidence_status` and `effectiveness_status` (`Not Assessed`, `Effective`, `Ineffective`).
 2. **Server-Side Segregation of Duties (SoD):** Control Owners (`owner_id === current_user.id`) cannot approve/reject their own evidence, test their own controls, or verify closure of their own findings (`403 Forbidden`), even when holding `ADMIN` or `SUPER_ADMIN` privileges.
-3. **Immutable Evidence Version History:** Submitting replacement artifacts appends `v(n+1)` while permanently retaining prior versions (`v1`, `v2`, ...) and mandatory reviewer rejection comments.
-4. **Strict Non-Sliding Session Governance:**
+3. **Immutable Evidence Version History &amp; Audit Trail:** Submitting replacement artifacts appends `v(n+1)` while permanently retaining prior versions (`v1`, `v2`, ...) and mandatory reviewer rejection comments. Security and workflow events write to an append-only audit ledger (`ATTACHMENT_ACCESS_DENIED`, `SESSION_REVOKED_KILLSWITCH`, `REPORT_EXPORTED`).
+4. **Strict Non-Sliding Session Governance (Clamped to Current Role):**
    - **Standard Users** (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`): **24 hours max** (`created_at + 24h`).
-   - **Admins & Super-Admins** (`ADMIN`, `SUPER_ADMIN`): **12 hours strict** (`created_at + 12h`), with automatic session revocation upon privilege elevation.
-5. **Cloudflare Edge & Multi-Modal Auth:** Protected by Cloudflare WAF & Turnstile verification prior to dispatching 6-digit Passwordless Email OTPs (10-minute TTL) or initiating Google / Microsoft Entra ID OAuth 2.0 (PKCE) flows.
-6. **Zero Hardcoded Secrets:** All configuration loads exclusively from environment variables via `.env` (never committed).
+   - **Admins &amp; Super-Admins** (`ADMIN`, `SUPER_ADMIN`): **12 hours strict** (`created_at + 12h`), with automatic session revocation on role elevation and active TTL clamping (`_effective_session_expiry`) so a privileged session can never display or exceed 12h.
+5. **Cloudflare Edge, Multi-Modal Auth &amp; Fail-Closed Config:** Protected by Cloudflare WAF &amp; Turnstile verification prior to dispatching 6-digit Passwordless Email OTPs (`10m` TTL, `5/15m` rate limit, 3-strike lockout) or initiating Google / Microsoft Entra ID OAuth 2.0 (PKCE `S256`) flows. Zero hardcoded secrets—all configuration loads via `.env` (never committed).
+
+---
+
+## PayBridge NG Seed &amp; Quick Evaluation Guide
+
+The synthetic **PayBridge NG** seed populates **15 NIST CSF 2.0 controls**, **25 evidence items** (`22` initial version records), **11 control tests**, **8 CAPA findings**, and **9 directory users**, including mandatory defense edge cases:
+
+| Record ID | Invariant / Edge Case Demonstrated | Module Route |
+| :--- | :--- | :--- |
+| **`CTL-02`** | `Evidence Status = Accepted` while `Control Effectiveness = Not Assessed` | `/controls`, `/testing` |
+| **`EV-014`** | Expired evidence (`expiry_date < today`, status `Expired`) | `/evidence`, `/dashboard` |
+| **`EV-019`** | Rejected `v1` with reviewer rationale permanently retained beneath `v2` | `/evidence` |
+| **`FND-04`** | Overdue &amp; `Reopened` CAPA finding with mandatory `reopen_reason` | `/findings`, `/dashboard` |
+
+<details>
+<summary><strong>Quick Evaluation Personas &amp; Local Sign-In Steps (Click to Expand)</strong></summary>
+
+1. Open `http://localhost:3000/login`.
+2. Select a **Quick-Fill PayBridge NG Persona** (or enter an email manually):
+   - **Control Owner (`24h Max`):** `adaeze.okafor@paybridge.ng` (Adaeze Okafor)
+   - **Evidence Reviewer (`24h Max`):** `tunde.bakare@paybridge.ng` (Tunde Bakare)
+   - **Read-Only Auditor (`24h Max`):** `kemi.folarin@paybridge.ng` (Kemi Folarin)
+   - **Super-Admin (`12h Strict`):** `dolapo.johnson@paybridge.ng` (Dolapo Olayimika Johnson)
+   - **Super-Admin (`12h Strict`):** `samuel.okunribido@paybridge.ng` (Samuel Okunribido)
+3. Click **Verify Dev** in the Cloudflare Turnstile development sandbox, click **Send 6-Digit Email OTP (10m TTL)**, and click **Fill Code** on the Dev Sandbox OTP banner.
+
+</details>
 
 ---
 
@@ -49,9 +98,9 @@ Full milestone details and pre-defense checklists live in [PROJECT_STATUS.md](./
 
 | Stage | Current Summary | Verification / Target |
 | :--- | :--- | :--- |
-| **Done** | Full Next.js + FastAPI platform covering auth (`Turnstile`, `OTP`, `OAuth PKCE`, `24h`/`12h` strict sessions), all 9 GRC portal routes, PinUI `TaskCard` & `OtpInput`, 3D Emblem/Hero brand integration, mobile-to-widescreen (`320px–1840px+`) responsive UI, CSV/PDF live-parity reports, `/audit-log`, `/admin`, `/super-admin`, and PayBridge NG seed edge cases (`CTL-02`, `EV-014`, `EV-019`, `FND-04`). | `20/20` Python `py_compile`, `6/6` backend suites, `tsc --noEmit`, `14/14` `next build` routes passing |
-| **Partially Done** | External PostgreSQL persistence, Cloudflare Turnstile, Google/Microsoft OAuth PKCE, Resend/SMTP notifications, and private S3/R2 storage are wired via environment variables and verified locally with SQLite/test fixtures; live cloud execution awaits external `.env` credentials (`DATABASE_URL` currently unset). | Pending external `.env` & live PostgreSQL instance |
-| **Next to Do** | Provision live `.env` secrets, execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit log `UPDATE`/`DELETE`, smoke-test responsive views in staging, export PDF report & 11-slide deck, and record the 8–12 min 10-scenario video. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
+| **Done** | Full Next.js + FastAPI platform covering auth (`Turnstile`, `OTP`, `OAuth PKCE`, `24h`/`12h` strict sessions + role-clamped TTL fix), all 9 GRC portal routes, PinUI `TaskCard` &amp; `OtpInput`, 3D Emblem/Hero brand integration, mobile-to-widescreen (`320px–1840px+`) responsive UI, CSV/PDF live-parity reports, `/audit-log`, `/admin`, `/super-admin`, and PayBridge NG seed edge cases (`CTL-02`, `EV-014`, `EV-019`, `FND-04`). | `20/20` Python `py_compile`, `verify_session_ttl_clamp.py` (`4/4`), `6/6` backend suites, `tsc --noEmit`, `14/14` `next build` routes passing |
+| **Partially Done** | External PostgreSQL persistence, Cloudflare Turnstile, Google/Microsoft OAuth PKCE, Resend/SMTP notifications, and private S3/R2 storage are wired via environment variables and verified locally with SQLite/in-memory fixtures; live cloud execution awaits external `.env` credentials (`DATABASE_URL` currently unset). | Pending external `.env` &amp; live PostgreSQL instance |
+| **Next to Do** | Merge `feat/backend-sla-cloud-wiring` into `main`, provision live `.env` secrets, execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit log `UPDATE`/`DELETE`, smoke-test responsive views in staging, export PDF report &amp; 11-slide deck, and record the 8–12 min 10-scenario video. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
 
 ---
 
@@ -59,19 +108,22 @@ Full milestone details and pre-defense checklists live in [PROJECT_STATUS.md](./
 
 ```text
 REMEDIATE-HQ/
-├── frontend/                  # Next.js App Router + TypeScript + Tailwind CSS UI
-├── backend/                   # Python FastAPI + Pydantic + SQLAlchemy API & PostgreSQL DDL
-├── docs/                      # Architecture, Database/API, Design, Security & Charter specs
+├── frontend/                  # Next.js 15 App Router + TypeScript + Tailwind CSS UI
+├── backend/
+│   ├── app/                   # Python FastAPI + Pydantic + SQLAlchemy ORM, services & DDL
+│   └── tests/                 # Repo-tracked regression tests (verify_session_ttl_clamp.py)
+├── docs/                      # Architecture, Security, Governance, Operations & Legal specs
+├── storage/                   # Local private attachment directory (Git-ignored via storage/private/)
 ├── charter.md                 # Project Charter (Authoritative Scope & Governance)
 ├── GEMINI.md                  # Engineering & Security Guardrails
 ├── .env.example               # Safe non-secret environment template
 ├── .gitignore                 # Hardened ignore rules (.skills/, .env*, secrets, DBs, artifacts)
-└── README.md
+└── README.md                  # Single authoritative repository README
 ```
 
 ---
 
-## Local Setup Instructions
+## Local Setup &amp; Verification
 
 ### 1. Configure Environment Variables
 Copy the safe template to local environment files (never commit `.env` or `.env.local` files):
@@ -81,21 +133,21 @@ cp .env.example .env
 cp .env.example frontend/.env.local
 ```
 
-Populate `.env` and `frontend/.env.local` with your local PostgreSQL DSN, Cloudflare Turnstile keys, Email provider credentials (Resend/SMTP), and Google/Microsoft OAuth credentials.
+Populate `.env` and `frontend/.env.local` with your PostgreSQL DSN, Cloudflare Turnstile keys, Email provider credentials (`RESEND_API_KEY` or SMTP), Google/Microsoft OAuth credentials, and S3/R2 or `PRIVATE_STORAGE_DIR` settings.
 
-### 2. Frontend Setup (`frontend/`)
+### 2. Frontend Setup &amp; Build (`frontend/`)
 Requires **Node.js 20+** and **npm**:
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev        # Runs on http://localhost:3000
+npx tsc --noEmit   # TypeScript verification
+npm run build      # Production build (14 static/app routes)
 ```
 
-The frontend command-center shell runs at `http://localhost:3000`.
-
-### 3. Backend Setup (`backend/`)
-Requires **Python 3.12+** and **PostgreSQL 15+**:
+### 3. Backend Setup, Seeding &amp; Verification (`backend/`)
+Requires **Python 3.12+** and **PostgreSQL 15+** (for live DB mode):
 
 ```bash
 cd backend
@@ -106,18 +158,42 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-See [docs/operations-and-engineering/DEVELOPMENT.md](docs/operations-and-engineering/DEVELOPMENT.md) and [backend/app/db/schema.sql](backend/app/db/schema.sql) for database schema initialization, seeding, and integration guidance.
+From the repository root, run zero-DB validation, regression checks, and idempotent live PostgreSQL seeding:
+
+```bash
+PYTHONPATH=backend python -m app.db.seed --validate-only
+PYTHONPATH=backend python backend/tests/verify_session_ttl_clamp.py
+PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreSQL (0 duplicates on 2nd run)
+```
 
 ---
 
-## Project Contributors (GRC208 Group 2)
+## Documentation Index (`docs/`)
 
-- **Samuel Adeoluwa Okunribido** — UI/UX, Frontend/Full-Stack, Cloud Hosting
-- **Dolapo Olayimika Johnson** — Backend/DB/Full-Stack
-- **Ibrahim Abdullahi** — GRC/AML, Effectiveness Testing, Walkthrough Video
-- **Oluwatimilehin Esther Adeleke** — Slides & Documentation
-- **Muhammad Ishaq** — Slides & Cybersecurity/GRC Support
-- *Project Sponsor / Supervisor:* Aminu Idris (`GRC208 Capstone`)
+| Category | Key Documents |
+| :--- | :--- |
+| **Architecture &amp; Design** | [ARCHITECTURE.md](./docs/architecture/ARCHITECTURE.md) · [DESIGN_AND_STRUCTURE.md](./docs/architecture/DESIGN_AND_STRUCTURE.md) · [DATABASE_AND_API.md](./docs/architecture/DATABASE_AND_API.md) · [PERSISTENCE.md](./docs/architecture/PERSISTENCE.md) · [DECISIONS.md](./docs/architecture/DECISIONS.md) |
+| **Security &amp; Compliance** | [SECURITY_AND_AUTH.md](./docs/security-and-compliance/SECURITY_AND_AUTH.md) · [THREAT_MODEL.md](./docs/security-and-compliance/THREAT_MODEL.md) · [COMPLIANCE.md](./docs/security-and-compliance/COMPLIANCE.md) · [POLICY_PACKS.md](./docs/security-and-compliance/POLICY_PACKS.md) · [RISK_REGISTER.md](./docs/security-and-compliance/RISK_REGISTER.md) |
+| **Governance &amp; Status** | [PROJECT_STATUS.md](./docs/governance-and-project/PROJECT_STATUS.md) · [CAPSTONE_SUBMISSION_READINESS.md](./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md) · [GOVERNANCE.md](./docs/governance-and-project/GOVERNANCE.md) · [CHANGELOG.md](./docs/governance-and-project/CHANGELOG.md) |
+| **Operations &amp; Engineering** | [DEVELOPMENT.md](./docs/operations-and-engineering/DEVELOPMENT.md) · [BACKEND_COLLABORATION.md](./docs/operations-and-engineering/BACKEND_COLLABORATION.md) · [TESTING.md](./docs/operations-and-engineering/TESTING.md) · [DEPLOYMENT.md](./docs/operations-and-engineering/DEPLOYMENT.md) |
+| **Legal Baselines** | [PRIVACY_NOTICE.md](./docs/legal/PRIVACY_NOTICE.md) · [COOKIE_NOTICE.md](./docs/legal/COOKIE_NOTICE.md) · [TERMS_AND_CONDITIONS.md](./docs/legal/TERMS_AND_CONDITIONS.md) · [DEPLOYMENT_LEGAL_CHECKLIST.md](./docs/legal/DEPLOYMENT_LEGAL_CHECKLIST.md) |
+
+---
+
+## Project Contributors &amp; Active Participants (GRC208 Group 2)
+
+For academy leadership and instructor grading inspection, the table below lists active Group 2 participants, their official ICDFA / GitHub identifiers, and their active-phase deliverables:
+
+| Participant Name | Student ID | ICDFA Email | GitHub Email | Active Phase Role &amp; Contributions |
+| :--- | :--- | :--- | :--- | :--- |
+| **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng` | `samokunribido@outlook.com` | UI/UX, Frontend/Full-Stack, Edge Security (`Turnstile`, `OTP`, `SSO`), Cloud Hosting &amp; Repo Setup |
+| **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
+| **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
+| **Dolapo Olayimika Johnson** | — | — | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
+| **Ibrahim Abdullahi** | — | — | — | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
+| **Oluwatimilehin Esther Adeleke** | — | — | — | Slides &amp; Capstone PDF Documentation |
+
+* *Project Sponsor / Supervisor:* **Aminu Idris** (`GRC208 Capstone`)
 
 ---
 
