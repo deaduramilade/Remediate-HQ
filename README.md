@@ -116,6 +116,7 @@ REMEDIATE-HQ/
 ├── storage/                   # Local private attachment directory (Git-ignored via storage/private/)
 ├── charter.md                 # Project Charter (Authoritative Scope & Governance)
 ├── GEMINI.md                  # Engineering & Security Guardrails
+├── LICENSE                    # MIT License & Warranty / Liability Terms
 ├── .env.example               # Safe non-secret environment template
 ├── .gitignore                 # Hardened ignore rules (.skills/, .env*, secrets, DBs, artifacts)
 └── README.md                  # Single authoritative repository README
@@ -176,7 +177,7 @@ PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreS
 | **Security &amp; Compliance** | [SECURITY_AND_AUTH.md](./docs/security-and-compliance/SECURITY_AND_AUTH.md) · [THREAT_MODEL.md](./docs/security-and-compliance/THREAT_MODEL.md) · [COMPLIANCE.md](./docs/security-and-compliance/COMPLIANCE.md) · [POLICY_PACKS.md](./docs/security-and-compliance/POLICY_PACKS.md) · [RISK_REGISTER.md](./docs/security-and-compliance/RISK_REGISTER.md) |
 | **Governance &amp; Status** | [PROJECT_STATUS.md](./docs/governance-and-project/PROJECT_STATUS.md) · [CAPSTONE_SUBMISSION_READINESS.md](./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md) · [GOVERNANCE.md](./docs/governance-and-project/GOVERNANCE.md) · [CHANGELOG.md](./docs/governance-and-project/CHANGELOG.md) |
 | **Operations &amp; Engineering** | [DEVELOPMENT.md](./docs/operations-and-engineering/DEVELOPMENT.md) · [BACKEND_COLLABORATION.md](./docs/operations-and-engineering/BACKEND_COLLABORATION.md) · [TESTING.md](./docs/operations-and-engineering/TESTING.md) · [DEPLOYMENT.md](./docs/operations-and-engineering/DEPLOYMENT.md) |
-| **Legal Baselines** | [PRIVACY_NOTICE.md](./docs/legal/PRIVACY_NOTICE.md) · [COOKIE_NOTICE.md](./docs/legal/COOKIE_NOTICE.md) · [TERMS_AND_CONDITIONS.md](./docs/legal/TERMS_AND_CONDITIONS.md) · [DEPLOYMENT_LEGAL_CHECKLIST.md](./docs/legal/DEPLOYMENT_LEGAL_CHECKLIST.md) |
+| **Legal Baselines** | [PRIVACY_NOTICE.md](./docs/legal/PRIVACY_NOTICE.md) · [COOKIE_NOTICE.md](./docs/legal/COOKIE_NOTICE.md) · [TERMS_AND_CONDITIONS.md](./docs/legal/TERMS_AND_CONDITIONS.md) · [SUBPROCESSORS_AND_DPA.md](./docs/legal/SUBPROCESSORS_AND_DPA.md) · [BREACH_AND_DSAR_POLICY.md](./docs/legal/BREACH_AND_DSAR_POLICY.md) · [DEPLOYMENT_LEGAL_CHECKLIST.md](./docs/legal/DEPLOYMENT_LEGAL_CHECKLIST.md) |
 
 ---
 

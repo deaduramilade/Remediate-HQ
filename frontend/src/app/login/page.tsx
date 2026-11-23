@@ -240,6 +240,35 @@ export default function LoginPage() {
                     <OAuthProviderButtons turnstileToken={turnstileToken} />
                   )}
                 </div>
+
+                {/* Strictly Necessary Cookie & Legal Disclosure */}
+                <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  Strictly necessary security cookies only (
+                  <span className="font-mono">rhq_session</span>,{" "}
+                  <span className="font-mono">rhq_oauth_state</span>, Cloudflare Turnstile). Do not
+                  upload real PII, BVN, or NIN. By signing in, you acknowledge our{" "}
+                  <Link
+                    href="/privacy"
+                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    Privacy Notice
+                  </Link>
+                  ,{" "}
+                  <Link
+                    href="/cookies"
+                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    Cookie Notice
+                  </Link>
+                  , and{" "}
+                  <Link
+                    href="/terms"
+                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    Terms of Use
+                  </Link>
+                  .
+                </p>
               </div>
             )}
           </div>

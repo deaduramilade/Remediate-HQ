@@ -29,6 +29,15 @@ export function AssuranceDisclaimerFooter() {
             <Link href="/reports" className="hover:text-slate-900 dark:hover:text-white">
               Reports
             </Link>
+            <Link href="/privacy" className="hover:text-slate-900 dark:hover:text-white">
+              Privacy
+            </Link>
+            <Link href="/cookies" className="hover:text-slate-900 dark:hover:text-white">
+              Cookies
+            </Link>
+            <Link href="/terms" className="hover:text-slate-900 dark:hover:text-white">
+              Terms
+            </Link>
             <Link
               href="/login"
               className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"

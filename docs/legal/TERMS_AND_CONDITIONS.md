@@ -42,12 +42,21 @@ Users are personally accountable for actions audited under their session (`CONTR
 
 ---
 
-## 5. Intellectual Property
+## 5. Intellectual Property, Synthetic Dataset & Trademark Notice
 
-Copyright (c) 2026 **GRC208 Capstone Group 2 Contributors (RemediateHQ)**. Source code in `deaduramilade/Remediate-HQ` is maintained for academic capstone evaluation and authorized organizational development. Referenced frameworks—including NIST Cybersecurity Framework (CSF) 2.0 and regulatory guidelines—remain the property of their respective issuing bodies.
+Copyright (c) 2026 **GRC208 Capstone Group 2 Contributors (RemediateHQ)**. Source code in `deaduramilade/Remediate-HQ` is licensed under the root [LICENSE](../../LICENSE) (`MIT`).
+
+- **Fictitious Dataset Non-Affiliation:** **PayBridge NG** is a purely fictitious Nigerian FinTech entity created exclusively for GRC208 academic evaluation. Any resemblance to real financial institutions, payment processors, or commercial brands is coincidental and implies no endorsement or affiliation.
+- **Third-Party Trademarks:** **NIST Cybersecurity Framework (CSF) 2.0**, **Cloudflare**, **Google**, and **Microsoft** remain the trademarks of their respective owners and are referenced solely to describe technical integrations and framework mappings.
 
 ---
 
-## 6. Warranties & Limitation of Liability
+## 6. Warranties, Indemnification & Limitation of Liability
 
-RemediateHQ is delivered `"AS IS"` and `"AS AVAILABLE"` as an academic and pre-production compliance assurance engineering platform without express or implied warranties of merchantability, uninterrupted uptime, or regulatory sufficiency. Project contributors and sponsors shall not be liable for direct, indirect, incidental, or consequential damages resulting from unauthorized production deployment, misconfigured environment secrets, or reliance on synthetic **PayBridge NG** demonstration outputs.
+RemediateHQ is delivered `"AS IS"` and `"AS AVAILABLE"` under the root [LICENSE](../../LICENSE) as an academic and pre-production compliance assurance engineering platform without express or implied warranties of merchantability, uninterrupted uptime, or regulatory sufficiency. Project contributors and sponsors shall not be liable for direct, indirect, incidental, or consequential damages resulting from unauthorized production deployment, misconfigured environment secrets, or reliance on synthetic **PayBridge NG** demonstration outputs. Any third-party operator deploying RemediateHQ in production agrees to indemnify and hold harmless the Group 2 contributors and Course Sponsor from claims arising out of that operator's live data processing or regulatory non-compliance.
+
+---
+
+## 7. Governing Law & Jurisdiction
+
+These Terms are governed by the laws of the **Federal Republic of Nigeria** (including applicable provisions of the **Nigeria Data Protection Act 2023**), without regard to conflict-of-law principles. Any live commercial or institutional deployment must specify its binding dispute-resolution venue before onboarding real users.

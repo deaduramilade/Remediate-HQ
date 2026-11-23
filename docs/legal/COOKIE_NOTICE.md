@@ -9,7 +9,7 @@
 
 ## 1. Purpose & Scope
 
-This Cookie Notice explains how **RemediateHQ** — the Control Evidence and Compliance Assurance Platform built for **GRC208 Capstone (Group 2)** using the fictitious Nigerian FinTech dataset (**PayBridge NG**) — uses strictly necessary HTTP cookies, security tokens, and lightweight interface state.
+This Cookie Notice (available in-app at `/cookies`) explains how **RemediateHQ** — the Control Evidence and Compliance Assurance Platform built for **GRC208 Capstone (Group 2)** using the fictitious Nigerian FinTech dataset (**PayBridge NG**) — uses strictly necessary HTTP cookies, security tokens, and lightweight interface state.
 
 RemediateHQ does **not** deploy advertising trackers, behavioral profiling pixels, third-party analytics SDKs, or cross-site marketing cookies.
 
