@@ -199,11 +199,16 @@ class UserSessionSummaryRead(BaseModel):
     is_current: bool = False
 
 
+PresenceEventType = Literal["heartbeat", "active_input", "static_tick", "away_flush", "tab_close"]
+
+
 class PresenceHeartbeatPayload(BaseModel):
     """Authenticated route/activity heartbeat for live presence & admin work-time tracking."""
 
     current_route: str = Field(default="/dashboard", max_length=120)
     current_activity: str | None = Field(default=None, max_length=160)
+    event_type: PresenceEventType = "heartbeat"
+    client_elapsed_seconds: int | None = Field(default=None, ge=0, le=300)
 
 
 class PresenceHeartbeatResponse(BaseModel):
@@ -214,6 +219,8 @@ class PresenceHeartbeatResponse(BaseModel):
     current_route: str
     current_activity: str
     worked_seconds: int = 0
+    credited_seconds: int = 0
+    event_type: PresenceEventType = "heartbeat"
 
 
 class DailyWorkHoursRead(BaseModel):
@@ -594,6 +601,10 @@ class FindingRead(BaseModel):
     due_date: date
     status: FindingStatus
     is_overdue: bool
+    sla_due_at: datetime | None = None
+    sla_remaining_seconds: int = 0
+    sla_remaining_hours: int = 0
+    sla_label: str = ""
     remediation_notes: str | None = None
     remediation_storage_key: str | None = None
     remediation_link: str | None = None

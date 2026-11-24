@@ -58,7 +58,7 @@
 | `PATCH /api/auth/me` | Authenticated | Self-service update of sanitized `full_name`, `sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners` (`extra="forbid"`, role/email immutable), writes `ACCOUNT_SETTINGS_UPDATED` audit entry. |
 | `GET /api/auth/sessions` | Authenticated | Returns caller's own active, locked, and revoked login sessions (`UserSessionSummaryRead`, device summary, IP, route, TTL, lock window). |
 | `DELETE /api/auth/sessions/{session_id}` | Authenticated | Revokes one of the caller's own sessions (`403 Forbidden` on other users' sessions; clears cookie if revoking current session). |
-| `POST /api/auth/presence/heartbeat` | Authenticated | Updates `last_seen_at`, sanitized `current_route` & `current_activity`, and accumulates bounded active seconds (`<= 90s`/beat) for `ADMIN` / `SUPER_ADMIN` sessions. |
+| `POST /api/auth/presence/heartbeat` | Authenticated | Updates `last_seen_at`, sanitized `current_route` & `current_activity`, and applies activity-responsive work-time accounting for `ADMIN`/`SUPER_ADMIN` sessions (`active_input` = `0s` reset, `static_tick` <= `90s`, `away_flush`/`tab_close` <= `300s`, server wall-clock clamped). |
 | `GET /api/auth/account/work-time` | `ADMIN` / `SUPER_ADMIN` | Returns caller's private work-time metrics (`current_session_seconds`, `today_hours`, `last_7_days_hours`, `total_hours`, `daily_hours`); strictly isolated to `session.user.id` (`403` for standard roles). |
 
 ### Compliance Workflow & Governance Endpoints (`/api/grc/*`)

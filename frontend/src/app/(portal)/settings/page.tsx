@@ -64,6 +64,7 @@ export default function SettingsPage() {
     session,
     lockRemainingSeconds,
     absoluteRemainingSeconds,
+    workTimerState,
     updateSessionSnapshot,
     signOut,
   } = usePortalSession();
@@ -380,15 +381,30 @@ export default function SettingsPage() {
               <section className="rounded-xl border border-emerald-500/30 bg-white p-4 sm:p-5 dark:border-emerald-500/25 dark:bg-obsidian-900">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       <Clock className="h-3.5 w-3.5" />
                       Private · Admin Work-Time Tracker
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal ${
+                          workTimerState === "static_counting"
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : workTimerState === "away"
+                              ? "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300"
+                              : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        }`}
+                      >
+                        {workTimerState === "static_counting"
+                          ? "Static · counting bounded"
+                          : workTimerState === "away"
+                            ? "Away · bounded flush"
+                            : "Input active · timer reset"}
+                      </span>
                     </div>
                     <h2 className="mt-0.5 text-sm font-semibold text-slate-900 sm:text-base dark:text-slate-100">
                       Your Active Hours Worked (Profile Only)
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                      Visible only in your own profile. Bounded active heartbeats never leak to peers or standard users.
+                      Visible only in your own profile. Resets on active mouse/keyboard input; accounts bounded intervals when static, away, or closing tabs.
                     </p>
                   </div>
                   <button

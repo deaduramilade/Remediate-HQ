@@ -22,6 +22,7 @@ import {
   submitFindingRemediation,
   verifyFindingClosure,
 } from "@/lib/grc-client";
+import { computeCapaSlaCountdown } from "@/lib/sla-timer";
 import type { ControlDetail, FindingRead, FindingSeverity } from "@/types/grc";
 
 export default function FindingsPage() {
@@ -35,6 +36,7 @@ export default function FindingsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Remediation / Verification / Reopen form state
   const [remNotes, setRemNotes] = useState("");
@@ -75,6 +77,11 @@ export default function FindingsPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   async function handleCreateFinding(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -248,12 +255,22 @@ export default function FindingsPage() {
                 <th className="px-3 py-3 sm:px-5">Finding</th>
                 <th className="px-3 py-3 sm:px-5">Severity</th>
                 <th className="hidden px-3 py-3 md:table-cell sm:px-5">Owner</th>
-                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Due Date</th>
+                <th className="hidden px-3 py-3 md:table-cell sm:px-5">Due / SLA (WAT)</th>
                 <th className="px-3 py-3 sm:px-5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
-              {findings.map((fnd) => (
+              {findings.map((fnd) => {
+                const sla = computeCapaSlaCountdown(fnd, nowMs);
+                const slaToneClass =
+                  fnd.status === "Closed"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : sla.isOverdue
+                      ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                      : sla.isUrgent
+                        ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        : "border-[#E5E7EB] bg-[#FAFAFA] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300";
+                return (
                 <tr
                   key={fnd.id}
                   onClick={() => setSelected(fnd)}
@@ -269,8 +286,11 @@ export default function FindingsPage() {
                     <div className="mt-0.5 font-mono text-[11px] text-slate-500">
                       {fnd.control_id} ({fnd.nist_csf_code}) · Submitter: {fnd.raised_by_name}
                     </div>
-                    <div className="mt-1 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
-                      Owner: {fnd.owner_name} · Due {fnd.due_date}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-500 md:hidden dark:text-slate-400">
+                      <span>Owner: {fnd.owner_name} · Due {fnd.due_date}</span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${slaToneClass}`}>
+                        {sla.label}
+                      </span>
                     </div>
                   </td>
                   <td className="px-3 py-3 sm:px-5 sm:py-3.5">
@@ -280,7 +300,12 @@ export default function FindingsPage() {
                     {fnd.owner_name}
                   </td>
                   <td className="hidden px-3 py-3 font-mono text-[11px] text-slate-600 md:table-cell sm:px-5 sm:py-3.5 dark:text-slate-400">
-                    {fnd.due_date}
+                    <div>{fnd.due_date}</div>
+                    <span
+                      className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${slaToneClass}`}
+                    >
+                      {sla.label}
+                    </span>
                   </td>
                   <td className="px-3 py-3 sm:px-5 sm:py-3.5">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -289,7 +314,8 @@ export default function FindingsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -329,7 +355,13 @@ export default function FindingsPage() {
                   <strong>Recommendation:</strong> {selected.recommendations}
                 </p>
               )}
-              <p className="mt-2 font-mono text-[11px] text-slate-500">
+              <p className="mt-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                CAPA SLA Deadline: {selected.due_date} 23:59 WAT ·{" "}
+                <span className="font-semibold">
+                  {computeCapaSlaCountdown(selected, nowMs).label}
+                </span>
+              </p>
+              <p className="mt-1.5 font-mono text-[11px] text-slate-500">
                 Original Submitter (notified on completion): {selected.raised_by_name} (
                 {selected.raised_by_email})
               </p>

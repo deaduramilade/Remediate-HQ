@@ -1,7 +1,7 @@
 # Project Status — RemediateHQ
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `feat/session-turnstile-lock`  
-> **Phase:** Local Full-Stack Platform Verified (`960520d`) · Awaiting Live `.env` Cloud Provisioning & Final E-Campus Packaging  
+> **Phase:** Local Full-Stack Platform Verified (`feat/session-turnstile-lock`) · Awaiting Live `.env` Cloud Provisioning & Final E-Campus Packaging  
 > **Last Verified:** `2026-11-24` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
@@ -20,15 +20,18 @@
 - **Step 6 — Auth Audio & Emails, `/settings`, Session Tracker, Admin Work-Time, Native PinUI `PresenceCards`, Corner Banner, Attendance Log & Calendar (`960520d`):**
   - **Web Audio Cues & Auth Emails:** Built [sound-cues.ts](../../frontend/src/lib/sound-cues.ts) (ascending sign-in chime, sign-up chord, soft low-pass descending marimba sign-out cadence that is not a flat buzzer beep, and subtle admin presence chime) plus transactional sign-in/sign-up email alerts (`dispatch_auth_activity_email`).
   - **Self-Service `/settings` & Session Tracker:** Added `PATCH /api/auth/me` (editable `full_name` with HTML/brace sanitization and strict `extra="forbid"` preventing role escalation), `GET /api/auth/sessions`, and `DELETE /api/auth/sessions/{session_id}` (owner-scoped with `403` cross-user isolation), backed by additive `users` & `user_sessions` columns and [settings/page.tsx](../../frontend/src/app/(portal)/settings/page.tsx).
-  - **Admin Work-Time, Online Presence & Flow Tools:** Added bounded active heartbeat (`POST /api/auth/presence/heartbeat`, `<= 90s`/beat), caller-only `GET /api/auth/account/work-time` rendered strictly inside an admin's own `/settings` profile (`403` for non-admins), live Admin Online Presence Badges (`AdminPresenceBadge.tsx`), native PinUI [PresenceCards.tsx](../../frontend/src/components/pinui/PresenceCards.tsx) mounted on `/admin` & `/super-admin`, compact corner Admin Login/Logout Banner (`AdminPresenceCornerBanner.tsx`), private in-app Admin Attendance Log (`GET /api/grc/admin/attendance`, `AdminAttendanceLogCard.tsx`), and interactive Work & Deadline Calendar (`GET /api/grc/admin/calendar`, `AdminWorkCalendar.tsx`).
+  - **Admin Work-Time, Online Presence & Flow Tools:** Added activity-responsive work-time heartbeat (`POST /api/auth/presence/heartbeat` — `active_input` resets timer with `0s` credit on mouse/keyboard/scroll/touch, `static_tick` credits bounded `<= 90s` after 10s static debounce, and `away_flush`/`tab_close` flushes bounded `<= 300s` on `blur`/`visibilitychange`/`pagehide`/`beforeunload` with server wall-clock clamping and zero runaway clocks), caller-only `GET /api/auth/account/work-time` rendered strictly inside an admin's own `/settings` profile (`403` for non-admins; numeric hours stripped from calendar events on `/admin`/`/super-admin`), live Admin Online Presence Badges (`AdminPresenceBadge.tsx`), native PinUI [PresenceCards.tsx](../../frontend/src/components/pinui/PresenceCards.tsx) mounted on `/admin` & `/super-admin`, compact corner Admin Login/Logout Banner (`AdminPresenceCornerBanner.tsx`), private in-app Admin Attendance Log (`GET /api/grc/admin/attendance`, `AdminAttendanceLogCard.tsx`), and interactive Work & Deadline Calendar (`GET /api/grc/admin/calendar`, `AdminWorkCalendar.tsx`).
+- **Step 7 — Activity-Responsive Work Timer & Findings/CAPA WAT SLA Countdown Fix:**
+  - Refined `PortalSessionProvider.tsx`, `auth-client.ts`, `settings/page.tsx`, and `session_service.py` so rapid mouse/keyboard interaction resets the timer (`0s` credit) while static/away/hidden/tab-close transitions flush bounded intervals (`<= 90s` tick / `<= 300s` away/close cap), with a live timer-state pill shown exclusively inside `/settings` -> Account.
+  - Added timezone-exact WAT (`UTC+1`, `23:59:59+01:00`) CAPA SLA calculations (`compute_capa_sla_snapshot` in `grc_service.py` + [sla-timer.ts](../../frontend/src/lib/sla-timer.ts)) with integer-floor hours so remaining hours (e.g. `11h left` / `11h 30m left`) render accurately without off-by-12h or UTC-drift errors across `/findings` and `/dashboard`.
 
 ### Latest Verified Checks (`2026-11-24`)
-- `python -m py_compile` across every module under `backend/app/` (`exit code 0`).
+- `python -m py_compile` across every module under `backend/app/` (`20` files, `exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
 - **Backend Regression Suites (executed against local in-memory store):**
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
-  - `backend/tests/verify_account_presence_worktime.py` (`6/6` PASS)
+  - `backend/tests/verify_account_presence_worktime.py` (`8/8` PASS — includes activity-responsive timer, profile-only calendar privacy, and WAT `"11h"` vs `"23h"` CAPA SLA checks)
 - **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`18/18` static/app routes compiled cleanly, `exit code 0`).
 
 ---

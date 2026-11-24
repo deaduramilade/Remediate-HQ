@@ -56,6 +56,7 @@ from app.schemas.grc import (
     GovernanceStatusResponse,
     OAuthInitResponse,
     OtpRequestResponse,
+    PresenceEventType,
     PresenceHeartbeatResponse,
     SessionInfoResponse,
     UserRole,
@@ -306,6 +307,7 @@ def _hash_session_token(raw_token: str) -> str:
 WAT_TZ = timezone(timedelta(hours=1))
 ONLINE_PRESENCE_WINDOW_SECONDS = 120
 MAX_HEARTBEAT_CREDIT_SECONDS = 90
+MAX_AWAY_FLUSH_CREDIT_SECONDS = 300
 
 _ROUTE_ACTIVITY_LABELS: dict[str, str] = {
     "/dashboard": "Overview Dashboard",
@@ -396,12 +398,24 @@ def _credit_admin_work_delta(
     prev_seen: datetime | None,
     now: datetime,
     role: str,
+    *,
+    event_type: PresenceEventType = "heartbeat",
+    client_elapsed_seconds: int | None = None,
 ) -> int:
-    """Credit active work seconds between heartbeats, clamped at 90s for admins only."""
+    """Credit bounded work seconds for admins; active user input resets with 0 credit."""
     if role not in PRIVILEGED_ROLES or prev_seen is None:
         return 0
-    delta = int((_ensure_utc(now) - _ensure_utc(prev_seen)).total_seconds())
-    return max(0, min(delta, MAX_HEARTBEAT_CREDIT_SECONDS))
+    if event_type == "active_input":
+        return 0
+    cap = (
+        MAX_AWAY_FLUSH_CREDIT_SECONDS
+        if event_type in ("away_flush", "tab_close")
+        else MAX_HEARTBEAT_CREDIT_SECONDS
+    )
+    wall_delta = max(0, int((_ensure_utc(now) - _ensure_utc(prev_seen)).total_seconds()))
+    if client_elapsed_seconds is not None:
+        return min(max(0, int(client_elapsed_seconds)), wall_delta, cap)
+    return min(wall_delta, cap)
 
 
 _schema_columns_checked: set[str] = set()
@@ -1508,9 +1522,10 @@ def revoke_session_token(raw_token: str | None) -> tuple[UUID, datetime]:
                 )
             ).scalar_one_or_none()
             if sess_row is not None:
+                credit_end = min(now, _ensure_utc(active_session.expires_at))
                 delta = _credit_admin_work_delta(
                     sess_row.last_seen_at or sess_row.created_at,
-                    now,
+                    credit_end,
                     active_session.user.role,
                 )
                 sess_row.worked_seconds = int(sess_row.worked_seconds or 0) + delta
@@ -1540,9 +1555,10 @@ def revoke_session_token(raw_token: str | None) -> tuple[UUID, datetime]:
     with _memory_store.lock:
         mem_sess = _memory_store.sessions_by_hash.get(token_hash)
         if mem_sess is not None:
+            credit_end = min(now, _ensure_utc(active_session.expires_at))
             delta = _credit_admin_work_delta(
                 mem_sess.last_seen_at or mem_sess.created_at,
-                now,
+                credit_end,
                 active_session.user.role,
             )
             mem_sess.worked_seconds += delta
@@ -2065,8 +2081,12 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
             if row is not None:
                 sess, user = row
                 if sess.revoked_at is None:
+                    eff_exp = _effective_session_expiry(
+                        sess.created_at, sess.expires_at, user.role, settings
+                    )
+                    credit_end = min(now, eff_exp)
                     delta = _credit_admin_work_delta(
-                        sess.last_seen_at or sess.created_at, now, user.role
+                        sess.last_seen_at or sess.created_at, credit_end, user.role
                     )
                     sess.worked_seconds = int(sess.worked_seconds or 0) + delta
                     sess.last_seen_at = now
@@ -2106,8 +2126,12 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
                 if user is None:
                     break
                 if sess.revoked_at is None:
+                    eff_exp = _effective_session_expiry(
+                        sess.created_at, sess.expires_at, user.role, settings
+                    )
+                    credit_end = min(now, eff_exp)
                     delta = _credit_admin_work_delta(
-                        sess.last_seen_at or sess.created_at, now, user.role
+                        sess.last_seen_at or sess.created_at, credit_end, user.role
                     )
                     sess.worked_seconds += delta
                     sess.last_seen_at = now
@@ -2394,8 +2418,12 @@ def revoke_own_session(
                     detail="Cannot revoke another user's session.",
                 )
             if sess.revoked_at is None:
+                eff_exp = _effective_session_expiry(
+                    sess.created_at, sess.expires_at, caller.user.role, settings
+                )
+                credit_end = min(now, eff_exp)
                 delta = _credit_admin_work_delta(
-                    sess.last_seen_at or sess.created_at, now, caller.user.role
+                    sess.last_seen_at or sess.created_at, credit_end, caller.user.role
                 )
                 sess.worked_seconds = int(sess.worked_seconds or 0) + delta
                 sess.last_seen_at = now
@@ -2445,8 +2473,12 @@ def revoke_own_session(
                 detail="Cannot revoke another user's session.",
             )
         if target_mem.revoked_at is None:
+            eff_exp = _effective_session_expiry(
+                target_mem.created_at, target_mem.expires_at, caller.user.role, settings
+            )
+            credit_end = min(now, eff_exp)
             delta = _credit_admin_work_delta(
-                target_mem.last_seen_at or target_mem.created_at, now, caller.user.role
+                target_mem.last_seen_at or target_mem.created_at, credit_end, caller.user.role
             )
             target_mem.worked_seconds += delta
             target_mem.last_seen_at = now
@@ -2474,12 +2506,17 @@ def record_presence_heartbeat(
     caller: SessionInfoResponse,
     current_route: str,
     current_activity: str | None = None,
+    *,
+    event_type: PresenceEventType = "heartbeat",
+    client_elapsed_seconds: int | None = None,
 ) -> PresenceHeartbeatResponse:
     """Update live route/activity and accumulate bounded admin work-time seconds."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
+    credit_end = min(now, _ensure_utc(caller.expires_at))
     clean_route, clean_activity = sanitize_route_and_activity(current_route, current_activity)
     total_worked = 0
+    credited = 0
 
     db = _open_db_session(settings)
     if db is not None:
@@ -2488,10 +2525,14 @@ def record_presence_heartbeat(
                 select(UserSession).where(UserSession.id == caller.session_id)
             ).scalar_one_or_none()
             if sess is not None and sess.revoked_at is None:
-                delta = _credit_admin_work_delta(
-                    sess.last_seen_at or sess.created_at, now, caller.user.role
+                credited = _credit_admin_work_delta(
+                    sess.last_seen_at or sess.created_at,
+                    credit_end,
+                    caller.user.role,
+                    event_type=event_type,
+                    client_elapsed_seconds=client_elapsed_seconds,
                 )
-                sess.worked_seconds = int(sess.worked_seconds or 0) + delta
+                sess.worked_seconds = int(sess.worked_seconds or 0) + credited
                 sess.last_seen_at = now
                 sess.current_route = clean_route
                 sess.current_activity = clean_activity
@@ -2503,6 +2544,8 @@ def record_presence_heartbeat(
                     current_route=clean_route,
                     current_activity=clean_activity,
                     worked_seconds=total_worked,
+                    credited_seconds=credited,
+                    event_type=event_type,
                 )
         except SQLAlchemyError as exc:
             db.rollback()
@@ -2520,10 +2563,14 @@ def record_presence_heartbeat(
             None,
         )
         if mem_sess is not None and mem_sess.revoked_at is None:
-            delta = _credit_admin_work_delta(
-                mem_sess.last_seen_at or mem_sess.created_at, now, caller.user.role
+            credited = _credit_admin_work_delta(
+                mem_sess.last_seen_at or mem_sess.created_at,
+                credit_end,
+                caller.user.role,
+                event_type=event_type,
+                client_elapsed_seconds=client_elapsed_seconds,
             )
-            mem_sess.worked_seconds += delta
+            mem_sess.worked_seconds += credited
             mem_sess.last_seen_at = now
             mem_sess.current_route = clean_route
             mem_sess.current_activity = clean_activity
@@ -2535,15 +2582,15 @@ def record_presence_heartbeat(
         current_route=clean_route,
         current_activity=clean_activity,
         worked_seconds=total_worked,
+        credited_seconds=credited,
+        event_type=event_type,
     )
 
 
 def _effective_worked_seconds(rec: dict[str, Any], role: str, now: datetime) -> int:
-    stored = int(rec.get("worked_seconds", 0) or 0)
-    if rec["revoked_at"] is None and role in PRIVILEGED_ROLES:
-        pending = _credit_admin_work_delta(rec["last_seen_at"] or rec["created_at"], now, role)
-        return stored + pending
-    return stored
+    if role not in PRIVILEGED_ROLES:
+        return 0
+    return int(rec.get("worked_seconds", 0) or 0)
 
 
 def get_admin_work_time(caller: SessionInfoResponse) -> AdminWorkTimeResponse:

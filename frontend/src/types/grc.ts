@@ -124,12 +124,23 @@ export interface UserSessionSummaryRead {
   is_current: boolean;
 }
 
+export type PresenceEventType =
+  | "heartbeat"
+  | "active_input"
+  | "static_tick"
+  | "away_flush"
+  | "tab_close";
+
+export type WorkTimerState = "active_input" | "static_counting" | "away";
+
 export interface PresenceHeartbeatResponse {
   ok: boolean;
   last_seen_at: string;
   current_route: string;
   current_activity: string;
   worked_seconds: number;
+  credited_seconds?: number;
+  event_type?: PresenceEventType;
 }
 
 export interface DailyWorkHoursRead {
@@ -349,6 +360,10 @@ export interface FindingRead {
   due_date: string;
   status: FindingStatus;
   is_overdue: boolean;
+  sla_due_at?: string | null;
+  sla_remaining_seconds?: number;
+  sla_remaining_hours?: number;
+  sla_label?: string;
   remediation_notes: string | null;
   remediation_storage_key: string | null;
   remediation_link: string | null;

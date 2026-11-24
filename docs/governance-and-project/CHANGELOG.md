@@ -4,6 +4,12 @@
 
 All notable engineering milestones for **RemediateHQ** (`GRC208 Capstone Group 2 — PayBridge NG`) are recorded below.
 
+## [0.7.1] — 2026-11-24 (Activity-Responsive Admin Work Timer & WAT CAPA SLA Countdown)
+### Added / Changed
+- **Activity-Responsive Work Timer:** Upgraded `PortalSessionProvider.tsx`, `auth-client.ts`, `settings/page.tsx`, and `session_service.py` (`PresenceHeartbeatPayload.event_type` + `client_elapsed_seconds`) so active input (`mousemove`, `keydown`, `pointerdown`, `scroll`, `wheel`, `touchstart`) resets the timer (`0s` credit) while static idle (`> 10s`, `<= 90s`/tick) and away/hidden/blur/tab-close (`visibilitychange`, `blur`, `pagehide`, `beforeunload`, `<= 300s` cap) account bounded intervals without runaway clocks. Stripped numeric hours from `get_admin_calendar` work-session subtitles so work hours render strictly inside `/settings` -> Account.
+- **Findings/CAPA WAT SLA Countdown (`"11h"` vs. `"23h"`):** Added `compute_capa_sla_snapshot` (`grc_service.py`), `sla_due_at`/`sla_remaining_seconds`/`sla_remaining_hours`/`sla_label` on `FindingRead`, and [sla-timer.ts](../../frontend/src/lib/sla-timer.ts) (`parseWatEndOfDayMs`, `computeWatDaysUntilDue`, `computeCapaSlaCountdown`) fixing UTC/rounding drift across `/findings` and `/dashboard`.
+- **Verification:** Expanded `backend/tests/verify_account_presence_worktime.py` to `8/8` PASS alongside `verify_session_ttl_clamp.py` (`4/4`), `verify_session_turnstile_lock.py` (`7/7`), `py_compile`, `tsc --noEmit`, and `18/18` `next build` routes.
+
 ## [0.7.0] — 2026-11-24 (Auth Audio/Emails, `/settings`, Session Tracker, Admin Work-Time, Native PinUI `PresenceCards`, Attendance Log & Calendar)
 ### Added / Changed
 - **Web Audio Cues & Sign-In / Sign-Up Email Alerts:** Added [sound-cues.ts](../../frontend/src/lib/sound-cues.ts) (ascending sign-in chime, sign-up confirmation chord, low-pass filtered descending marimba sign-out cadence rather than a harsh beep, and admin presence chime) synced with user preferences and transactional login/welcome emails (`dispatch_auth_activity_email`, `AUTH_SIGN_IN_EMAIL_DISPATCHED`, `AUTH_SIGN_UP_EMAIL_DISPATCHED`).

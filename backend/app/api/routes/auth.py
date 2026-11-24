@@ -343,6 +343,8 @@ def push_presence_heartbeat(
         caller=session,
         current_route=payload.current_route,
         current_activity=payload.current_activity,
+        event_type=payload.event_type,
+        client_elapsed_seconds=payload.client_elapsed_seconds,
     )
 
 

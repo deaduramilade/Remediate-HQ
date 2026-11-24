@@ -68,7 +68,7 @@ Public legal pages live at `/privacy`, `/cookies`, and `/terms`; self-service na
 * **Automated Checks:**
   * `PYTHONPATH=backend python backend/tests/verify_session_ttl_clamp.py` (`4/4` checks)
   * `PYTHONPATH=backend python backend/tests/verify_session_turnstile_lock.py` (`7/7` checks)
-  * `PYTHONPATH=backend python backend/tests/verify_account_presence_worktime.py` (`6/6` checks)
+  * `PYTHONPATH=backend python backend/tests/verify_account_presence_worktime.py` (`8/8` checks)
 * **`DATABASE_URL` Errors:** Confirm your PostgreSQL DSN starts with `postgresql://`, `postgresql+psycopg://`, or `postgresql+psycopg2://` and contains no `.env.example` placeholder strings.
 * **HTTP `403` on Evidence Review / Testing / CAPA Closure:** Expected Segregation of Duties protection when signed in as the assigned Control Owner. Switch to `tunde.bakare@paybridge.ng` (Reviewer).
 * **HTTP `403` on Attachment Download:** Expected IDOR guard logging `ATTACHMENT_ACCESS_DENIED` to `/audit-log` when a non-owner `CONTROL_OWNER` requests another owner's attachment.

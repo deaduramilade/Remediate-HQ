@@ -30,7 +30,7 @@
 | **Long-Idle Session Hijacking (`20m` / `30m` Check)** | High | `verified_at` Turnstile checkpoint locks sessions after `20m` (User) / `30m` (Admin), returning `423` until resumed (`POST /api/auth/session/resume`) without extending `24h` / `12h` cap. | Verified (`verify_session_turnstile_lock.py`) |
 | **Self-Service Role Escalation / Display-Name XSS** | High | `AccountSettingsUpdatePayload` sets `extra="forbid"` (blocking `role`/`email` mutation) and rejects `<`, `>`, `{`, `}` in `full_name`. | Verified (`verify_account_presence_worktime.py`) |
 | **Cross-User Session Termination** | High | `DELETE /api/auth/sessions/{session_id}` asserts `target.user_id == caller.user.id`, returning `403 Forbidden` on peer sessions. | Verified (`verify_account_presence_worktime.py`) |
-| **Private Admin Work-Time Exposure** | Medium | `GET /api/auth/account/work-time` and `GET /api/grc/admin/attendance` scope queries strictly to `session.user.id` (`403` for non-admins); `GET /api/grc/admin/presence` omits `worked_seconds` and total hours. | Verified (`verify_account_presence_worktime.py`) |
+| **Private Admin Work-Time Exposure** | Medium | `GET /api/auth/account/work-time` and `GET /api/grc/admin/attendance` scope queries strictly to `session.user.id` (`403` for non-admins); `GET /api/grc/admin/presence` and `GET /api/grc/admin/calendar` omit `worked_seconds` and numeric hours. | Verified (`verify_account_presence_worktime.py`) |
 
 ---
 

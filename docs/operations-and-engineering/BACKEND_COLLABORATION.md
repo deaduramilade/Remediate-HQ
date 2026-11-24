@@ -32,7 +32,7 @@ PYTHONPATH=backend python -m app.db.seed --strict          # needs live DATABASE
 
 - **TTL Clamping:** `_effective_session_expiry` clamps expiry to `min(stored_expiry, created_at + current_role_TTL)` so promoted sessions cannot outlive `12h` (`verify_session_ttl_clamp.py`, `4` checks).
 - **Turnstile Check Lock (`20m` / `30m`):** Sessions lock `20m` (Users) / `30m` (Admins) after `verified_at`, returning `423` until resumed (`POST /api/auth/session/resume`) without extending `24h` / `12h` caps (`verify_session_turnstile_lock.py`, `7` checks).
-- **Additive Schema & Isolation:** `_ensure_session_lock_column(engine)` idempotently adds `verified_at`, `last_seen_at`, `current_route`, `current_activity`, `worked_seconds`, `client_ip`, `user_agent` on `user_sessions` and `sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners` on `users`. Admin work hours remain caller-only (`verify_account_presence_worktime.py`, `6` checks).
+- **Additive Schema & Isolation:** `_ensure_session_lock_column(engine)` idempotently adds `verified_at`, `last_seen_at`, `current_route`, `current_activity`, `worked_seconds`, `client_ip`, `user_agent` on `user_sessions` and `sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners` on `users`. Admin work hours remain caller-only (`verify_account_presence_worktime.py`, `8` checks including activity-responsive timer & WAT CAPA SLA).
 
 ## 4. Private storage (`storage_service.py`)
 

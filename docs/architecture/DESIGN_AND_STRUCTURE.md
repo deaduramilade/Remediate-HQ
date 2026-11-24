@@ -52,7 +52,8 @@ frontend/src/
 │   ├── theme/                           # ThemeProvider & RHQ ThemeToggle
 │   └── ui/                              # SlideOverDrawer, StatusPill, PinUI re-exports (task-card, otp-input, presence-cards)
 ├── lib/
-│   ├── auth-client.ts                   # Auth, account settings, personal sessions, heartbeat & work-time API wrapper
+│   ├── auth-client.ts                   # Auth, account settings, personal sessions, activity-responsive heartbeat & work-time API wrapper
+│   ├── sla-timer.ts                     # WAT (+01:00) CAPA SLA countdown & due-day helpers (exact integer-floor hours)
 │   ├── grc-client.ts                    # Typed GRC, presence, attendance & calendar API wrapper
 │   └── sound-cues.ts                    # Zero-dependency Web Audio API sign-in/up/out & banner sound synthesizer
 └── types/
