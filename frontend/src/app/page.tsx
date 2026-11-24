@@ -30,7 +30,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 const PREVIEW_SCENARIOS = [
   {
     id: "untested",
-    tabLabel: "Evidence Accepted (Untested)",
+    tabLabel: "Accepted ≠ Effective",
     controlId: "CTL-02",
     controlTitle: "Privileged Payment Switch Access Review",
     nistCode: "PR.AA-05",
@@ -38,16 +38,16 @@ const PREVIEW_SCENARIOS = [
     evidenceStatus: "Accepted",
     effectivenessStatus: "Not Assessed",
     versionTag: "EV-003 / EV-004 · Accepted",
-    sodNote: "Blocked (403): Owner cannot self-approve or self-test",
-    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
+    sodNote: "Owner blocked (403)",
+    policyTag: "20m/30m Lock · 24h/12h Cap",
     actionHref: "/testing",
-    actionLabel: "Inspect in /testing",
+    actionLabel: "Open /testing",
     explanation:
-      'Supporting switch access evidence is accepted, yet Control Effectiveness remains "Not Assessed" until an independent reviewer executes operating testing.',
+      'Evidence is accepted, but CTL-02 stays "Not Assessed" until an independent reviewer tests it.',
   },
   {
     id: "retained",
-    tabLabel: "Immutable Replacements",
+    tabLabel: "Version History",
     controlId: "CTL-06",
     controlTitle: "Secondary Region Backup Integrity & Failover",
     nistCode: "PR.DS-11",
@@ -55,16 +55,16 @@ const PREVIEW_SCENARIOS = [
     evidenceStatus: "Submitted",
     effectivenessStatus: "Not Assessed",
     versionTag: "EV-019 · v2 (v1 Rejected kept)",
-    sodNote: "Pending independent review by Tunde Bakare",
-    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
+    sodNote: "Reviewer: Tunde Bakare",
+    policyTag: "20m/30m Lock · 24h/12h Cap",
     actionHref: "/evidence",
-    actionLabel: "Inspect EV-019 Stack",
+    actionLabel: "Open /evidence",
     explanation:
-      "When Chinedu uploaded v2 replacement proof, prior rejected v1 along with Tunde Bakare's exact rejection rationale remained permanently visible in the version stack.",
+      "Uploading v2 keeps rejected v1 and Tunde Bakare's comment permanently in history.",
   },
   {
     id: "reopened",
-    tabLabel: "CAPA Reopened & Overdue",
+    tabLabel: "Overdue CAPA",
     controlId: "CTL-09",
     controlTitle: "Incident Escalation & Regulator Notification Runbook",
     nistCode: "RS.CO-02",
@@ -72,49 +72,49 @@ const PREVIEW_SCENARIOS = [
     evidenceStatus: "Expired",
     effectivenessStatus: "Ineffective",
     versionTag: "FND-04 · Reopened / EV-014 Expired",
-    sodNote: "Independent verifier closure + submitter email",
-    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
+    sodNote: "Independent close + auto-email",
+    policyTag: "20m/30m Lock · 24h/12h Cap",
     actionHref: "/findings",
-    actionLabel: "Inspect FND-04 CAPA",
+    actionLabel: "Open /findings",
     explanation:
-      "Expired evidence (EV-014) and inadequate initial remediation triggered a reopened, overdue CAPA (FND-04). Closing it automatically emails the original submitter with the verified solution.",
+      "Expired EV-014 triggered reopened CAPA FND-04. Verified closure automatically emails the submitter.",
   },
 ] as const;
 
 const WORKFLOW_STEPS = [
   {
     number: "01",
-    title: "Control Library & NIST CSF 2.0 Mapping",
+    title: "Map Controls",
     description:
-      "Catalog 15+ PayBridge NG FinTech controls across access, assets, backups, incident response, and governance—each mapped to NIST CSF 2.0 outcomes with assigned owners.",
-    tag: "Governance & Ownership",
+      "Catalog 15+ PayBridge NG controls mapped to NIST CSF 2.0 with assigned owners.",
+    tag: "Governance",
     href: "/controls",
     icon: Layers,
   },
   {
     number: "02",
-    title: "Multi-Modal Evidence & Version History",
+    title: "Collect & Version",
     description:
-      "Request evidence with assessment periods and deadlines. Owners submit structured notes, private UUID attachments, or https:// links while rejected versions remain immutable.",
-    tag: "Immutable Trail",
+      "Submit notes, files, or https:// links. Rejected versions stay permanently visible.",
+    tag: "Evidence",
     href: "/evidence",
     icon: FileCheck2,
   },
   {
     number: "03",
-    title: "Independent Control Testing",
+    title: "Test Independently",
     description:
-      "Dedicated effectiveness testing separates document uploads from operating proof. Reviewers record test procedures, samples examined, expected vs. actual results, and conclusions.",
-    tag: "Decoupled Assurance",
+      "Reviewers verify operating proof—separate from uploads—and log conclusions.",
+    tag: "Testing",
     href: "/testing",
     icon: FlaskConical,
   },
   {
     number: "04",
-    title: "Corrective Actions & Verified Closure",
+    title: "Fix & Verify",
     description:
-      "Failed tests raise severity-ranked findings with CAPA deadlines. Reviewers verify closure or reopen inadequate fixes, automatically emailing the submitter with the final solution.",
-    tag: "Closed-Loop CAPA",
+      "Failed tests open CAPA deadlines. Verified closure emails the original submitter.",
+    tag: "CAPA",
     href: "/findings",
     icon: RefreshCw,
   },
@@ -122,53 +122,53 @@ const WORKFLOW_STEPS = [
 
 const SECURITY_PILLARS = [
   {
-    title: "Cloudflare WAF & Turnstile",
-    badge: "Edge Defense",
+    title: "Cloudflare Turnstile",
+    badge: "Edge",
     description:
-      "All portal and auth triggers enforce Cloudflare Turnstile verification before OTP issuance or OAuth redirects, blocking automated credential abuse.",
+      "Blocks bots before every OTP send, SSO login, or session resume.",
     icon: ShieldCheck,
   },
   {
     title: "Passwordless OTP & SSO",
-    badge: "Modern Auth",
+    badge: "Auth",
     description:
-      "Frictionless sign-in and sign-up via 6-digit expiring Email OTP alongside Google and Microsoft Entra ID OAuth 2.0 PKCE federation.",
+      "6-digit Email OTP (10m TTL, 3-strike lock) plus Google & Microsoft PKCE.",
     icon: KeyRound,
   },
   {
-    title: "20m / 30m Lock & Turnstile Resume",
-    badge: "Strict Retention",
+    title: "20m / 30m Session Lock",
+    badge: "Sessions",
     description:
-      "Sessions lock after 20 minutes for standard users and 30 minutes for Admins until resumed via a Cloudflare Turnstile check, within fixed 24h / 12h non-sliding caps.",
+      "Locks at 20m (users) or 30m (admins) for Cloudflare re-check. 24h / 12h cap.",
     icon: Clock,
   },
   {
-    title: "Automated Event Notifications",
-    badge: "Real-Time Alerts",
+    title: "Automated Alerts",
+    badge: "Email",
     description:
-      "Instant emails notify Admins on new case triage, highlight newest deadlines on owner dashboards, and deliver completed solutions to submitters.",
+      "Emails admins on new intake, owners on deadlines, and submitters on closure.",
     icon: Mail,
   },
 ] as const;
 
 const ROLE_TIERS = [
   {
-    role: "Standard User (Owner / Reviewer / Auditor)",
+    role: "Standard Users",
     session: "20m Lock · 24h Cap",
     summary:
-      "Control Owners submit evidence and CAPA proof; Reviewers evaluate artifacts and execute independent tests; Auditors inspect read-only records. Locks every 20m for Cloudflare re-check.",
+      "Owners upload proof; Reviewers test and verify; Auditors inspect read-only.",
   },
   {
-    role: "Admin (Compliance Manager)",
+    role: "Admins",
     session: "30m Lock · 12h Cap",
     summary:
-      "Oversees control libraries, overrides auto-routed task assignments, manages standard user roles in /admin, and monitors PayBridge NG readiness. Locks every 30m for Cloudflare re-check.",
+      "Manage controls, override task routing, and invite standard users in /admin.",
   },
   {
-    role: "Super-Admin (Platform Governance)",
+    role: "Super-Admins",
     session: "30m Lock · 12h Cap",
     summary:
-      "Governs Admin privilege elevation, Cloudflare & SSO/OTP security policies, instant session kill-switch revocation, and append-only audit log exports. Locks every 30m for Cloudflare re-check.",
+      "Promote roles, audit security posture, and revoke any session instantly.",
   },
 ] as const;
 
@@ -360,7 +360,7 @@ function RemediateHQHeroBackdrop({ isDark }: { isDark: boolean }) {
         }`}
       >
         <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span>CLOSED-LOOP TELEMETRY: DETECT → COLLECT → TEST → REMEDIATE → VERIFY</span>
+        <span>DETECT → COLLECT → TEST → REMEDIATE → VERIFY</span>
       </div>
     </div>
   );
@@ -383,7 +383,7 @@ export default function LandingPage() {
 
   const navLinks = [
     { label: "Workflow", href: "#workflow" },
-    { label: "Controls & Testing", href: "#controls-testing" },
+    { label: "Preview", href: "#controls-testing" },
     { label: "Security", href: "#security" },
     { label: "Roles", href: "#roles" },
     { label: "FAQ", href: "#faq" },
@@ -498,7 +498,7 @@ export default function LandingPage() {
               <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-6">
                 <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-xs font-medium text-slate-700 backdrop-blur-sm dark:border-slate-700/80 dark:bg-obsidian-900/90 dark:text-slate-200">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>NIST CSF 2.0 Aligned</span>
+                  <span>NIST CSF 2.0</span>
                   <span className="text-slate-300 dark:text-slate-600">|</span>
                   <span className="font-mono text-emerald-700 dark:text-emerald-400">
                     PayBridge NG · GRC208
@@ -506,20 +506,18 @@ export default function LandingPage() {
                 </div>
 
                 <h1 className="text-2xl font-semibold leading-[1.16] tracking-tight text-slate-900 sm:text-4xl lg:text-[42px] xl:text-[46px] dark:text-white">
-                  Close the Loop on Control Evidence and Audit Readiness
+                  Prove Controls Work. Stay Audit-Ready.
                 </h1>
 
                 <p className="max-w-xl text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300">
                   <strong className="font-semibold text-slate-900 dark:text-white">
                     RemediateHQ
                   </strong>{" "}
-                  connects security controls, responsible owners, evidence requests, independent
-                  effectiveness testing, and CAPA remediation in one auditable command center—built
-                  for Nigerian FinTech assurance aligned with{" "}
+                  tracks evidence, independent testing, and CAPA fixes in one{" "}
                   <span className="font-mono font-medium text-slate-900 dark:text-emerald-300">
                     NIST CSF 2.0
-                  </span>
-                  .
+                  </span>{" "}
+                  workspace for PayBridge NG.
                 </p>
 
                 <div className="flex flex-col items-stretch gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
@@ -527,7 +525,7 @@ export default function LandingPage() {
                     href="/login"
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-3 text-xs font-semibold text-white transition hover:bg-slate-800 sm:w-auto sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                   >
-                    Enter Assurance Portal
+                    Open Portal
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <button
@@ -535,18 +533,18 @@ export default function LandingPage() {
                     onClick={() => setPortalModal("demo")}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white/95 px-5 py-3 text-xs font-medium text-slate-900 backdrop-blur-sm transition hover:bg-white sm:w-auto sm:text-sm dark:border-slate-700 dark:bg-obsidian-900/85 dark:text-white dark:hover:bg-obsidian-850"
                   >
-                    Select Evaluation Role
+                    Pick a Demo Role
                   </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-600 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    Decoupled Evidence &amp; Effectiveness
+                    Separate Evidence &amp; Testing
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    Segregation of Duties Enforced (403)
+                    403 Segregation of Duties
                   </span>
                 </div>
               </div>
@@ -559,7 +557,7 @@ export default function LandingPage() {
                     <div className="flex items-center gap-2">
                       <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                       <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                        Live Control Assurance State
+                        Live Assurance Preview
                       </span>
                     </div>
                     <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
@@ -667,14 +665,13 @@ export default function LandingPage() {
           <div className="rhq-container">
             <div className="mb-8 max-w-2xl space-y-2.5 sm:mb-10">
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                Closed-Loop Assurance Workflow
+                How It Works
               </span>
               <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                Four disciplined stages from control definition to verified closure
+                Four steps from control to verified closure
               </h2>
               <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                Every artifact, reviewer comment, test sample, and corrective action is linked in an
-                append-only audit trail so reports reconcile 100% with underlying records.
+                Every upload, test, and fix logs to one audit trail.
               </p>
             </div>
 
@@ -711,7 +708,7 @@ export default function LandingPage() {
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      <span>Full actor &amp; timestamp attribution</span>
+                      <span>Audit-logged</span>
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 transition group-hover:translate-x-0.5 dark:text-emerald-400">
                         {step.href} →
                       </span>
@@ -732,10 +729,10 @@ export default function LandingPage() {
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
               <div className="max-w-2xl space-y-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Enterprise Security &amp; Access Governance
+                  Security &amp; Access
                 </span>
                 <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                  Edge-hardened authentication, strict session TTLs, and automated alerts
+                  Edge-hardened auth and strict session limits
                 </h2>
               </div>
               <span className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 md:self-auto dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200">
@@ -776,10 +773,10 @@ export default function LandingPage() {
             <div id="roles" className="space-y-4 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Role-Based Access Tiers &amp; Session Retention Policy
+                  Roles &amp; Session Timers
                 </h3>
                 <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                  Non-sliding server-enforced expiration · Zero backdoors
+                  Non-sliding expiry · Zero bypasses
                 </span>
               </div>
 
@@ -831,12 +828,10 @@ export default function LandingPage() {
                 <RhqLogo compact />
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {portalModal === "signin"
-                      ? "Sign In to RemediateHQ"
-                      : "Select PayBridge NG Evaluation Role"}
+                    {portalModal === "signin" ? "Sign In" : "Pick a Demo Role"}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Routes through Cloudflare Turnstile · OTP &amp; Google/Microsoft SSO
+                    Cloudflare Turnstile · Email OTP &amp; SSO
                   </p>
                 </div>
               </div>
@@ -852,7 +847,7 @@ export default function LandingPage() {
 
             <div className="space-y-2">
               <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Choose Persona &amp; Enforceable Session TTL
+                Choose Persona &amp; Session Policy
               </p>
               <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
                 {DEMO_ROLES.map((role) => {
@@ -885,7 +880,7 @@ export default function LandingPage() {
               <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-300">
                 <span className="inline-flex items-center gap-2">
                   <Check className="h-3.5 w-3.5 text-emerald-500" />
-                  Authenticated Gate Required
+                  Protected via /login
                 </span>
                 <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
                   /login?persona=…
@@ -898,7 +893,7 @@ export default function LandingPage() {
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
               >
                 <Mail className="h-3.5 w-3.5" />
-                Continue to /login as {selectedRole.personaName}
+                Sign in as {selectedRole.personaName}
               </button>
 
               <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
