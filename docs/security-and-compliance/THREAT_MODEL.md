@@ -27,6 +27,10 @@
 | **Silent Evidence Mutation Overwriting Rejection History** | High | Replacement submissions insert `v(n+1)` row in `evidence_versions` leaving `v1` and `reviewer_comment` intact (`EV-019`). | Verified (`verify_step3_grc.py`) |
 | **Auto-Certifying Untested Controls (`Accepted` = `Effective`)** | High | `review_evidence_item` updates `evidence_status` only; `effectiveness_status` updates exclusively in `execute_control_test` (`CTL-02` invariant). | Verified (`verify_step3_grc.py`) |
 | **Secret Leakage via `.env` or `.skills/` Commits** | Critical | Hardened [`.gitignore`](../../.gitignore) + environment-only Pydantic config + automated secret scan prior to pushes. | Verified |
+| **Long-Idle Session Hijacking (`20m` / `30m` Check)** | High | `verified_at` Turnstile checkpoint locks sessions after `20m` (User) / `30m` (Admin), returning `423` until resumed (`POST /api/auth/session/resume`) without extending `24h` / `12h` cap. | Verified (`verify_session_turnstile_lock.py`) |
+| **Self-Service Role Escalation / Display-Name XSS** | High | `AccountSettingsUpdatePayload` sets `extra="forbid"` (blocking `role`/`email` mutation) and rejects `<`, `>`, `{`, `}` in `full_name`. | Verified (`verify_account_presence_worktime.py`) |
+| **Cross-User Session Termination** | High | `DELETE /api/auth/sessions/{session_id}` asserts `target.user_id == caller.user.id`, returning `403 Forbidden` on peer sessions. | Verified (`verify_account_presence_worktime.py`) |
+| **Private Admin Work-Time Exposure** | Medium | `GET /api/auth/account/work-time` and `GET /api/grc/admin/attendance` scope queries strictly to `session.user.id` (`403` for non-admins); `GET /api/grc/admin/presence` omits `worked_seconds` and total hours. | Verified (`verify_account_presence_worktime.py`) |
 
 ---
 

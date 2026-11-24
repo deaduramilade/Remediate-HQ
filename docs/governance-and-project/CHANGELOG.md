@@ -4,6 +4,19 @@
 
 All notable engineering milestones for **RemediateHQ** (`GRC208 Capstone Group 2 — PayBridge NG`) are recorded below.
 
+## [0.7.0] — 2026-11-24 (Auth Audio/Emails, `/settings`, Session Tracker, Admin Work-Time, Native PinUI `PresenceCards`, Attendance Log & Calendar)
+### Added / Changed
+- **Web Audio Cues & Sign-In / Sign-Up Email Alerts:** Added [sound-cues.ts](../../frontend/src/lib/sound-cues.ts) (ascending sign-in chime, sign-up confirmation chord, low-pass filtered descending marimba sign-out cadence rather than a harsh beep, and admin presence chime) synced with user preferences and transactional login/welcome emails (`dispatch_auth_activity_email`, `AUTH_SIGN_IN_EMAIL_DISPATCHED`, `AUTH_SIGN_UP_EMAIL_DISPATCHED`).
+- **Account Settings, User Settings & Personal Session Tracker:** Added `PATCH /api/auth/me` (editable sanitized `full_name`, audio/email/banner flags, immutable `role`/`email`), `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}` (`403` on cross-user), additive `users`/`user_sessions` columns, and [settings/page.tsx](../../frontend/src/app/(portal)/settings/page.tsx).
+- **Admin Work-Time, Presence & Flow Consoles:** Added `POST /api/auth/presence/heartbeat` (`<= 90s` bounded accumulation), profile-only `GET /api/auth/account/work-time`, `GET /api/grc/admin/presence` (`AdminPresenceBadge.tsx`, native PinUI [PresenceCards.tsx](../../frontend/src/components/pinui/PresenceCards.tsx) on `/admin` & `/super-admin`, [AdminPresenceCornerBanner.tsx](../../frontend/src/components/presence/AdminPresenceCornerBanner.tsx)), private `GET /api/grc/admin/attendance` (`AdminAttendanceLogCard.tsx`), and monthly `GET /api/grc/admin/calendar` (`AdminWorkCalendar.tsx`).
+- **Verification:** Added `backend/tests/verify_account_presence_worktime.py` (`6/6` pass) alongside `18/18` clean `next build` routes (`960520d`).
+
+## [0.6.0] — 2026-11-23 (Turnstile Lock, Legal Compliance Pages, FAQ/Footer & Strict `0.2cm` Full-Width UX)
+### Added / Changed
+- **Cloudflare Turnstile Session Lock:** Enforced `20m` User / `30m` Admin step-up verification lock (`verified_at`, HTTP `423 Locked`, `POST /api/auth/session/resume`, and `SessionLockedGate.tsx`) inside non-sliding `24h` / `12h` caps (`ed9f099`), verified by `backend/tests/verify_session_turnstile_lock.py` (`7/7`).
+- **Legal Notice Pages & Documentation:** Added NDPA-aligned legal docs (`docs/legal/`) and public `/privacy`, `/cookies`, `/terms` pages (`ba0952d`).
+- **UX Conciseness & Strict `0.2cm` Margins:** Added contributor roster (`2025/GCR/12667`, `2025/GCR/12720`), tailored bottom FAQ (`RemediateHqFaqSection.tsx`), 4-column footer (`AssuranceDisclaimerFooter.tsx`), concise copy across all pages (`265d195`), and full-width `0.2cm` `.rhq-container` page margins (`16ec543`).
+
 ## [0.5.0] — 2026-11-22 (3D Brand Identity, Deduplicated Landing/Login UX, PinUI Adaptations & End-to-End Automatic Responsiveness)
 ### Added / Changed
 - Integrated 3D Hero Logo (`rhq-hero-logo-3d.jpg`) as the landing hero backdrop with a closed-loop `DETECT → COLLECT → TEST → REMEDIATE → VERIFY` pentagon circuit and placed the 3D Project Emblem (`rhq-project-emblem-3d.jpg`) across the header mark, `/login` card crest, and `README.md` crest logo.

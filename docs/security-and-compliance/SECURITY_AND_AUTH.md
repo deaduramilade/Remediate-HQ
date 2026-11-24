@@ -19,6 +19,7 @@
 
 * **Passwordless Email OTP:** Generates a cryptographically random 6-digit passcode via Python `secrets`, hashes it as `HMAC-SHA256(OTP_PEPPER_SECRET, email:otp)`, dispatches it via Resend API or SMTP, and clears it upon first successful verification.
 * **Google Cloud OAuth & Microsoft Entra ID OAuth 2.0:** Implements Authorization Code Flow with **PKCE (`S256`)** and cryptographic `rhq_oauth_state` cookie binding (`403` on state mismatch). First-time self-service OAuth sign-ups provision at the lowest privilege (`CONTROL_OWNER`); privileged roles require Super-Admin assignment.
+* **Sign-In / Sign-Up Activity Emails:** OTP verify and OAuth callback flows detect first-time `sign_up` vs. returning `sign_in` (`dispatch_auth_activity_email`), dispatch welcome/login security emails (respecting `email_login_alerts` for returning sign-ins), and log `AUTH_SIGN_UP_EMAIL_DISPATCHED` / `AUTH_SIGN_IN_EMAIL_DISPATCHED`.
 
 ---
 
@@ -48,3 +49,7 @@ Sessions are tracked server-side in `user_sessions` (SHA-256 token hash + `verif
 * **External Link & CSV Export Safety:**
   * Evidence links enforce `https://` protocol validation (`400` on `javascript:`, `data:`, `http://`).
   * CSV exports neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r` — CWE-1236).
+* **Self-Service Account Updates, Personal Sessions & Admin Telemetry Isolation:**
+  * `PATCH /api/auth/me` uses Pydantic `extra="forbid"` so `role`, `email`, and `is_active` cannot be injected; display names (`full_name`) strip non-printable control characters and reject `<`, `>`, `{`, `}`.
+  * `DELETE /api/auth/sessions/{session_id}` strictly enforces `target.user_id == caller.user.id` (`403 Forbidden` on cross-user session IDs).
+  * `GET /api/auth/account/work-time` and `GET /api/grc/admin/attendance` enforce `require_roles("ADMIN", "SUPER_ADMIN")` (`403` for standard roles), clamp heartbeat intervals to `<= 90s`, and scope metrics strictly to `session.user.id`. `GET /api/grc/admin/presence` exposes peer online badges & module routes without leaking private work hours.

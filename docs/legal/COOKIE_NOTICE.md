@@ -1,7 +1,7 @@
 # RemediateHQ Cookie & Browser Storage Notice
 
-**Effective:** 2026-11-20  
-**Version:** 1.0  
+**Effective:** 2026-11-24  
+**Version:** 1.1  
 **Repository:** `deaduramilade/Remediate-HQ`  
 **Status:** GRC208 Capstone (Group 2) Assurance Baseline — Synthetic Evaluation (`PayBridge NG`)
 
@@ -31,14 +31,20 @@ RemediateHQ does **not** deploy advertising trackers, behavioral profiling pixel
 
 ---
 
-## 4. UI Theme Preference (Dark Command-Center / Light Enterprise)
+## 4. UI Theme, Audio Preferences & Admin Banner Browser Storage
 
-RemediateHQ defaults to the **Dark Command-Center** workspace theme and provides an optional **Light Enterprise** toggle in the portal header. Any interface theme selection stored in browser storage applies solely to visual presentation (`rhq-theme` preference) and never contains user credentials, OTP codes, evidence artifacts, or sensitive audit logs.
+RemediateHQ defaults to the **Dark Command-Center** workspace theme and provides optional strictly local interface preferences:
+- **`rhq-theme-mode` (`localStorage`):** Saves Dark Command-Center vs. Light Enterprise display mode.
+- **`rhq-sound-enabled` (`localStorage`):** Mirrors the user's Web Audio cue setting (mute or play local sign-in/up/out chimes). All audio is synthesized locally via browser Web Audio with zero external audio fetches.
+- **`rhq-seen-admin-banner-events` (`sessionStorage`):** Used strictly for signed-in `ADMIN` and `SUPER_ADMIN` users in-tab to avoid repeating already-seen corner login/logout presence banners.
+
+None of these entries contain user credentials, OTP codes, evidence artifacts, or sensitive audit logs.
 
 ---
 
 ## 5. Session Revocation, Clearing Cookies & Non-Certification Notice
 
 - Clicking **Sign Out** triggers `POST /api/auth/logout`, immediately marking the server-side `user_sessions` record revoked (`revoked_at`) and clearing `rhq_session` (`Max-Age=0`).
+- Every authenticated user can inspect and terminate their own login sessions anytime under `/settings` (`DELETE /api/auth/sessions/{session_id}`).
 - Super-Admins may also execute a **Session Kill-Switch** (`DELETE /api/grc/super-admin/sessions/{session_id}`), or promote a user role (`PATCH /api/grc/super-admin/users/{user_id}/role`), which immediately invalidates prior 24-hour sessions and forces re-authentication under the 12-hour privileged retention rule.
 - **Capstone Assurance Notice:** RemediateHQ uses fictitious PayBridge NG evaluation records for compliance assurance education and NIST CSF 2.0 control testing. If adapted for live enterprise use under the Nigeria Data Protection Act (NDPA 2023) or other jurisdictions, operators must publish production domain cookie tables and obtain valid consent for any optional non-essential cookies added later.

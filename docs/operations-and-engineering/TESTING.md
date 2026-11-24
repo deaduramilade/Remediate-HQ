@@ -7,19 +7,23 @@
 RemediateHQ validates compliance invariants, authentication hardening, database idempotency, private storage guards, and frontend build integrity across deterministic checks:
 
 1. **Python Syntax & Import Integrity:** `python -m py_compile` across every module under `backend/app/`.
-2. **Authentication & Session Security:** Turnstile gate (`400` on blank token), OTP rate limits (`5/15m` -> `429`), hashed 6-digit single-use OTPs (`401` on replay), `3`-strike lockout (`403`), Google/Microsoft PKCE `S256` & state CSRF protection (`403`), `24h` vs. `12h` non-sliding TTLs, `HttpOnly; SameSite=Lax; Secure` cookies, elevation session revocation, and `401`/`403` route guards.
-3. **Closed-Loop GRC & PayBridge NG Seed Invariants:** `>= 15` controls, `>= 25` evidence items, `>= 8` findings, `CTL-02` (`Accepted` evidence + `Not Assessed` control), `EV-014` (`Expired`), `EV-019` (`v1` Rejected w/ comment retained + `v2`), `FND-04` (`Overdue` + `Reopened`), `https://` link validation, auto-assignment workload balance, SoD `403` enforcement, and Trigger 1–5 notifications.
-4. **Reporting Parity, Audit Trail & Consoles:** Live SQL/dashboard filter parity across CSV & `%PDF-1.4` exports, CWE-1236 formula neutralization, non-certification disclaimer embedding, `/audit-log` event recording, `/admin` control edit & standard role bounds, and `/super-admin` kill-switch & session invalidation.
-5. **PostgreSQL Seeding Idempotency & Private Storage:** Strict `DATABASE_URL` placeholder/scheme rejection, repeated `seed_postgres(strict=True)` idempotency (`0` duplicate inserts on 2nd run), durable SQLite/PostgreSQL mutation round-trips after clearing in-memory cache, path-traversal filename sanitization, `.exe`/`.html` MIME rejection (`400`), upload byte limit (`413`), SHA-256 verification, and `403` `ATTACHMENT_ACCESS_DENIED` DB audit persistence.
-6. **Frontend Typecheck & Production Build:** `npx tsc --noEmit` and `npm run build` (`next build`) cleanly compiling and typechecking all portal and public routes.
+2. **Authentication, Turnstile Lock & Session Security:** Turnstile gate (`400` on blank token), OTP rate limits (`5/15m` -> `429`), hashed 6-digit single-use OTPs (`401` on replay), `3`-strike lockout (`403`), Google/Microsoft PKCE `S256` & state CSRF protection (`403`), `20m`/`30m` Turnstile session lock (`423` + `/api/auth/session/resume`), `24h` vs. `12h` non-sliding TTLs + role-elevation TTL clamping (`verify_session_ttl_clamp.py`, `verify_session_turnstile_lock.py`), `HttpOnly; SameSite=Lax; Secure` cookies, elevation session revocation, and `401`/`403` route guards.
+3. **Settings, Auth Emails, Presence, Work-Time, Attendance & Calendar (`verify_account_presence_worktime.py`):** Sign-up vs. sign-in email triggers & `email_login_alerts` opt-out, sanitized `PATCH /api/auth/me` with forbidden role mutation, owner-scoped session termination (`403` on peer sessions), `<= 90s` clamped admin work-time isolated to caller's own profile (`403` for non-admins), admin presence board with zero work-hour leakage, personal attendance ledger, and monthly Work/Deadline calendar.
+4. **Closed-Loop GRC & PayBridge NG Seed Invariants:** `>= 15` controls, `>= 25` evidence items, `>= 8` findings, `CTL-02` (`Accepted` evidence + `Not Assessed` control), `EV-014` (`Expired`), `EV-019` (`v1` Rejected w/ comment retained + `v2`), `FND-04` (`Overdue` + `Reopened`), `https://` link validation, auto-assignment workload balance, SoD `403` enforcement, and automated notifications.
+5. **Reporting Parity, Audit Trail & Consoles:** Live SQL/dashboard filter parity across CSV & `%PDF-1.4` exports, CWE-1236 formula neutralization, non-certification disclaimer embedding, `/audit-log` event recording, `/admin` control edit & standard role bounds, and `/super-admin` kill-switch & session invalidation.
+6. **PostgreSQL Seeding Idempotency & Private Storage:** Strict `DATABASE_URL` placeholder/scheme rejection, repeated `seed_postgres(strict=True)` idempotency (`0` duplicate inserts on 2nd run), path-traversal filename sanitization, `.exe`/`.html` MIME rejection (`400`), upload byte limit (`413`), SHA-256 verification, and `403` `ATTACHMENT_ACCESS_DENIED` DB audit persistence.
+7. **Frontend Typecheck & Production Build:** `npx tsc --noEmit` and `npm run build` (`next build`, `18/18` routes) cleanly compiling and typechecking all portal, `/settings`, and public legal routes.
 
 ---
 
 ## 2. Standard Verification Commands
 
 ```bash
-# Backend compile & seed validation
+# Backend compile, regression suites & seed validation
 PYTHONPATH=backend python -m app.db.seed --validate-only
+PYTHONPATH=backend python backend/tests/verify_session_ttl_clamp.py
+PYTHONPATH=backend python backend/tests/verify_session_turnstile_lock.py
+PYTHONPATH=backend python backend/tests/verify_account_presence_worktime.py
 
 # Frontend typecheck & production build
 cd frontend
