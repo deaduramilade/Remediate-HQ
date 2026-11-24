@@ -49,17 +49,17 @@ function buildEvidenceSubtasks(
   effectivenessStatus: string
 ): TaskCardSubtask[] {
   return [
-    { label: "Confirm control artifact scope", done: true },
+    { label: "Confirm scope", done: true },
     {
-      label: "Submit evidence entry or file",
+      label: "Submit proof",
       done: ["Submitted", "Under Review", "Accepted"].includes(status),
     },
     {
-      label: "Independent reviewer sign-off (SoD)",
+      label: "Reviewer check (SoD)",
       done: status === "Accepted",
     },
     {
-      label: "Independent control effectiveness test",
+      label: "Effectiveness test",
       done: effectivenessStatus === "Effective",
     },
   ];
@@ -70,17 +70,17 @@ function buildFindingSubtasks(
   effectivenessStatus: string
 ): TaskCardSubtask[] {
   return [
-    { label: "Review CAPA root-cause scope", done: true },
+    { label: "Review root cause", done: true },
     {
-      label: "Execute remediation & attach proof",
+      label: "Attach CAPA fix",
       done: ["Remediation Submitted", "Closed"].includes(status),
     },
     {
-      label: "Independent verifier closure (SoD)",
+      label: "Independent close (SoD)",
       done: status === "Closed",
     },
     {
-      label: "Re-test control effectiveness (/testing)",
+      label: "Re-test control",
       done: effectivenessStatus === "Effective",
     },
   ];
@@ -332,7 +332,7 @@ export default function DashboardPage() {
           <span>Dashboard Filters</span>
         </div>
 
-        <div className="grid w-full flex-1 gap-2.5 sm:grid-cols-3 lg:max-w-4xl xl:max-w-5xl">
+        <div className="grid w-full flex-1 gap-2.5 sm:grid-cols-3">
           <select
             aria-label="Filter by Owner"
             value={ownerFilter}
@@ -378,7 +378,7 @@ export default function DashboardPage() {
       </section>
 
       {/* Primary KPI Row (4 Cards max per row + Test Results panel below) */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Link
           href="/evidence?status=Requested"
           className="rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-amber-500/40 dark:border-slate-800 dark:bg-obsidian-900"
@@ -390,7 +390,7 @@ export default function DashboardPage() {
             {kpis.outstanding_requests}
           </p>
           <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            Awaiting owner artifact upload
+            Pending upload
           </p>
         </Link>
 
@@ -405,7 +405,7 @@ export default function DashboardPage() {
             {kpis.expired_or_rejected_evidence}
           </p>
           <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            Includes EV-014 Expired &amp; EV-019 v1
+            EV-014 &amp; EV-019 v1
           </p>
         </Link>
 
@@ -420,7 +420,7 @@ export default function DashboardPage() {
             {kpis.open_findings}
           </p>
           <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            Open, Reopened &amp; Pending Verify
+            Active &amp; reopened
           </p>
         </Link>
 
@@ -435,7 +435,7 @@ export default function DashboardPage() {
             {kpis.overdue_capas}
           </p>
           <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            Past due date (includes FND-04)
+            Past due (FND-04)
           </p>
         </Link>
       </section>
@@ -447,7 +447,7 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2">
               <ClipboardList className="h-4 w-4 text-emerald-500" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Priority Action Queue (Evidence &amp; CAPA Tasks)
+                Priority Queue
               </h2>
             </div>
             <div className="flex items-center gap-3 font-mono text-[11px]">
@@ -466,7 +466,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-4">
             {priorityQueue.map((item) => {
               const isOwn = item.ownerId === session?.user.id;
               return (
@@ -510,10 +510,10 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Control Test Results (Decoupled Effectiveness)
+                Control Effectiveness
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Accepted evidence never auto-promotes controls to Effective ({kpis.total_controls} controls).
+                Accepted evidence never auto-marks Effective ({kpis.total_controls} controls).
               </p>
             </div>
             <Link
@@ -569,7 +569,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <Bell className="h-4 w-4 shrink-0 text-emerald-500" />
-              Automated Notification Matrix Log
+              Notification Log
             </h2>
             <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
               Admin · Owner · Submitter
@@ -608,7 +608,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-500" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Controls &amp; Evidence Posture Snapshot
+              Controls Snapshot
             </h2>
           </div>
           <Link
@@ -667,9 +667,9 @@ export default function DashboardPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-50/70 p-3.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <p className="leading-relaxed">
-          <strong>Assurance Support Notice:</strong> RemediateHQ supports compliance assurance and
-          audit readiness for PayBridge NG and does not automatically certify an organization.
-          Accepted evidence does not mark any control Effective until tested independently.
+          <strong>Assurance Notice:</strong> Supports PayBridge NG audit readiness only—does not
+          certify compliance. Accepted evidence never marks a control Effective until tested
+          independently.
         </p>
       </div>
     </div>

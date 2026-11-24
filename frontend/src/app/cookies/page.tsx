@@ -6,14 +6,13 @@ export default function CookiesPage() {
     <LegalPageShell
       activePath="/cookies"
       badge="Strictly Necessary Cookies Only"
-      title="RemediateHQ Cookie & Browser Storage Notice"
-      subtitle="Details on strictly necessary authentication, anti-CSRF, Cloudflare Turnstile cookies, and local theme preferences."
+      title="RemediateHQ Cookie Notice"
+      subtitle="Strictly necessary auth, anti-CSRF, Turnstile cookies, and local theme storage."
       effectiveDate="2026-11-23"
     >
       <section className="rounded-xl border border-emerald-500/30 bg-emerald-50/75 p-4 text-xs text-emerald-950 dark:bg-emerald-500/10 dark:text-emerald-200">
-        <strong>Zero Marketing or Analytics Trackers:</strong> RemediateHQ does not deploy
-        advertising pixels, behavioral profiling cookies, or third-party analytics SDKs. Only
-        strictly necessary security cookies and visual theme preferences are used.
+        <strong>No Ad or Analytics Trackers:</strong> Uses only essential security cookies and
+        local theme storage—never marketing or behavioral cookies.
       </section>
 
       <section className="space-y-3">
@@ -26,7 +25,7 @@ export default function CookiesPage() {
               <tr>
                 <th className="px-4 py-2.5">Cookie</th>
                 <th className="px-4 py-2.5">Purpose</th>
-                <th className="px-4 py-2.5">Attributes &amp; Lifetime</th>
+                <th className="px-4 py-2.5">Lifetime</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
@@ -35,11 +34,10 @@ export default function CookiesPage() {
                   rhq_session
                 </td>
                 <td className="px-4 py-3">
-                  Authenticates session on API requests and enforces RBAC &amp; Segregation of Duties.
+                  Authenticates API sessions and enforces RBAC and SoD.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  HttpOnly, SameSite=Lax, Secure (non-dev). 20m User / 30m Admin Turnstile lock
-                  within 24h User / 12h Admin non-sliding caps.
+                  HttpOnly, SameSite=Lax, Secure (non-dev). 20m / 30m Turnstile lock; 24h User / 12h Admin cap.
                 </td>
               </tr>
               <tr>
@@ -47,10 +45,10 @@ export default function CookiesPage() {
                   rhq_oauth_state
                 </td>
                 <td className="px-4 py-3">
-                  Cryptographic anti-CSRF state during Google / Microsoft OAuth 2.0 PKCE sign-in.
+                  Anti-CSRF state during Google / Microsoft OAuth PKCE sign-in.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  HttpOnly, SameSite=Lax, 10-minute handshake TTL (cleared on callback).
+                  HttpOnly, SameSite=Lax, 10m handshake TTL (cleared on callback).
                 </td>
               </tr>
               <tr>
@@ -58,11 +56,10 @@ export default function CookiesPage() {
                   Cloudflare (__cf_bm / cf_clearance)
                 </td>
                 <td className="px-4 py-3">
-                  Edge WAF and Turnstile bot challenge verification on /login and locked session
-                  resume checks when enabled.
+                  WAF &amp; Turnstile checks on /login and locked session resume.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  Managed by Cloudflare strictly for automated abuse prevention.
+                  Managed by Cloudflare for bot protection.
                 </td>
               </tr>
             </tbody>
@@ -72,13 +69,12 @@ export default function CookiesPage() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          2. Local UI Theme Preference &amp; Revocation
+          2. Theme Storage &amp; Revocation
         </h2>
         <p>
-          The Dark Command-Center / Light Enterprise toggle stores only a visual{" "}
-          <span className="font-mono text-xs">rhq-theme</span> preference in browser storage and
-          contains zero credentials or evidence data. Clicking <strong>Sign Out</strong> immediately
-          revokes the server session and clears <span className="font-mono text-xs">rhq_session</span>.
+          Theme toggle saves only <span className="font-mono text-xs">rhq-theme</span> in local
+          storage (no credentials). Clicking <strong>Sign Out</strong> revokes the server session
+          and clears <span className="font-mono text-xs">rhq_session</span> immediately.
         </p>
       </section>
     </LegalPageShell>

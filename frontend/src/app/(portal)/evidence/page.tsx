@@ -216,15 +216,14 @@ export default function EvidencePage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <FileCheck2 className="h-3.5 w-3.5" />
-            Multi-Modal Evidence Vault ({items.length} Entries)
+            Evidence Vault · {items.length} Items
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Evidence Requests, Immutable Versions &amp; Reviews
+            Evidence &amp; Versions
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Supports structured entries, protected attachments, and validated{" "}
-            <span className="font-mono">https://</span> links. Rejections require written reasons
-            and retain all prior versions (<span className="font-mono">EV-019 v1/v2</span>,{" "}
+            Notes, private files, and <span className="font-mono">https://</span> links.
+            Rejections retain prior versions (<span className="font-mono">EV-019 v1/v2</span>,{" "}
             <span className="font-mono">EV-014 Expired</span>).
           </p>
         </div>
@@ -236,7 +235,7 @@ export default function EvidencePage() {
             className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
           >
             <Plus className="h-3.5 w-3.5" />
-            New Intake / Request
+            New Intake
           </button>
         )}
       </div>
@@ -375,7 +374,7 @@ export default function EvidencePage() {
             <section className="space-y-2.5">
               <h3 className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
                 <GitBranch className="h-4 w-4 text-emerald-500" />
-                Immutable Version History ({selected.versions.length} retained)
+                Version History ({selected.versions.length})
               </h3>
               {selected.versions.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-[#E5E7EB] p-3 text-slate-500 dark:border-slate-700">
@@ -459,7 +458,7 @@ export default function EvidencePage() {
                 className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Submit Evidence Version v{selected.current_version + 1}
+                  Submit v{selected.current_version + 1}
                 </h3>
                 <select
                   value={subType}
@@ -506,14 +505,13 @@ export default function EvidencePage() {
             {!isAuditor && (
               <div className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800">
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Independent Evidence Review
+                  Independent Review
                 </h3>
                 {isOwnerOfSelected ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                     <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                      <strong>Segregation of Duties Guard:</strong> You are the assigned owner of{" "}
-                      {selected.id}. Self-approval or self-rejection is blocked (HTTP 403).
+                      <strong>SoD Guard:</strong> Owners cannot review their own evidence (HTTP 403).
                     </span>
                   </div>
                 ) : (
@@ -563,7 +561,7 @@ export default function EvidencePage() {
                 className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Admin Owner Reassignment Override
+                  Admin Owner Override
                 </h3>
                 <select
                   value={overrideOwnerId}

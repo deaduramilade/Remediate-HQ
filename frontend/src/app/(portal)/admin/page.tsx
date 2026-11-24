@@ -209,14 +209,13 @@ export default function AdminPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
             <Settings2 className="h-3.5 w-3.5" />
-            Admin Triage &amp; Governance Console (12h Strict Session)
+            Admin Console · 30m Lock / 12h Cap
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Case Triage, Owner Overrides, Control Editing &amp; Standard Users
+            Triage, Controls &amp; Users
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Admins remain subject to Segregation of Duties and cannot approve or close their own
-            assigned controls. Elevating Admin/Super-Admin roles requires{" "}
+            Admins stay bound by SoD (403). Role elevation requires{" "}
             <span className="font-mono">/super-admin</span>.
           </p>
         </div>
@@ -242,9 +241,9 @@ export default function AdminPage() {
           Loading Admin console...
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid gap-6 xl:grid-cols-12">
           {/* Standard User Assignment */}
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-4 dark:border-slate-800 dark:bg-obsidian-900">
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 xl:col-span-4 dark:border-slate-800 dark:bg-obsidian-900">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <UserPlus className="h-4 w-4 text-emerald-500" />
               Invite / Assign Standard User
@@ -275,9 +274,9 @@ export default function AdminPage() {
                 }
                 className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 dark:border-slate-700 dark:bg-obsidian-950"
               >
-                <option value="CONTROL_OWNER">CONTROL_OWNER (24h)</option>
-                <option value="EVIDENCE_REVIEWER">EVIDENCE_REVIEWER (24h)</option>
-                <option value="READ_ONLY_AUDITOR">READ_ONLY_AUDITOR (24h)</option>
+                <option value="CONTROL_OWNER">CONTROL_OWNER (20m · 24h)</option>
+                <option value="EVIDENCE_REVIEWER">EVIDENCE_REVIEWER (20m · 24h)</option>
+                <option value="READ_ONLY_AUDITOR">READ_ONLY_AUDITOR (20m · 24h)</option>
               </select>
               <select
                 value={inviteSpecialty}
@@ -303,7 +302,7 @@ export default function AdminPage() {
           </section>
 
           {/* Auto-Assigned Evidence Triage & Owner Override */}
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-8 dark:border-slate-800 dark:bg-obsidian-900">
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 xl:col-span-8 dark:border-slate-800 dark:bg-obsidian-900">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Evidence Triage &amp; Owner Assignment Override
             </h2>
@@ -333,7 +332,7 @@ export default function AdminPage() {
                         onChange={(e) =>
                           setOverrideTarget((prev) => ({ ...prev, [ev.id]: e.target.value }))
                         }
-                        className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 sm:col-span-4 dark:border-slate-700 dark:bg-obsidian-900"
+                        className="min-w-0 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 sm:col-span-4 dark:border-slate-700 dark:bg-obsidian-900"
                       >
                         {users.map((u) => (
                           <option key={u.id} value={u.id}>
@@ -348,7 +347,7 @@ export default function AdminPage() {
                           setOverrideReason((prev) => ({ ...prev, [ev.id]: e.target.value }))
                         }
                         placeholder="Override reason for audit log..."
-                        className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 sm:col-span-5 dark:border-slate-700 dark:bg-obsidian-900"
+                        className="min-w-0 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 sm:col-span-5 dark:border-slate-700 dark:bg-obsidian-900"
                       />
                       <button
                         type="button"
@@ -365,7 +364,7 @@ export default function AdminPage() {
           </section>
 
           {/* Controls Catalogue CRUD Table */}
-          <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white lg:col-span-12 dark:border-slate-800 dark:bg-obsidian-900">
+          <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white xl:col-span-12 dark:border-slate-800 dark:bg-obsidian-900">
             <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Controls Catalogue Editor ({controls.length} Controls)

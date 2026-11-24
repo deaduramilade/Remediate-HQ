@@ -14,11 +14,11 @@ export function SessionRetentionCard() {
           />
           <div className="min-w-0">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              PayBridge NG · Access Control Policy
+              Access Policy
             </p>
             <h2 className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <Clock className="h-4 w-4 shrink-0 text-emerald-500" />
-              <span>Strict Non-Sliding Session Retention</span>
+              <span>Session Limits</span>
             </h2>
           </div>
         </div>
@@ -31,17 +31,14 @@ export function SessionRetentionCard() {
         <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-slate-900 dark:text-slate-100">
-              Standard Users / Consumers
+              Standard Users
             </span>
             <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
               20m Lock · 24h Cap
             </span>
           </div>
-          <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-            CONTROL_OWNER · EVIDENCE_REVIEWER · READ_ONLY_AUDITOR
-          </p>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Locks every 20 minutes for a Cloudflare Turnstile check; expires unconditionally at 24h.
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Owners, Reviewers, Auditors. Turnstile check every 20m.
           </p>
         </div>
 
@@ -54,32 +51,28 @@ export function SessionRetentionCard() {
               30m Lock · 12h Cap
             </span>
           </div>
-          <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-            ADMIN · SUPER_ADMIN (auto-revokes prior tokens on elevation)
-          </p>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Locks every 30 minutes for a Cloudflare Turnstile check; expires unconditionally at 12h.
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Admins &amp; Super-Admins. Check every 30m; role changes revoke tokens.
           </p>
         </div>
       </div>
 
       <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-        When a 20m / 30m session lock timer expires, protected APIs return{" "}
-        <span className="font-mono text-slate-800 dark:text-slate-100">423 Locked</span> until that
-        same session passes a fresh Cloudflare Turnstile challenge to resume (never extending its
-        absolute non-sliding cutoff). Segregation of Duties (
-        <span className="font-mono text-slate-800 dark:text-slate-100">403 Forbidden</span>) remains
-        enforced across evidence approval, control testing, and CAPA closure.
+        Expired timers return <span className="font-mono text-slate-800 dark:text-slate-100">423 Locked</span>{" "}
+        until resumed via Turnstile without extending{" "}
+        <span className="font-mono text-slate-800 dark:text-slate-100">24h / 12h</span> caps. SoD
+        enforces <span className="font-mono text-slate-800 dark:text-slate-100">403</span> on
+        self-approval.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3.5 text-xs dark:border-slate-800">
         <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
           <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          Turnstile WAF + OTP / OAuth PKCE S256
+          Turnstile · OTP / PKCE S256
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
           <Lock className="h-3 w-3" />
-          No debug bypasses
+          Zero bypasses
         </span>
       </div>
     </section>

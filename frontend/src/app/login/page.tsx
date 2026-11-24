@@ -199,14 +199,14 @@ export default function LoginPage() {
 
                 <div className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 font-mono text-xs dark:border-slate-800 dark:bg-obsidian-950">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Auth Provider</span>
+                    <span className="text-slate-500 dark:text-slate-400">Provider</span>
                     <span className="text-right text-slate-800 dark:text-slate-200">
                       {activeSession.auth_provider}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-slate-500 dark:text-slate-400">
-                      Session Timer ({activeSession.lock_policy_minutes || 20}m Turnstile Lock)
+                      Turnstile Lock ({activeSession.lock_policy_minutes || 20}m)
                     </span>
                     <span
                       className={`text-right font-semibold ${
@@ -219,14 +219,14 @@ export default function LoginPage() {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Expires At (Strict)</span>
+                    <span className="text-slate-500 dark:text-slate-400">Strict Expiry</span>
                     <span className="text-right text-slate-800 dark:text-slate-200">
                       {new Date(activeSession.expires_at).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-slate-500 dark:text-slate-400">
-                      Absolute Cap ({activeSession.ttl_policy_hours}h Strict)
+                      Time Left ({activeSession.ttl_policy_hours}h Cap)
                     </span>
                     <span className="text-right text-emerald-700 dark:text-emerald-400">
                       {Math.floor(liveAbsSeconds / 3600)}h{" "}
@@ -300,10 +300,10 @@ export default function LoginPage() {
 
                 <div>
                   <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
-                    Sign in or Sign up to RemediateHQ
+                    Sign in to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Passwordless Email OTP and Google / Microsoft Entra ID SSO for{" "}
+                    Email OTP or Google / Microsoft SSO for{" "}
                     <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
                       PayBridge NG
                     </span>
@@ -328,7 +328,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Passwordless Email OTP
+                    Email OTP
                   </button>
                   <button
                     type="button"
@@ -378,39 +378,39 @@ export default function LoginPage() {
 
                 {/* Strictly Necessary Cookie & Legal Disclosure */}
                 <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Strictly necessary security cookies only (
+                  Strictly necessary cookies only (
                   <span className="font-mono">rhq_session</span>,{" "}
-                  <span className="font-mono">rhq_oauth_state</span>, Cloudflare Turnstile). Do not
-                  upload real PII, BVN, or NIN. By signing in, you acknowledge our{" "}
+                  <span className="font-mono">rhq_oauth_state</span>, Turnstile). No real PII,
+                  BVN, or NIN. See{" "}
                   <Link
                     href="/privacy"
                     className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
                   >
-                    Privacy Notice
+                    Privacy
                   </Link>
                   ,{" "}
                   <Link
                     href="/cookies"
                     className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
                   >
-                    Cookie Notice
+                    Cookies
                   </Link>
                   , and{" "}
                   <Link
                     href="/terms"
                     className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
                   >
-                    Terms of Use
+                    Terms
                   </Link>
                   .
                 </p>
               </div>
             )}
-          </div>
+            </div>
 
-          <div className="min-w-0 lg:col-span-5">
-            <SessionRetentionCard />
-          </div>
+            <div className="min-w-0 lg:col-span-5">
+              <SessionRetentionCard />
+            </div>
         </div>
       </main>
 

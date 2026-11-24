@@ -132,14 +132,13 @@ export default function SuperAdminPage() {
       <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
           <ShieldCheck className="h-3.5 w-3.5" />
-          Super-Admin Governance &amp; Kill-Switch Console (12h Strict Session)
+          Super-Admin · 30m Lock / 12h Cap
         </div>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          Admin Privilege Management, Active Sessions &amp; Edge Policy
+          Privileges, Sessions &amp; Policy
         </h1>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-          Promoting or changing a user&apos;s role immediately revokes all active 24h sessions so
-          privileged logins authenticate strictly under the 12-hour non-sliding retention policy.
+          Role changes revoke active sessions immediately to enforce 30m / 12h limits.
         </p>
       </div>
 
@@ -166,7 +165,7 @@ export default function SuperAdminPage() {
         <div className="space-y-6">
           {/* Governance Policy Posture */}
           {governance && (
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
                 <p className="text-slate-500">Cloudflare Turnstile</p>
                 <p className="mt-1.5 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
@@ -242,7 +241,7 @@ export default function SuperAdminPage() {
                               [u.id]: e.target.value as UserRole,
                             }))
                           }
-                          className="min-w-0 max-w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono dark:border-slate-700 dark:bg-obsidian-950"
+                          className="min-w-0 w-full max-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono sm:w-auto dark:border-slate-700 dark:bg-obsidian-950"
                         >
                           {ALL_ROLES.map((r) => (
                             <option key={r} value={r}>
