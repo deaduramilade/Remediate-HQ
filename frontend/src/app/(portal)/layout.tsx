@@ -28,6 +28,7 @@ import {
   PortalSessionProvider,
   usePortalSession,
 } from "@/components/auth/PortalSessionProvider";
+import { SessionLockedGate } from "@/components/auth/SessionLockedGate";
 import type { UserRole } from "@/types/grc";
 
 interface NavItem {
@@ -60,24 +61,46 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const PAYBRIDGE_ACCOUNTS = [
-  { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (24h)" },
-  { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (24h)" },
-  { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (24h)" },
-  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
-  { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
+  { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (20m lock · 24h max)" },
+  { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (20m lock · 24h max)" },
+  { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (20m lock · 24h max)" },
+  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
+  { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
 ];
 
-function formatRemainingTtl(remainingSeconds: number): string {
+function formatLockTimer(seconds: number): string {
+  if (seconds <= 0) return "Locked";
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}m ${String(secs).padStart(2, "0")}s`;
+}
+
+function formatAbsoluteTtl(remainingSeconds: number): string {
   const hrs = Math.floor(remainingSeconds / 3600);
   const mins = Math.floor((remainingSeconds % 3600) / 60);
-  return `${hrs}h ${mins}m left`;
+  return `${hrs}h ${mins}m cap`;
 }
 
 function PortalShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { session, isLoading, signOut } = usePortalSession();
+  const {
+    session,
+    isLoading,
+    lockRemainingSeconds,
+    absoluteRemainingSeconds,
+    isSessionLocked,
+    refreshSession,
+    resumeSession,
+    signOut,
+  } = usePortalSession();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const lockColorClass = isSessionLocked
+    ? "text-rose-600 dark:text-rose-400"
+    : lockRemainingSeconds <= 180
+      ? "text-amber-600 dark:text-amber-300"
+      : "text-emerald-600 dark:text-emerald-400";
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (!item.roles) return true;
@@ -136,13 +159,17 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
         <div className="border-t border-[#E5E7EB] p-3 dark:border-slate-800">
           <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
             <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
-              <Lock className="h-3 w-3 text-emerald-500" />
-              {session ? `${session.ttl_policy_hours}h Non-Sliding TTL` : "Session Policy"}
+              <Lock className={`h-3 w-3 ${session ? lockColorClass : "text-emerald-500"}`} />
+              {session
+                ? isSessionLocked
+                  ? "Session Locked (Turnstile)"
+                  : `${session.lock_policy_minutes || 20}m Check · ${formatLockTimer(lockRemainingSeconds)}`
+                : "Session Policy"}
             </div>
             <p className="mt-1 text-slate-500 dark:text-slate-400">
               {session
-                ? `${session.user.role} · ${formatRemainingTtl(session.remaining_seconds)}`
-                : "24h Standard · 12h Admin Strict"}
+                ? `${session.user.role} · ${formatAbsoluteTtl(absoluteRemainingSeconds)} (${session.ttl_policy_hours}h max)`
+                : "20m User / 30m Admin Lock · 24h/12h Cap"}
             </p>
           </div>
         </div>
@@ -201,13 +228,17 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
             <div className="border-t border-[#E5E7EB] p-3 dark:border-slate-800">
               <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
                 <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
-                  <Lock className="h-3 w-3 text-emerald-500" />
-                  {session ? `${session.ttl_policy_hours}h Non-Sliding TTL` : "Session Policy"}
+                  <Lock className={`h-3 w-3 ${session ? lockColorClass : "text-emerald-500"}`} />
+                  {session
+                    ? isSessionLocked
+                      ? "Session Locked (Turnstile)"
+                      : `${session.lock_policy_minutes || 20}m Check · ${formatLockTimer(lockRemainingSeconds)}`
+                    : "Session Policy"}
                 </div>
                 <p className="mt-1 text-slate-500 dark:text-slate-400">
                   {session
-                    ? `${session.user.full_name} · ${session.user.role} (${formatRemainingTtl(session.remaining_seconds)})`
-                    : "24h Standard · 12h Admin Strict"}
+                    ? `${session.user.full_name} · ${formatAbsoluteTtl(absoluteRemainingSeconds)}`
+                    : "20m User / 30m Admin Lock · 24h/12h Cap"}
                 </p>
               </div>
             </div>
@@ -238,15 +269,18 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {session && (
               <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] md:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
-                <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                <Clock className={`h-3.5 w-3.5 ${lockColorClass}`} />
                 <span className="font-medium text-slate-800 dark:text-slate-100">
                   {session.user.full_name}
                 </span>
                 <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                   {session.user.role}
                 </span>
+                <span className={`font-mono text-[10px] font-semibold ${lockColorClass}`}>
+                  {formatLockTimer(lockRemainingSeconds)}
+                </span>
                 <span className="hidden font-mono text-[10px] text-slate-500 xl:inline dark:text-slate-400">
-                  {session.ttl_policy_hours}h ({formatRemainingTtl(session.remaining_seconds)})
+                  · {formatAbsoluteTtl(absoluteRemainingSeconds)}
                 </span>
               </div>
             )}
@@ -347,6 +381,14 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                 </Link>
               </div>
             </div>
+          ) : isSessionLocked ? (
+            <SessionLockedGate
+              session={session}
+              absoluteRemainingSeconds={absoluteRemainingSeconds}
+              onResume={resumeSession}
+              onSessionExpired={() => refreshSession({ silent: true })}
+              onSignOut={handleSignOut}
+            />
           ) : (
             children
           )}

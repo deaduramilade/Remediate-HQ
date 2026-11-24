@@ -39,6 +39,13 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    if (typeof window !== "undefined") {
+      if (response.status === 423) {
+        window.dispatchEvent(new CustomEvent("rhq:session-locked"));
+      } else if (response.status === 401) {
+        window.dispatchEvent(new CustomEvent("rhq:session-expired"));
+      }
+    }
     let message = `GRC API returned HTTP ${response.status}.`;
     try {
       const data = (await response.json()) as { detail?: unknown };
@@ -293,6 +300,13 @@ export async function downloadComplianceReport(params: {
   });
 
   if (!response.ok) {
+    if (typeof window !== "undefined") {
+      if (response.status === 423) {
+        window.dispatchEvent(new CustomEvent("rhq:session-locked"));
+      } else if (response.status === 401) {
+        window.dispatchEvent(new CustomEvent("rhq:session-expired"));
+      }
+    }
     throw new GrcApiError(`Report export failed (HTTP ${response.status}).`, response.status);
   }
 

@@ -19,14 +19,14 @@ RemediateHQ does **not** deploy advertising trackers, behavioral profiling pixel
 
 | Cookie / Mechanism | Purpose | Security Attributes | Lifetime & Expiration Rule |
 | :--- | :--- | :--- | :--- |
-| **`rhq_session`** *(configurable via `SESSION_COOKIE_NAME`)* | Identifies an authenticated RemediateHQ session (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, or `SUPER_ADMIN`) on `/api/*` requests and enforces role-based access control and Segregation of Duties (SoD). | `HttpOnly`, `SameSite=Lax`, Path `/`, `Secure` in staging/production (`ENVIRONMENT != "development"`). Never readable by client-side JavaScript. | **Strict Non-Sliding Expiration:**<br>• **Standard Users:** Max **24 hours** (`created_at + 24h`)<br>• **Admins & Super-Admins:** Strict **12 hours** (`created_at + 12h`) |
+| **`rhq_session`** *(configurable via `SESSION_COOKIE_NAME`)* | Identifies an authenticated RemediateHQ session (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, or `SUPER_ADMIN`) on `/api/*` requests and enforces role-based access control and Segregation of Duties (SoD). | `HttpOnly`, `SameSite=Lax`, Path `/`, `Secure` in staging/production (`ENVIRONMENT != "development"`). Never readable by client-side JavaScript. | **Turnstile Lock + Strict Non-Sliding Cap:**<br>• **Standard Users:** **20m** Turnstile lock (`423` until resumed), max **24 hours** (`created_at + 24h`)<br>• **Admins & Super-Admins:** **30m** Turnstile lock (`423` until resumed), strict **12 hours** (`created_at + 12h`) |
 | **`rhq_oauth_state`** | Stores cryptographic anti-CSRF state during Google Cloud OAuth 2.0 or Microsoft Entra ID OAuth 2.0 (PKCE `S256`) sign-in/sign-up handshakes. | `HttpOnly`, `SameSite=Lax`, `Secure` in non-dev. Cleared immediately upon `/api/auth/oauth/{provider}/callback` completion. | Short-lived handshake TTL (**10 minutes** max). |
 
 ---
 
 ## 3. Edge & Identity Provider Cookies
 
-- **Cloudflare Bot Defense & Turnstile:** When Cloudflare Proxy, WAF, and Turnstile (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) are enabled in staging or production, Cloudflare may set strictly necessary anti-bot challenge cookies (e.g., `__cf_bm` / `cf_clearance`) on the `/login` gate before allowing Passwordless Email OTP dispatch or OAuth redirects.
+- **Cloudflare Bot Defense & Turnstile:** When Cloudflare Proxy, WAF, and Turnstile (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) are enabled in staging or production, Cloudflare may set strictly necessary anti-bot challenge cookies (e.g., `__cf_bm` / `cf_clearance`) on `/login` and on locked session resume checks (`POST /api/auth/session/resume`) before allowing Email OTP, OAuth redirects, or resumed portal access.
 - **External Identity Providers (Google / Microsoft Entra ID):** Selecting **Continue with Google** or **Continue with Microsoft** redirects users to those providers' consent screens, which are governed by Google's and Microsoft's respective cookie and privacy policies.
 
 ---

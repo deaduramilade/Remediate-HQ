@@ -38,7 +38,8 @@ export default function CookiesPage() {
                   Authenticates session on API requests and enforces RBAC &amp; Segregation of Duties.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  HttpOnly, SameSite=Lax, Secure (non-dev). Non-sliding 24h User / 12h Admin strict.
+                  HttpOnly, SameSite=Lax, Secure (non-dev). 20m User / 30m Admin Turnstile lock
+                  within 24h User / 12h Admin non-sliding caps.
                 </td>
               </tr>
               <tr>
@@ -57,7 +58,8 @@ export default function CookiesPage() {
                   Cloudflare (__cf_bm / cf_clearance)
                 </td>
                 <td className="px-4 py-3">
-                  Edge WAF and Turnstile bot challenge verification on /login when enabled.
+                  Edge WAF and Turnstile bot challenge verification on /login and locked session
+                  resume checks when enabled.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
                   Managed by Cloudflare strictly for automated abuse prevention.
