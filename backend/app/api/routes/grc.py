@@ -11,6 +11,9 @@ from pydantic import BaseModel
 from app.api.routes.auth import get_current_session, require_roles
 from app.schemas.grc import (
     ActiveSessionRead,
+    AdminAttendanceResponse,
+    AdminCalendarResponse,
+    AdminPresenceOverviewResponse,
     AdminUserInviteRequest,
     AttachmentDownloadResponse,
     AuditLogRead,
@@ -38,8 +41,10 @@ from app.schemas.grc import (
 )
 from app.services import grc_service
 from app.services.session_service import (
+    get_admin_attendance_log,
     get_governance_status,
     invite_or_update_standard_user,
+    list_admin_presence_records,
     list_all_sessions,
     list_directory_users,
     revoke_session_by_id,
@@ -402,3 +407,29 @@ def super_admin_governance_status(
 ) -> GovernanceStatusResponse:
     """Return non-secret Turnstile, OTP, OAuth, and 12h/24h session retention posture."""
     return get_governance_status()
+
+
+@router.get("/admin/presence", response_model=AdminPresenceOverviewResponse)
+def admin_presence_overview(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminPresenceOverviewResponse:
+    """Live online presence badges, movement stream, and corner login/logout banner feed."""
+    return list_admin_presence_records(session, grc_service.list_audit_logs())
+
+
+@router.get("/admin/attendance", response_model=AdminAttendanceResponse)
+def admin_own_attendance_log(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminAttendanceResponse:
+    """In-app attendance log (login/logout timestamps, hours, key actions) for caller only."""
+    return get_admin_attendance_log(session, grc_service.list_audit_logs())
+
+
+@router.get("/admin/calendar", response_model=AdminCalendarResponse)
+def admin_work_and_deadline_calendar(
+    year: int | None = Query(default=None, ge=2020, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminCalendarResponse:
+    """Monthly Work & Deadline Calendar for Admins and Super-Admins."""
+    return grc_service.get_admin_calendar(session, year=year, month=month)

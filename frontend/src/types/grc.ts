@@ -44,6 +44,10 @@ export interface AuthenticatedUser {
   full_name: string;
   role: UserRole;
   domain_specialty: string | null;
+  sound_enabled?: boolean;
+  email_login_alerts?: boolean;
+  email_task_alerts?: boolean;
+  admin_presence_banners?: boolean;
 }
 
 export interface UserSummary {
@@ -87,6 +91,159 @@ export interface SessionInfoResponse {
   lock_at: string | null;
   lock_remaining_seconds: number;
   is_locked: boolean;
+  auth_event?: "sign_in" | "sign_up";
+  auth_email_status?: "sent" | "queued_sandbox" | "skipped_by_preference" | "failed" | null;
+}
+
+export interface AccountSettingsUpdatePayload {
+  full_name?: string;
+  sound_enabled?: boolean;
+  email_login_alerts?: boolean;
+  email_task_alerts?: boolean;
+  admin_presence_banners?: boolean;
+}
+
+export interface UserSessionSummaryRead {
+  session_id: string;
+  auth_provider: AuthProviderType;
+  created_at: string;
+  expires_at: string;
+  last_seen_at: string | null;
+  current_route: string | null;
+  current_activity: string | null;
+  client_ip: string | null;
+  user_agent: string | null;
+  device_summary: string;
+  ttl_policy_hours: number;
+  remaining_seconds: number;
+  lock_policy_minutes: number;
+  lock_remaining_seconds: number;
+  is_locked: boolean;
+  is_revoked: boolean;
+  revoked_at: string | null;
+  is_current: boolean;
+}
+
+export interface PresenceHeartbeatResponse {
+  ok: boolean;
+  last_seen_at: string;
+  current_route: string;
+  current_activity: string;
+  worked_seconds: number;
+}
+
+export interface DailyWorkHoursRead {
+  date: string;
+  worked_seconds: number;
+  worked_hours: number;
+  session_count: number;
+}
+
+export interface AdminWorkTimeResponse {
+  user_id: string;
+  current_session_seconds: number;
+  today_seconds: number;
+  last_7_days_seconds: number;
+  total_seconds: number;
+  today_hours: number;
+  last_7_days_hours: number;
+  total_hours: number;
+  active_sessions_count: number;
+  tracked_sessions_count: number;
+  current_route: string | null;
+  last_seen_at: string | null;
+  daily_hours: DailyWorkHoursRead[];
+}
+
+export interface AdminMovementRead {
+  action: string;
+  target_type: string;
+  target_id: string;
+  summary: string;
+  created_at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+}
+
+export interface AdminPresenceMemberRead {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: "ADMIN" | "SUPER_ADMIN";
+  domain_specialty: string | null;
+  status: "online" | "locked" | "offline";
+  is_online: boolean;
+  is_self: boolean;
+  current_route: string | null;
+  current_activity: string | null;
+  last_seen_at: string | null;
+  active_sessions: number;
+  recent_movements: AdminMovementRead[];
+}
+
+export interface AdminPresenceBannerEventRead {
+  event_id: string;
+  admin_id: string;
+  admin_name: string;
+  admin_role: "ADMIN" | "SUPER_ADMIN";
+  event_type: "login" | "logout";
+  auth_provider: string | null;
+  occurred_at: string;
+}
+
+export interface AdminPresenceOverviewResponse {
+  online_count: number;
+  locked_count: number;
+  total_admins: number;
+  admins: AdminPresenceMemberRead[];
+  activity_heatmap: number[];
+  recent_flow: AdminMovementRead[];
+  recent_auth_events: AdminPresenceBannerEventRead[];
+}
+
+export interface AdminAttendanceEntryRead {
+  session_id: string;
+  auth_provider: AuthProviderType;
+  login_at: string;
+  logout_at: string | null;
+  last_seen_at: string | null;
+  status: "active" | "locked" | "logged_out" | "expired";
+  worked_seconds: number;
+  worked_hours: number;
+  wall_duration_seconds: number;
+  device_summary: string;
+  client_ip: string | null;
+  current_route: string | null;
+  key_actions: AdminMovementRead[];
+}
+
+export interface AdminAttendanceResponse {
+  admin_id: string;
+  admin_name: string;
+  admin_role: "ADMIN" | "SUPER_ADMIN";
+  total_sessions: number;
+  total_worked_seconds: number;
+  total_worked_hours: number;
+  entries: AdminAttendanceEntryRead[];
+}
+
+export interface AdminCalendarEventRead {
+  id: string;
+  date: string;
+  category: "work_session" | "evidence_due" | "evidence_expiry" | "capa_due" | "milestone";
+  title: string;
+  subtitle: string;
+  status: string;
+  severity: string | null;
+  href: string;
+  hours_worked: number | null;
+}
+
+export interface AdminCalendarResponse {
+  year: number;
+  month: number;
+  month_label: string;
+  events: AdminCalendarEventRead[];
 }
 
 export interface ResumeSessionPayload {

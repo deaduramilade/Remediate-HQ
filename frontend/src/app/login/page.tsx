@@ -28,6 +28,12 @@ import {
   logoutCurrentSession,
   resumeLockedSession,
 } from "@/lib/auth-client";
+import {
+  playSignInCue,
+  playSignOutCue,
+  playSignUpCue,
+  setSoundEnabled,
+} from "@/lib/sound-cues";
 import type { SessionInfoResponse } from "@/types/grc";
 
 function formatLoginLockCountdown(seconds: number): string {
@@ -134,6 +140,7 @@ export default function LoginPage() {
   }
 
   async function handleLogout() {
+    playSignOutCue();
     setIsLoggingOut(true);
     try {
       await logoutCurrentSession();
@@ -233,6 +240,22 @@ export default function LoginPage() {
                       {Math.floor((liveAbsSeconds % 3600) / 60)}m left
                     </span>
                   </div>
+                  {activeSession.auth_email_status && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        Security Email
+                      </span>
+                      <span className="text-right text-emerald-700 dark:text-emerald-400">
+                        {activeSession.auth_email_status === "sent"
+                          ? "Delivered to inbox"
+                          : activeSession.auth_email_status === "queued_sandbox"
+                            ? "Queued (dev sandbox)"
+                            : activeSession.auth_email_status === "skipped_by_preference"
+                              ? "Muted by preference"
+                              : "Logged only"}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {isActiveSessionLocked && (
@@ -361,6 +384,14 @@ export default function LoginPage() {
                         setTurnstileResetSignal((prev) => prev + 1)
                       }
                       onAuthenticated={(session) => {
+                        if (typeof session.user.sound_enabled === "boolean") {
+                          setSoundEnabled(session.user.sound_enabled);
+                        }
+                        if (session.auth_event === "sign_up") {
+                          playSignUpCue();
+                        } else {
+                          playSignInCue();
+                        }
                         setActiveSession(session);
                         setSessionSyncedAtMs(Date.now());
                         setLiveLockSeconds(

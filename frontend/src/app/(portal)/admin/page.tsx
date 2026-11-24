@@ -11,6 +11,10 @@ import {
   UserPlus,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
+import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
+import { useTheme } from "@/components/theme/ThemeProvider";
+import { PresenceCards } from "@/components/ui/presence-cards";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
@@ -38,7 +42,8 @@ const DOMAINS: ControlDomain[] = [
 ];
 
 export default function AdminPage() {
-  const { session } = usePortalSession();
+  const { session, adminPresence, refreshAdminPresence } = usePortalSession();
+  const { theme } = useTheme();
   const [controls, setControls] = useState<ControlDetail[]>([]);
   const [evidence, setEvidence] = useState<EvidenceItemRead[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -241,7 +246,15 @@ export default function AdminPage() {
           Loading Admin console...
         </div>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-12">
+        <div className="space-y-6">
+          <PresenceCards
+            theme={theme}
+            presence={adminPresence}
+            loading={loading}
+            onRefresh={() => void refreshAdminPresence()}
+          />
+
+          <div className="grid gap-6 xl:grid-cols-12">
           {/* Standard User Assignment */}
           <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 xl:col-span-4 dark:border-slate-800 dark:bg-obsidian-900">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -414,6 +427,10 @@ export default function AdminPage() {
               </tbody>
             </table>
           </section>
+        </div>
+
+        <AdminWorkCalendar />
+        <AdminAttendanceLogCard />
         </div>
       )}
 

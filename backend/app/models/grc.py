@@ -20,6 +20,10 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(40), nullable=False)
     domain_specialty: Mapped[str | None] = mapped_column(String(80))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sound_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    email_login_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    email_task_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    admin_presence_banners: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -43,6 +47,12 @@ class UserSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Last successful Cloudflare Turnstile check (sign-in or resume). NULL => created_at.
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_route: Mapped[str | None] = mapped_column(String(120))
+    current_activity: Mapped[str | None] = mapped_column(String(160))
+    worked_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    client_ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
 
 
 class OtpToken(Base):

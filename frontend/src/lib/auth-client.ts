@@ -1,11 +1,15 @@
 import { getApiBaseUrl } from "@/lib/api-config";
 import type {
+  AccountSettingsUpdatePayload,
+  AdminWorkTimeResponse,
   OAuthInitResponse,
   OtpRequestPayload,
   OtpRequestResponse,
   OtpVerifyPayload,
+  PresenceHeartbeatResponse,
   ResumeSessionPayload,
   SessionInfoResponse,
+  UserSessionSummaryRead,
 } from "@/types/grc";
 
 export class AuthApiError extends Error {
@@ -141,4 +145,78 @@ export async function resumeLockedSession(
     throw new AuthApiError(await parseErrorDetail(response), response.status);
   }
   return (await response.json()) as SessionInfoResponse;
+}
+
+export async function updateAccountSettings(
+  payload: AccountSettingsUpdatePayload
+): Promise<SessionInfoResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/me`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as SessionInfoResponse;
+}
+
+export async function fetchMyLoginSessions(): Promise<UserSessionSummaryRead[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/sessions`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as UserSessionSummaryRead[];
+}
+
+export async function revokeMyLoginSession(
+  sessionId: string
+): Promise<UserSessionSummaryRead> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/sessions/${sessionId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as UserSessionSummaryRead;
+}
+
+export async function sendPresenceHeartbeat(
+  currentRoute: string,
+  currentActivity?: string
+): Promise<PresenceHeartbeatResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/presence/heartbeat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      current_route: currentRoute,
+      current_activity: currentActivity,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as PresenceHeartbeatResponse;
+}
+
+export async function fetchAdminWorkTime(): Promise<AdminWorkTimeResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/account/work-time`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as AdminWorkTimeResponse;
 }

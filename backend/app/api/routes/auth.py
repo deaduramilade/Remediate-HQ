@@ -4,20 +4,26 @@ from __future__ import annotations
 
 from typing import Literal
 from urllib.parse import urlparse
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.core.config import get_settings
 from app.schemas.grc import (
+    AccountSettingsUpdatePayload,
+    AdminWorkTimeResponse,
     LogoutResponse,
     OAuthInitResponse,
     OtpRequestPayload,
     OtpRequestResponse,
     OtpVerifyPayload,
+    PresenceHeartbeatPayload,
+    PresenceHeartbeatResponse,
     ResumeSessionPayload,
     SessionInfoResponse,
     UserRole,
+    UserSessionSummaryRead,
 )
 from app.services.session_service import (
     OAUTH_STATE_COOKIE_NAME,
@@ -25,10 +31,16 @@ from app.services.session_service import (
     clear_session_cookie,
     create_otp_challenge,
     create_user_session,
+    dispatch_auth_activity_email,
     exchange_oauth_callback,
+    get_admin_work_time,
+    list_user_sessions,
+    record_presence_heartbeat,
     resume_locked_session,
+    revoke_own_session,
     revoke_session_token,
     set_session_cookie,
+    update_account_settings,
     validate_session_token,
     verify_otp_challenge,
     verify_turnstile_token,
@@ -116,17 +128,33 @@ async def request_otp(
     )
 
 
+def _extract_user_agent(request: Request) -> str | None:
+    ua = request.headers.get("user-agent")
+    return ua.strip()[:255] if ua and ua.strip() else None
+
+
 @router.post("/otp/verify", response_model=SessionInfoResponse)
-def verify_otp(
+async def verify_otp(
     payload: OtpVerifyPayload,
+    request: Request,
     response: Response,
 ) -> SessionInfoResponse:
-    """Verify 6-digit OTP and issue non-sliding 24h User / 12h Admin HttpOnly session (20m / 30m Turnstile lock)."""
+    """Verify 6-digit OTP, issue strict session cookie, and trigger sign-in/up email."""
     verify_otp_challenge(email=payload.email, otp_code=payload.otp_code)
+    client_ip = _extract_client_ip(request)
+    user_agent = _extract_user_agent(request)
     raw_token, session_info = create_user_session(
         email=payload.email,
         auth_provider="EMAIL_OTP",
+        client_ip=client_ip,
+        user_agent=user_agent,
     )
+    email_status = await dispatch_auth_activity_email(
+        session_info,
+        client_ip=client_ip,
+        user_agent=user_agent,
+    )
+    session_info = session_info.model_copy(update={"auth_email_status": email_status})
     set_session_cookie(response, raw_token, session_info.remaining_seconds)
     return session_info
 
@@ -186,17 +214,26 @@ async def oauth_callback(
         )
 
     cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME)
+    client_ip = _extract_client_ip(request)
+    user_agent = _extract_user_agent(request)
     raw_token, session_info = await exchange_oauth_callback(
         provider=normalized_provider,  # type: ignore[arg-type]
         code=code,
         state=state,
         cookie_state=cookie_state,
+        client_ip=client_ip,
+        user_agent=user_agent,
+    )
+    await dispatch_auth_activity_email(
+        session_info,
+        client_ip=client_ip,
+        user_agent=user_agent,
     )
 
     settings = get_settings()
     app_url = _validated_app_origin(settings.NEXT_PUBLIC_APP_URL, settings.ENVIRONMENT)
     redirect = RedirectResponse(
-        url=f"{app_url}/dashboard",
+        url=f"{app_url}/dashboard?auth_event={session_info.auth_event}",
         status_code=status.HTTP_302_FOUND,
     )
     set_session_cookie(redirect, raw_token, session_info.remaining_seconds)
@@ -247,3 +284,71 @@ def logout(
         revoked_session_id=revoked_id,
         revoked_at=revoked_at,
     )
+
+
+@router.patch("/me", response_model=SessionInfoResponse)
+def update_my_account_settings(
+    payload: AccountSettingsUpdatePayload,
+    request: Request,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> SessionInfoResponse:
+    """Update authenticated user's own display name & preferences (role/email immutable)."""
+    updated_user, changes = update_account_settings(session.user.id, payload)
+    refreshed = validate_session_token(_extract_session_token(request))
+    if changes:
+        from app.services import grc_service
+
+        grc_service.record_external_audit_event(
+            session=refreshed.model_copy(update={"user": updated_user}),
+            action="ACCOUNT_SETTINGS_UPDATED",
+            target_type="user",
+            target_id=str(updated_user.id)[:40],
+            summary=f"Updated account settings ({', '.join(changes)}).",
+        )
+    return refreshed
+
+
+@router.get("/sessions", response_model=list[UserSessionSummaryRead])
+def read_my_login_sessions(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> list[UserSessionSummaryRead]:
+    """List personal login sessions (active, locked, and revoked) for the caller."""
+    return list_user_sessions(
+        user_id=session.user.id,
+        current_session_id=session.session_id,
+        role=session.user.role,
+    )
+
+
+@router.delete("/sessions/{session_id}", response_model=UserSessionSummaryRead)
+def revoke_my_login_session(
+    session_id: UUID,
+    response: Response,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> UserSessionSummaryRead:
+    """Terminate one of the caller's own login sessions (403 on other users' sessions)."""
+    revoked, is_current = revoke_own_session(session, session_id)
+    if is_current:
+        clear_session_cookie(response)
+    return revoked
+
+
+@router.post("/presence/heartbeat", response_model=PresenceHeartbeatResponse)
+def push_presence_heartbeat(
+    payload: PresenceHeartbeatPayload,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> PresenceHeartbeatResponse:
+    """Record live portal route heartbeat and bound-accumulate active admin work seconds."""
+    return record_presence_heartbeat(
+        caller=session,
+        current_route=payload.current_route,
+        current_activity=payload.current_activity,
+    )
+
+
+@router.get("/account/work-time", response_model=AdminWorkTimeResponse)
+def read_admin_own_work_time(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminWorkTimeResponse:
+    """Return private active work-time metrics visible only in the caller's profile."""
+    return get_admin_work_time(session)

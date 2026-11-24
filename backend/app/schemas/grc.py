@@ -114,6 +114,10 @@ class AuthenticatedUserRead(BaseModel):
     full_name: str
     role: UserRole
     domain_specialty: str | None = None
+    sound_enabled: bool = True
+    email_login_alerts: bool = True
+    email_task_alerts: bool = True
+    admin_presence_banners: bool = True
 
 
 class UserSummary(BaseModel):
@@ -141,6 +145,209 @@ class SessionInfoResponse(BaseModel):
     lock_at: datetime | None = None
     lock_remaining_seconds: int = 0
     is_locked: bool = False
+    auth_event: Literal["sign_in", "sign_up"] = "sign_in"
+    auth_email_status: Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"] | None = None
+
+
+class AccountSettingsUpdatePayload(BaseModel):
+    """Self-service profile & notification preference update (role/email strictly immutable)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    sound_enabled: bool | None = None
+    email_login_alerts: bool | None = None
+    email_task_alerts: bool | None = None
+    admin_presence_banners: bool | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def sanitize_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = "".join(ch for ch in value if ch.isprintable()).strip()
+        cleaned = " ".join(cleaned.split())
+        if any(bad in cleaned for bad in ("<", ">", "{", "}")):
+            raise ValueError("Display name cannot contain HTML or brace characters.")
+        if len(cleaned) < 2:
+            raise ValueError("Display name must be at least 2 characters.")
+        if len(cleaned) > 150:
+            raise ValueError("Display name must not exceed 150 characters.")
+        return cleaned
+
+
+class UserSessionSummaryRead(BaseModel):
+    """Personal login session entry exposed strictly to the owning user."""
+
+    session_id: UUID
+    auth_provider: AuthProvider
+    created_at: datetime
+    expires_at: datetime
+    last_seen_at: datetime | None = None
+    current_route: str | None = None
+    current_activity: str | None = None
+    client_ip: str | None = None
+    user_agent: str | None = None
+    device_summary: str = "Web Client"
+    ttl_policy_hours: int
+    remaining_seconds: int
+    lock_policy_minutes: int = 0
+    lock_remaining_seconds: int = 0
+    is_locked: bool = False
+    is_revoked: bool = False
+    revoked_at: datetime | None = None
+    is_current: bool = False
+
+
+class PresenceHeartbeatPayload(BaseModel):
+    """Authenticated route/activity heartbeat for live presence & admin work-time tracking."""
+
+    current_route: str = Field(default="/dashboard", max_length=120)
+    current_activity: str | None = Field(default=None, max_length=160)
+
+
+class PresenceHeartbeatResponse(BaseModel):
+    """Confirmation returned by presence heartbeat."""
+
+    ok: bool = True
+    last_seen_at: datetime
+    current_route: str
+    current_activity: str
+    worked_seconds: int = 0
+
+
+class DailyWorkHoursRead(BaseModel):
+    """Per-day WAT work summary scoped strictly to the owning admin."""
+
+    date: str
+    worked_seconds: int
+    worked_hours: float
+    session_count: int
+
+
+class AdminWorkTimeResponse(BaseModel):
+    """Private active work-time summary visible only inside an admin's own profile."""
+
+    user_id: UUID
+    current_session_seconds: int
+    today_seconds: int
+    last_7_days_seconds: int
+    total_seconds: int
+    today_hours: float
+    last_7_days_hours: float
+    total_hours: float
+    active_sessions_count: int
+    tracked_sessions_count: int
+    current_route: str | None = None
+    last_seen_at: datetime | None = None
+    daily_hours: list[DailyWorkHoursRead] = Field(default_factory=list)
+
+
+class AdminMovementRead(BaseModel):
+    """Recent immutable workflow action snippet shown to fellow admins/super-admins."""
+
+    action: str
+    target_type: str
+    target_id: str
+    summary: str
+    created_at: datetime
+    actor_name: str | None = None
+    actor_role: str | None = None
+
+
+class AdminPresenceMemberRead(BaseModel):
+    """Live presence entry for an Admin / Super-Admin peer (excludes private work hours)."""
+
+    user_id: UUID
+    full_name: str
+    email: str
+    role: Literal["ADMIN", "SUPER_ADMIN"]
+    domain_specialty: str | None = None
+    status: Literal["online", "locked", "offline"]
+    is_online: bool
+    is_self: bool = False
+    current_route: str | None = None
+    current_activity: str | None = None
+    last_seen_at: datetime | None = None
+    active_sessions: int = 0
+    recent_movements: list[AdminMovementRead] = Field(default_factory=list)
+
+
+class AdminPresenceBannerEventRead(BaseModel):
+    """Compact login/logout notification event broadcast exclusively to signed-in admins."""
+
+    event_id: str
+    admin_id: UUID
+    admin_name: str
+    admin_role: Literal["ADMIN", "SUPER_ADMIN"]
+    event_type: Literal["login", "logout"]
+    auth_provider: str | None = None
+    occurred_at: datetime
+
+
+class AdminPresenceOverviewResponse(BaseModel):
+    """Live collaboration & presence overview shared across ADMIN & SUPER_ADMIN views."""
+
+    online_count: int
+    locked_count: int
+    total_admins: int
+    admins: list[AdminPresenceMemberRead]
+    activity_heatmap: list[int] = Field(default_factory=list)
+    recent_flow: list[AdminMovementRead] = Field(default_factory=list)
+    recent_auth_events: list[AdminPresenceBannerEventRead] = Field(default_factory=list)
+
+
+class AdminAttendanceEntryRead(BaseModel):
+    """Single login/logout attendance record with active hours and key workflow actions."""
+
+    session_id: UUID
+    auth_provider: AuthProvider
+    login_at: datetime
+    logout_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    status: Literal["active", "locked", "logged_out", "expired"]
+    worked_seconds: int
+    worked_hours: float
+    wall_duration_seconds: int
+    device_summary: str
+    client_ip: str | None = None
+    current_route: str | None = None
+    key_actions: list[AdminMovementRead] = Field(default_factory=list)
+
+
+class AdminAttendanceResponse(BaseModel):
+    """Private in-app admin attendance ledger scoped strictly to the requesting admin."""
+
+    admin_id: UUID
+    admin_name: str
+    admin_role: Literal["ADMIN", "SUPER_ADMIN"]
+    total_sessions: int
+    total_worked_seconds: int
+    total_worked_hours: float
+    entries: list[AdminAttendanceEntryRead]
+
+
+class AdminCalendarEventRead(BaseModel):
+    """Work session (own only) or compliance/CAPA deadline entry for the admin calendar."""
+
+    id: str
+    date: str
+    category: Literal["work_session", "evidence_due", "evidence_expiry", "capa_due", "milestone"]
+    title: str
+    subtitle: str
+    status: str
+    severity: str | None = None
+    href: str
+    hours_worked: float | None = None
+
+
+class AdminCalendarResponse(BaseModel):
+    """Monthly Work & Deadline Calendar payload for Admin / Super-Admin planning."""
+
+    year: int
+    month: int
+    month_label: str
+    events: list[AdminCalendarEventRead]
 
 
 class ResumeSessionPayload(BaseModel):

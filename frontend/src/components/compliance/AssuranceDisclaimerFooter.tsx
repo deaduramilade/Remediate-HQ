@@ -17,6 +17,7 @@ const QUICK_LINKS = [
   { href: "/#workflow", label: "Workflow" },
   { href: "/#security", label: "Security & Roles" },
   { href: "/#faq", label: "Project FAQ" },
+  { href: "/settings", label: "Account & Settings" },
   { href: "/login", label: "Portal Sign In" },
   { href: "/admin", label: "Admin Console" },
 ] as const;

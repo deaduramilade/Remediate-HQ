@@ -12,8 +12,18 @@ CREATE TABLE IF NOT EXISTS users (
   ),
   domain_specialty VARCHAR(80),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  sound_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  email_login_alerts BOOLEAN NOT NULL DEFAULT TRUE,
+  email_task_alerts BOOLEAN NOT NULL DEFAULT TRUE,
+  admin_presence_banners BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Idempotent upgrade for databases created before user/account settings
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sound_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_login_alerts BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_task_alerts BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_presence_banners BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- 2. STRICT SESSION RETENTION (24h Consumer/User vs 12h Admin/Super-Admin)
 CREATE TABLE IF NOT EXISTS user_sessions (
@@ -25,11 +35,23 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   expires_at TIMESTAMPTZ NOT NULL,
   revoked_at TIMESTAMPTZ,
   -- Last Cloudflare Turnstile check (sign-in or resume); session locks after 20m (user) / 30m (admin)
-  verified_at TIMESTAMPTZ
+  verified_at TIMESTAMPTZ,
+  last_seen_at TIMESTAMPTZ,
+  current_route VARCHAR(120),
+  current_activity VARCHAR(160),
+  worked_seconds INT NOT NULL DEFAULT 0,
+  client_ip VARCHAR(64),
+  user_agent VARCHAR(255)
 );
 
--- Idempotent upgrade for databases created before the Turnstile session lock
+-- Idempotent upgrades for existing databases
 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS current_route VARCHAR(120);
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS current_activity VARCHAR(160);
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS worked_seconds INT NOT NULL DEFAULT 0;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS client_ip VARCHAR(64);
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS user_agent VARCHAR(255);
 
 -- 3. PASSWORDLESS EMAIL OTP TOKENS
 CREATE TABLE IF NOT EXISTS otp_tokens (

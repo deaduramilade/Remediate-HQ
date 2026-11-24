@@ -40,14 +40,26 @@ from app.core.security import (
 from app.db.session import Base, get_engine, get_session_factory, is_placeholder_database_url
 from app.models.grc import AuditLog, OtpToken, User, UserSession
 from app.schemas.grc import (
+    AccountSettingsUpdatePayload,
     ActiveSessionRead,
+    AdminAttendanceEntryRead,
+    AdminAttendanceResponse,
+    AdminMovementRead,
+    AdminPresenceBannerEventRead,
+    AdminPresenceMemberRead,
+    AdminPresenceOverviewResponse,
+    AdminWorkTimeResponse,
+    AuditLogRead,
     AuthenticatedUserRead,
     AuthProvider,
+    DailyWorkHoursRead,
     GovernanceStatusResponse,
     OAuthInitResponse,
     OtpRequestResponse,
+    PresenceHeartbeatResponse,
     SessionInfoResponse,
     UserRole,
+    UserSessionSummaryRead,
     UserSummary,
 )
 
@@ -70,6 +82,10 @@ class _MemoryUser:
     domain_specialty: str | None
     is_active: bool
     created_at: datetime
+    sound_enabled: bool = True
+    email_login_alerts: bool = True
+    email_task_alerts: bool = True
+    admin_presence_banners: bool = True
 
 
 @dataclass
@@ -93,6 +109,12 @@ class _MemorySession:
     expires_at: datetime
     revoked_at: datetime | None
     verified_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    current_route: str | None = None
+    current_activity: str | None = None
+    worked_seconds: int = 0
+    client_ip: str | None = None
+    user_agent: str | None = None
 
 
 @dataclass
@@ -281,29 +303,153 @@ def _hash_session_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-_session_lock_columns_checked: set[str] = set()
-_session_lock_column_guard = Lock()
+WAT_TZ = timezone(timedelta(hours=1))
+ONLINE_PRESENCE_WINDOW_SECONDS = 120
+MAX_HEARTBEAT_CREDIT_SECONDS = 90
+
+_ROUTE_ACTIVITY_LABELS: dict[str, str] = {
+    "/dashboard": "Overview Dashboard",
+    "/controls": "Controls Library",
+    "/evidence": "Evidence Vault & Review",
+    "/testing": "Control Effectiveness Testing",
+    "/findings": "Findings & CAPA Remediation",
+    "/reports": "Assurance Reports & Exports",
+    "/audit-log": "Immutable Audit Log",
+    "/admin": "Admin Console & Triage",
+    "/super-admin": "Super-Admin Governance",
+    "/settings": "Account & User Settings",
+    "/login": "Sign-In Gate",
+}
+
+
+def _ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _sanitize_text(raw: str, *, max_len: int) -> str:
+    cleaned = "".join(ch for ch in raw if ch.isprintable()).strip()
+    cleaned = " ".join(cleaned.split())
+    for bad in ("<", ">", "{", "}"):
+        cleaned = cleaned.replace(bad, "")
+    return cleaned[:max_len]
+
+
+def _sanitize_display_name(raw_name: str) -> str:
+    return _sanitize_text(raw_name, max_len=150)
+
+
+def summarize_user_agent(user_agent: str | None) -> str:
+    """Produce a safe, concise device/browser label without reflecting raw untrusted strings."""
+    if not user_agent or not user_agent.strip():
+        return "Web Client"
+    ua = user_agent.lower()
+    if any(token in ua for token in ("curl/", "python", "httpx", "urllib")):
+        return "API / CLI Client"
+
+    browser = "Browser"
+    if "edg/" in ua or "edge/" in ua:
+        browser = "Edge"
+    elif "opr/" in ua or "opera" in ua:
+        browser = "Opera"
+    elif "chrome/" in ua and "chromium" not in ua:
+        browser = "Chrome"
+    elif "firefox/" in ua:
+        browser = "Firefox"
+    elif "safari/" in ua:
+        browser = "Safari"
+
+    os_label = "Desktop"
+    if "iphone" in ua or "ipad" in ua:
+        os_label = "iOS"
+    elif "android" in ua:
+        os_label = "Android"
+    elif "windows" in ua:
+        os_label = "Windows"
+    elif "mac os" in ua or "macintosh" in ua:
+        os_label = "macOS"
+    elif "linux" in ua:
+        os_label = "Linux"
+
+    return f"{browser} on {os_label}"
+
+
+def sanitize_route_and_activity(
+    route: str | None,
+    activity: str | None = None,
+) -> tuple[str, str]:
+    """Normalize portal route & derive a clean activity label."""
+    raw_route = (route or "/dashboard").strip().split("?")[0].split("#")[0]
+    if not raw_route.startswith("/"):
+        raw_route = "/dashboard"
+    raw_route = raw_route[:120]
+
+    default_label = _ROUTE_ACTIVITY_LABELS.get(raw_route, "Compliance Workspace")
+    if activity and activity.strip():
+        cleaned_act = _sanitize_text(activity, max_len=160)
+        return raw_route, (cleaned_act or default_label)
+    return raw_route, default_label
+
+
+def _credit_admin_work_delta(
+    prev_seen: datetime | None,
+    now: datetime,
+    role: str,
+) -> int:
+    """Credit active work seconds between heartbeats, clamped at 90s for admins only."""
+    if role not in PRIVILEGED_ROLES or prev_seen is None:
+        return 0
+    delta = int((_ensure_utc(now) - _ensure_utc(prev_seen)).total_seconds())
+    return max(0, min(delta, MAX_HEARTBEAT_CREDIT_SECONDS))
+
+
+_schema_columns_checked: set[str] = set()
+_schema_column_guard = Lock()
 
 
 def _ensure_session_lock_column(engine: Any) -> None:
-    """Idempotently add `user_sessions.verified_at` to databases created before the lock feature.
-
-    `create_all` never alters existing tables, so older PostgreSQL / SQLite databases need
-    this one-time additive upgrade. It never drops or rewrites existing session data.
-    """
+    """Idempotently add missing columns on `users` and `user_sessions` for existing DBs."""
     engine_key = str(engine.url)
-    if engine_key in _session_lock_columns_checked:
+    if engine_key in _schema_columns_checked:
         return
-    with _session_lock_column_guard:
-        if engine_key in _session_lock_columns_checked:
+    with _schema_column_guard:
+        if engine_key in _schema_columns_checked:
             return
-        columns = {col["name"] for col in sa_inspect(engine).get_columns("user_sessions")}
-        if "verified_at" not in columns:
-            column_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "TIMESTAMP"
-            with engine.begin() as conn:
-                conn.execute(text(f"ALTER TABLE user_sessions ADD COLUMN verified_at {column_type}"))
-            logger.info("Added user_sessions.verified_at column for Turnstile session lock.")
-        _session_lock_columns_checked.add(engine_key)
+        inspector = sa_inspect(engine)
+        is_pg = engine.dialect.name == "postgresql"
+        ts_type = "TIMESTAMPTZ" if is_pg else "TIMESTAMP"
+        bool_true = "BOOLEAN NOT NULL DEFAULT TRUE" if is_pg else "BOOLEAN NOT NULL DEFAULT 1"
+
+        session_cols = {col["name"] for col in inspector.get_columns("user_sessions")}
+        session_additions: list[tuple[str, str]] = [
+            ("verified_at", ts_type),
+            ("last_seen_at", ts_type),
+            ("current_route", "VARCHAR(120)"),
+            ("current_activity", "VARCHAR(160)"),
+            ("worked_seconds", "INTEGER NOT NULL DEFAULT 0"),
+            ("client_ip", "VARCHAR(64)"),
+            ("user_agent", "VARCHAR(255)"),
+        ]
+
+        user_cols = {col["name"] for col in inspector.get_columns("users")}
+        user_additions: list[tuple[str, str]] = [
+            ("sound_enabled", bool_true),
+            ("email_login_alerts", bool_true),
+            ("email_task_alerts", bool_true),
+            ("admin_presence_banners", bool_true),
+        ]
+
+        with engine.begin() as conn:
+            for col_name, col_def in session_additions:
+                if col_name not in session_cols:
+                    conn.execute(text(f"ALTER TABLE user_sessions ADD COLUMN {col_name} {col_def}"))
+                    logger.info("Added user_sessions.%s column.", col_name)
+            for col_name, col_def in user_additions:
+                if col_name not in user_cols:
+                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
+                    logger.info("Added users.%s column.", col_name)
+        _schema_columns_checked.add(engine_key)
 
 
 def mask_email(email: str) -> str:
@@ -379,6 +525,7 @@ def _record_audit_log(
                 "target_type": target_type,
                 "target_id": target_id,
                 "summary": summary,
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
         )
 
@@ -792,19 +939,33 @@ def verify_otp_challenge(email: str, otp_code: str) -> None:
         token_row.used_at = now
 
 
+def _mem_user_to_read(mem_user: _MemoryUser) -> AuthenticatedUserRead:
+    return AuthenticatedUserRead(
+        id=mem_user.id,
+        email=mem_user.email,
+        full_name=mem_user.full_name,
+        role=mem_user.role,  # type: ignore[arg-type]
+        domain_specialty=mem_user.domain_specialty,
+        sound_enabled=mem_user.sound_enabled,
+        email_login_alerts=mem_user.email_login_alerts,
+        email_task_alerts=mem_user.email_task_alerts,
+        admin_presence_banners=mem_user.admin_presence_banners,
+    )
+
+
 def _resolve_or_provision_user(
     email: str,
     full_name: str | None = None,
     default_role: str = "CONTROL_OWNER",
-) -> AuthenticatedUserRead:
+) -> tuple[AuthenticatedUserRead, bool]:
     settings = get_settings()
     normalized_email = email.strip().lower()
     with _memory_store.lock:
         hinted_name = _memory_store.pending_full_names.pop(normalized_email, None)
-    resolved_name = full_name or hinted_name
+    resolved_name = _sanitize_display_name(full_name or hinted_name or "")
     fallback_name = (
-        resolved_name.strip()
-        if resolved_name and resolved_name.strip()
+        resolved_name
+        if len(resolved_name) >= 2
         else normalized_email.split("@")[0].replace(".", " ").title()
     )
 
@@ -812,6 +973,7 @@ def _resolve_or_provision_user(
     if db is not None:
         try:
             user = db.execute(select(User).where(User.email == normalized_email)).scalar_one_or_none()
+            is_new_user = user is None
             if user is None:
                 user = User(
                     email=normalized_email,
@@ -828,7 +990,7 @@ def _resolve_or_provision_user(
                     detail="Account is inactive. Contact an administrator.",
                 )
 
-            return AuthenticatedUserRead.model_validate(user)
+            return AuthenticatedUserRead.model_validate(user), is_new_user
         except SQLAlchemyError as exc:
             db.rollback()
             if not _is_dev_environment(settings):
@@ -841,6 +1003,7 @@ def _resolve_or_provision_user(
 
     with _memory_store.lock:
         mem_user = _memory_store.users_by_email.get(normalized_email)
+        is_new_user = mem_user is None
         if mem_user is None:
             user_id = uuid4()
             mem_user = _MemoryUser(
@@ -860,24 +1023,22 @@ def _resolve_or_provision_user(
                 detail="Account is inactive. Contact an administrator.",
             )
 
-        return AuthenticatedUserRead(
-            id=mem_user.id,
-            email=mem_user.email,
-            full_name=mem_user.full_name,
-            role=mem_user.role,  # type: ignore[arg-type]
-            domain_specialty=mem_user.domain_specialty,
-        )
+        return _mem_user_to_read(mem_user), is_new_user
 
 
 def create_user_session(
     email: str,
     auth_provider: AuthProvider,
     full_name: str | None = None,
+    *,
+    client_ip: str | None = None,
+    user_agent: str | None = None,
+    initial_route: str = "/dashboard",
 ) -> tuple[str, SessionInfoResponse]:
     """Create a strict non-sliding session (24h Standard User vs. 12h Admin/Super-Admin)."""
     settings = get_settings()
     _require_non_dev_session_secret(settings)
-    user = _resolve_or_provision_user(email=email, full_name=full_name)
+    user, is_new_user = _resolve_or_provision_user(email=email, full_name=full_name)
     now = datetime.now(timezone.utc)
     expires_at = compute_session_expiry(user.role, now)
     ttl_policy_hours = (
@@ -885,10 +1046,14 @@ def create_user_session(
         if user.role in PRIVILEGED_ROLES
         else settings.USER_SESSION_TTL_HOURS
     )
+    route_clean, activity_clean = sanitize_route_and_activity(initial_route)
+    clean_ip = (client_ip or "").strip()[:64] or None
+    clean_ua = (user_agent or "").strip()[:255] or None
 
     raw_token = secrets.token_urlsafe(48)
     token_hash = _hash_session_token(raw_token)
     session_id = uuid4()
+    auth_event: Literal["sign_in", "sign_up"] = "sign_up" if is_new_user else "sign_in"
 
     db = _open_db_session(settings)
     if db is not None:
@@ -901,6 +1066,12 @@ def create_user_session(
                 created_at=now,
                 expires_at=expires_at,
                 verified_at=now,
+                last_seen_at=now,
+                current_route=route_clean,
+                current_activity=activity_clean,
+                worked_seconds=0,
+                client_ip=clean_ip,
+                user_agent=clean_ua,
             )
             db.add(db_session)
             db.commit()
@@ -911,7 +1082,10 @@ def create_user_session(
                 action="AUTH_SESSION_CREATED",
                 target_type="user_session",
                 target_id=str(session_id)[:40],
-                summary=f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider}.",
+                summary=(
+                    f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider} "
+                    f"({auth_event})."
+                ),
             )
         except SQLAlchemyError as exc:
             db.rollback()
@@ -937,6 +1111,12 @@ def create_user_session(
                 expires_at=expires_at,
                 revoked_at=None,
                 verified_at=now,
+                last_seen_at=now,
+                current_route=route_clean,
+                current_activity=activity_clean,
+                worked_seconds=0,
+                client_ip=clean_ip,
+                user_agent=clean_ua,
             )
         _record_audit_log(
             db=None,
@@ -945,7 +1125,10 @@ def create_user_session(
             action="AUTH_SESSION_CREATED",
             target_type="user_session",
             target_id=str(session_id)[:40],
-            summary=f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider}.",
+            summary=(
+                f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider} "
+                f"({auth_event})."
+            ),
         )
 
     remaining_seconds = max(0, int((expires_at - now).total_seconds()))
@@ -963,7 +1146,83 @@ def create_user_session(
         lock_at=lock_at,
         lock_remaining_seconds=max(0, int((lock_at - now).total_seconds())),
         is_locked=False,
+        auth_event=auth_event,
     )
+
+
+async def dispatch_auth_activity_email(
+    session_info: SessionInfoResponse,
+    *,
+    client_ip: str | None = None,
+    user_agent: str | None = None,
+) -> Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"]:
+    """Send welcome (sign_up) or security login alert email with safe dev/sandbox fallback."""
+    if session_info.auth_event == "sign_in" and not session_info.user.email_login_alerts:
+        return "skipped_by_preference"
+
+    settings = get_settings()
+    wat_stamp = session_info.created_at.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+    device_label = summarize_user_agent(user_agent)
+    ip_label = (client_ip or "unknown").strip()[:64]
+    policy_summary = (
+        f"{session_info.lock_policy_minutes}m Turnstile check / {session_info.ttl_policy_hours}h non-sliding cap"
+    )
+
+    if session_info.auth_event == "sign_up":
+        subject = "Welcome to RemediateHQ (PayBridge NG) — Account Created"
+        body = (
+            f"Hello {session_info.user.full_name},\n\n"
+            f"Your RemediateHQ workspace account for PayBridge NG has been provisioned.\n"
+            f"- Auth Method: {session_info.auth_provider}\n"
+            f"- Time: {wat_stamp}\n"
+            f"- Device: {device_label} ({ip_label})\n"
+            f"- Session Policy: {policy_summary}\n\n"
+            "You can edit your display name, sound preferences, and active login sessions "
+            "anytime in /settings."
+        )
+        audit_action = "AUTH_SIGN_UP_EMAIL_DISPATCHED"
+    else:
+        subject = f"RemediateHQ Sign-In Alert ({session_info.auth_provider})"
+        body = (
+            f"Hello {session_info.user.full_name},\n\n"
+            f"A new RemediateHQ sign-in was verified on your account.\n"
+            f"- Auth Method: {session_info.auth_provider}\n"
+            f"- Time: {wat_stamp}\n"
+            f"- Device: {device_label} ({ip_label})\n"
+            f"- Session Policy: {policy_summary}\n\n"
+            "If this wasn't you, revoke the session immediately from /settings."
+        )
+        audit_action = "AUTH_SIGN_IN_EMAIL_DISPATCHED"
+
+    status_result: Literal["sent", "queued_sandbox", "failed"] = "queued_sandbox"
+    try:
+        delivered = await send_transactional_email(
+            [session_info.user.email],
+            subject,
+            body,
+            settings=settings,
+        )
+        status_result = "sent" if delivered else "queued_sandbox"
+    except Exception as exc:  # pragma: no cover - never block login on external email error
+        logger.warning("Auth notification email dispatch failed safely: %s", exc)
+        status_result = "failed"
+
+    db = _open_db_session(settings)
+    try:
+        _record_audit_log(
+            db=db,
+            actor_id=session_info.user.id,
+            actor_role=session_info.user.role,
+            action=audit_action,
+            target_type="user_session",
+            target_id=str(session_info.session_id)[:40],
+            summary=f"{session_info.auth_event} email {status_result} for {mask_email(session_info.user.email)} ({device_label}).",
+        )
+    finally:
+        if db is not None:
+            db.close()
+
+    return status_result
 
 
 SESSION_LOCKED_DETAIL = (
@@ -1144,13 +1403,7 @@ def validate_session_token(
         remaining_seconds = max(0, int((effective_expires_at - now).total_seconds()))
         mem_info = SessionInfoResponse(
             session_id=mem_sess.id,
-            user=AuthenticatedUserRead(
-                id=mem_user.id,
-                email=mem_user.email,
-                full_name=mem_user.full_name,
-                role=mem_user.role,  # type: ignore[arg-type]
-                domain_specialty=mem_user.domain_specialty,
-            ),
+            user=_mem_user_to_read(mem_user),
             auth_provider=mem_sess.auth_provider,  # type: ignore[arg-type]
             created_at=mem_sess.created_at,
             expires_at=effective_expires_at,
@@ -1248,12 +1501,22 @@ def revoke_session_token(raw_token: str | None) -> tuple[UUID, datetime]:
     db = _open_db_session(settings)
     if db is not None:
         try:
-            db.execute(
-                update(UserSession)
-                .where(UserSession.token_hash == token_hash, UserSession.revoked_at.is_(None))
-                .values(revoked_at=now)
-            )
-            db.commit()
+            sess_row = db.execute(
+                select(UserSession).where(
+                    UserSession.token_hash == token_hash,
+                    UserSession.revoked_at.is_(None),
+                )
+            ).scalar_one_or_none()
+            if sess_row is not None:
+                delta = _credit_admin_work_delta(
+                    sess_row.last_seen_at or sess_row.created_at,
+                    now,
+                    active_session.user.role,
+                )
+                sess_row.worked_seconds = int(sess_row.worked_seconds or 0) + delta
+                sess_row.last_seen_at = now
+                sess_row.revoked_at = now
+                db.commit()
             _record_audit_log(
                 db=db,
                 actor_id=active_session.user.id,
@@ -1277,6 +1540,13 @@ def revoke_session_token(raw_token: str | None) -> tuple[UUID, datetime]:
     with _memory_store.lock:
         mem_sess = _memory_store.sessions_by_hash.get(token_hash)
         if mem_sess is not None:
+            delta = _credit_admin_work_delta(
+                mem_sess.last_seen_at or mem_sess.created_at,
+                now,
+                active_session.user.role,
+            )
+            mem_sess.worked_seconds += delta
+            mem_sess.last_seen_at = now
             mem_sess.revoked_at = now
     _record_audit_log(
         db=None,
@@ -1415,6 +1685,9 @@ async def exchange_oauth_callback(
     code: str,
     state: str,
     cookie_state: str | None,
+    *,
+    client_ip: str | None = None,
+    user_agent: str | None = None,
 ) -> tuple[str, SessionInfoResponse]:
     """Validate PKCE state, exchange OAuth code for verified email, and issue session."""
     settings = get_settings()
@@ -1475,7 +1748,13 @@ async def exchange_oauth_callback(
                 detail="Google account email is missing or unverified.",
             )
         full_name = profile.get("name")
-        return create_user_session(email=email, auth_provider="GOOGLE", full_name=full_name)
+        return create_user_session(
+            email=email,
+            auth_provider="GOOGLE",
+            full_name=full_name,
+            client_ip=client_ip,
+            user_agent=user_agent,
+        )
 
     # Microsoft Entra ID
     if not _is_microsoft_oauth_configured(settings):
@@ -1519,7 +1798,13 @@ async def exchange_oauth_callback(
             detail="Microsoft account did not return an email address.",
         )
     full_name = profile.get("displayName")
-    return create_user_session(email=email, auth_provider="MICROSOFT", full_name=full_name)
+    return create_user_session(
+        email=email,
+        auth_provider="MICROSOFT",
+        full_name=full_name,
+        client_ip=client_ip,
+        user_agent=user_agent,
+    )
 
 
 def invite_or_update_standard_user(
@@ -1780,6 +2065,11 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
             if row is not None:
                 sess, user = row
                 if sess.revoked_at is None:
+                    delta = _credit_admin_work_delta(
+                        sess.last_seen_at or sess.created_at, now, user.role
+                    )
+                    sess.worked_seconds = int(sess.worked_seconds or 0) + delta
+                    sess.last_seen_at = now
                     sess.revoked_at = now
                     db.commit()
                 ttl_hours = (
@@ -1812,11 +2102,16 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
     with _memory_store.lock:
         for sess in _memory_store.sessions_by_hash.values():
             if sess.id == session_id:
-                if sess.revoked_at is None:
-                    sess.revoked_at = now
                 user = _memory_store.users_by_id.get(sess.user_id)
                 if user is None:
                     break
+                if sess.revoked_at is None:
+                    delta = _credit_admin_work_delta(
+                        sess.last_seen_at or sess.created_at, now, user.role
+                    )
+                    sess.worked_seconds += delta
+                    sess.last_seen_at = now
+                    sess.revoked_at = now
                 ttl_hours = (
                     settings.ADMIN_SESSION_TTL_HOURS
                     if user.role in PRIVILEGED_ROLES
@@ -1870,4 +2165,749 @@ def get_governance_status() -> GovernanceStatusResponse:
         admin_session_lock_minutes=settings.ADMIN_SESSION_LOCK_MINUTES,
         cookie_flags=f"HttpOnly; {secure_flag}SameSite=Lax (Non-Sliding)",
         active_sessions_count=active_count,
+    )
+
+
+def _session_record_fields(sess: Any) -> dict[str, Any]:
+    """Normalize DB UserSession ORM row or _MemorySession dataclass into one dict."""
+    return {
+        "id": sess.id,
+        "user_id": sess.user_id,
+        "auth_provider": sess.auth_provider,
+        "created_at": _ensure_utc(sess.created_at),
+        "expires_at": _ensure_utc(sess.expires_at),
+        "revoked_at": _ensure_utc(sess.revoked_at) if sess.revoked_at else None,
+        "verified_at": _ensure_utc(sess.verified_at) if sess.verified_at else None,
+        "last_seen_at": _ensure_utc(sess.last_seen_at) if sess.last_seen_at else None,
+        "current_route": getattr(sess, "current_route", None),
+        "current_activity": getattr(sess, "current_activity", None),
+        "worked_seconds": int(getattr(sess, "worked_seconds", 0) or 0),
+        "client_ip": getattr(sess, "client_ip", None),
+        "user_agent": getattr(sess, "user_agent", None),
+    }
+
+
+def _build_user_session_summary(
+    rec: dict[str, Any],
+    *,
+    role: str,
+    settings: Settings,
+    now: datetime,
+    current_session_id: UUID,
+) -> UserSessionSummaryRead:
+    effective_exp = _effective_session_expiry(rec["created_at"], rec["expires_at"], role, settings)
+    ttl_hours = (
+        settings.ADMIN_SESSION_TTL_HOURS
+        if role in PRIVILEGED_ROLES
+        else settings.USER_SESSION_TTL_HOURS
+    )
+    is_inactive = rec["revoked_at"] is not None or now >= effective_exp
+    rem = 0 if is_inactive else max(0, int((effective_exp - now).total_seconds()))
+    lock_at = compute_session_lock_at(role, rec["verified_at"] or rec["created_at"], effective_exp)
+    lock_rem = 0 if is_inactive else max(0, int((lock_at - now).total_seconds()))
+    is_locked = (not is_inactive) and (now >= lock_at)
+
+    return UserSessionSummaryRead(
+        session_id=rec["id"],
+        auth_provider=rec["auth_provider"],
+        created_at=rec["created_at"],
+        expires_at=effective_exp,
+        last_seen_at=rec["last_seen_at"],
+        current_route=rec["current_route"],
+        current_activity=rec["current_activity"],
+        client_ip=rec["client_ip"],
+        user_agent=rec["user_agent"],
+        device_summary=summarize_user_agent(rec["user_agent"]),
+        ttl_policy_hours=ttl_hours,
+        remaining_seconds=rem,
+        lock_policy_minutes=session_lock_minutes(role),
+        lock_remaining_seconds=lock_rem,
+        is_locked=is_locked,
+        is_revoked=is_inactive,
+        revoked_at=rec["revoked_at"],
+        is_current=rec["id"] == current_session_id,
+    )
+
+
+def _fetch_user_session_records(
+    user_id: UUID,
+    settings: Settings,
+) -> list[dict[str, Any]]:
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            rows = db.execute(
+                select(UserSession)
+                .where(UserSession.user_id == user_id)
+                .order_by(UserSession.created_at.desc())
+            ).scalars().all()
+            return [_session_record_fields(r) for r in rows]
+        except SQLAlchemyError:
+            pass
+        finally:
+            db.close()
+
+    with _memory_store.lock:
+        rows = [
+            _session_record_fields(s)
+            for s in _memory_store.sessions_by_hash.values()
+            if s.user_id == user_id
+        ]
+    rows.sort(key=lambda item: item["created_at"], reverse=True)
+    return rows
+
+
+def update_account_settings(
+    user_id: UUID,
+    payload: AccountSettingsUpdatePayload,
+) -> tuple[AuthenticatedUserRead, list[str]]:
+    """Allow an authenticated user to update their own display name & preferences (never role)."""
+    settings = get_settings()
+    changes: list[str] = []
+
+    def _apply_to_obj(obj: Any, *, record_changes: bool = True) -> None:
+        nonlocal changes
+        if payload.full_name is not None and payload.full_name != obj.full_name:
+            old_name = obj.full_name
+            obj.full_name = payload.full_name
+            if record_changes:
+                changes.append(f"name '{old_name}' -> '{payload.full_name}'")
+        if payload.sound_enabled is not None and payload.sound_enabled != obj.sound_enabled:
+            obj.sound_enabled = payload.sound_enabled
+            if record_changes:
+                changes.append(f"sound_enabled={payload.sound_enabled}")
+        if payload.email_login_alerts is not None and payload.email_login_alerts != obj.email_login_alerts:
+            obj.email_login_alerts = payload.email_login_alerts
+            if record_changes:
+                changes.append(f"email_login_alerts={payload.email_login_alerts}")
+        if payload.email_task_alerts is not None and payload.email_task_alerts != obj.email_task_alerts:
+            obj.email_task_alerts = payload.email_task_alerts
+            if record_changes:
+                changes.append(f"email_task_alerts={payload.email_task_alerts}")
+        if (
+            payload.admin_presence_banners is not None
+            and payload.admin_presence_banners != obj.admin_presence_banners
+        ):
+            obj.admin_presence_banners = payload.admin_presence_banners
+            if record_changes:
+                changes.append(f"admin_presence_banners={payload.admin_presence_banners}")
+
+    updated_user: AuthenticatedUserRead | None = None
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
+            if user is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+            _apply_to_obj(user, record_changes=True)
+            db.commit()
+            db.refresh(user)
+            updated_user = AuthenticatedUserRead.model_validate(user)
+            if changes:
+                _record_audit_log(
+                    db=db,
+                    actor_id=user.id,
+                    actor_role=user.role,
+                    action="ACCOUNT_SETTINGS_UPDATED",
+                    target_type="user",
+                    target_id=str(user.id)[:40],
+                    summary=f"Updated own account settings ({', '.join(changes)}).",
+                )
+        except SQLAlchemyError as exc:
+            db.rollback()
+            if not _is_dev_environment(settings):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to save account settings.",
+                ) from exc
+        finally:
+            db.close()
+
+    with _memory_store.lock:
+        mem_user = _memory_store.users_by_id.get(user_id)
+        if mem_user is not None:
+            _apply_to_obj(mem_user, record_changes=(updated_user is None))
+            if updated_user is None:
+                updated_user = _mem_user_to_read(mem_user)
+        elif updated_user is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+
+    if db is None and changes and updated_user is not None:
+        _record_audit_log(
+            db=None,
+            actor_id=updated_user.id,
+            actor_role=updated_user.role,
+            action="ACCOUNT_SETTINGS_UPDATED",
+            target_type="user",
+            target_id=str(updated_user.id)[:40],
+            summary=f"Updated own account settings ({', '.join(changes)}).",
+        )
+
+    assert updated_user is not None
+    return updated_user, changes
+
+
+def list_user_sessions(
+    user_id: UUID,
+    current_session_id: UUID,
+    role: str,
+) -> list[UserSessionSummaryRead]:
+    """List login sessions scoped strictly to the authenticated user."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    records = _fetch_user_session_records(user_id, settings)
+    return [
+        _build_user_session_summary(
+            rec,
+            role=role,
+            settings=settings,
+            now=now,
+            current_session_id=current_session_id,
+        )
+        for rec in records
+    ]
+
+
+def revoke_own_session(
+    caller: SessionInfoResponse,
+    target_session_id: UUID,
+) -> tuple[UserSessionSummaryRead, bool]:
+    """Revoke one of the caller's own sessions; reject cross-user attempts with 403."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    is_current = target_session_id == caller.session_id
+
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            sess = db.execute(
+                select(UserSession).where(UserSession.id == target_session_id)
+            ).scalar_one_or_none()
+            if sess is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Target session not found.",
+                )
+            if sess.user_id != caller.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Cannot revoke another user's session.",
+                )
+            if sess.revoked_at is None:
+                delta = _credit_admin_work_delta(
+                    sess.last_seen_at or sess.created_at, now, caller.user.role
+                )
+                sess.worked_seconds = int(sess.worked_seconds or 0) + delta
+                sess.last_seen_at = now
+                sess.revoked_at = now
+                db.commit()
+                db.refresh(sess)
+            summary = _build_user_session_summary(
+                _session_record_fields(sess),
+                role=caller.user.role,
+                settings=settings,
+                now=now,
+                current_session_id=caller.session_id,
+            )
+            _record_audit_log(
+                db=db,
+                actor_id=caller.user.id,
+                actor_role=caller.user.role,
+                action="AUTH_SESSION_SELF_REVOKED",
+                target_type="user_session",
+                target_id=str(target_session_id)[:40],
+                summary="User revoked own session from Account & Session Tracker.",
+            )
+            return summary, is_current
+        except SQLAlchemyError as exc:
+            db.rollback()
+            if not _is_dev_environment(settings):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to revoke session.",
+                ) from exc
+        finally:
+            db.close()
+
+    with _memory_store.lock:
+        target_mem = next(
+            (s for s in _memory_store.sessions_by_hash.values() if s.id == target_session_id),
+            None,
+        )
+        if target_mem is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Target session not found.",
+            )
+        if target_mem.user_id != caller.user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot revoke another user's session.",
+            )
+        if target_mem.revoked_at is None:
+            delta = _credit_admin_work_delta(
+                target_mem.last_seen_at or target_mem.created_at, now, caller.user.role
+            )
+            target_mem.worked_seconds += delta
+            target_mem.last_seen_at = now
+            target_mem.revoked_at = now
+        summary = _build_user_session_summary(
+            _session_record_fields(target_mem),
+            role=caller.user.role,
+            settings=settings,
+            now=now,
+            current_session_id=caller.session_id,
+        )
+    _record_audit_log(
+        db=None,
+        actor_id=caller.user.id,
+        actor_role=caller.user.role,
+        action="AUTH_SESSION_SELF_REVOKED",
+        target_type="user_session",
+        target_id=str(target_session_id)[:40],
+        summary="User revoked own session from Account & Session Tracker.",
+    )
+    return summary, is_current
+
+
+def record_presence_heartbeat(
+    caller: SessionInfoResponse,
+    current_route: str,
+    current_activity: str | None = None,
+) -> PresenceHeartbeatResponse:
+    """Update live route/activity and accumulate bounded admin work-time seconds."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    clean_route, clean_activity = sanitize_route_and_activity(current_route, current_activity)
+    total_worked = 0
+
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            sess = db.execute(
+                select(UserSession).where(UserSession.id == caller.session_id)
+            ).scalar_one_or_none()
+            if sess is not None and sess.revoked_at is None:
+                delta = _credit_admin_work_delta(
+                    sess.last_seen_at or sess.created_at, now, caller.user.role
+                )
+                sess.worked_seconds = int(sess.worked_seconds or 0) + delta
+                sess.last_seen_at = now
+                sess.current_route = clean_route
+                sess.current_activity = clean_activity
+                db.commit()
+                total_worked = int(sess.worked_seconds or 0)
+                return PresenceHeartbeatResponse(
+                    ok=True,
+                    last_seen_at=now,
+                    current_route=clean_route,
+                    current_activity=clean_activity,
+                    worked_seconds=total_worked,
+                )
+        except SQLAlchemyError as exc:
+            db.rollback()
+            if not _is_dev_environment(settings):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to record presence heartbeat.",
+                ) from exc
+        finally:
+            db.close()
+
+    with _memory_store.lock:
+        mem_sess = next(
+            (s for s in _memory_store.sessions_by_hash.values() if s.id == caller.session_id),
+            None,
+        )
+        if mem_sess is not None and mem_sess.revoked_at is None:
+            delta = _credit_admin_work_delta(
+                mem_sess.last_seen_at or mem_sess.created_at, now, caller.user.role
+            )
+            mem_sess.worked_seconds += delta
+            mem_sess.last_seen_at = now
+            mem_sess.current_route = clean_route
+            mem_sess.current_activity = clean_activity
+            total_worked = mem_sess.worked_seconds
+
+    return PresenceHeartbeatResponse(
+        ok=True,
+        last_seen_at=now,
+        current_route=clean_route,
+        current_activity=clean_activity,
+        worked_seconds=total_worked,
+    )
+
+
+def _effective_worked_seconds(rec: dict[str, Any], role: str, now: datetime) -> int:
+    stored = int(rec.get("worked_seconds", 0) or 0)
+    if rec["revoked_at"] is None and role in PRIVILEGED_ROLES:
+        pending = _credit_admin_work_delta(rec["last_seen_at"] or rec["created_at"], now, role)
+        return stored + pending
+    return stored
+
+
+def get_admin_work_time(caller: SessionInfoResponse) -> AdminWorkTimeResponse:
+    """Compute cumulative & per-day active work hours strictly for caller's own admin profile."""
+    if caller.user.role not in PRIVILEGED_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Work-time tracker is restricted to ADMIN and SUPER_ADMIN accounts.",
+        )
+
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    today_wat = now.astimezone(WAT_TZ).date()
+    seven_days_ago = today_wat - timedelta(days=6)
+    records = _fetch_user_session_records(caller.user.id, settings)
+
+    current_sec = 0
+    today_sec = 0
+    week_sec = 0
+    total_sec = 0
+    active_count = 0
+    latest_route: str | None = None
+    latest_seen: datetime | None = None
+    daily_buckets: dict[str, dict[str, int]] = defaultdict(lambda: {"seconds": 0, "count": 0})
+
+    for rec in records:
+        sec = _effective_worked_seconds(rec, caller.user.role, now)
+        total_sec += sec
+        effective_exp = _effective_session_expiry(
+            rec["created_at"], rec["expires_at"], caller.user.role, settings
+        )
+        if rec["revoked_at"] is None and now < effective_exp:
+            active_count += 1
+        if rec["id"] == caller.session_id:
+            current_sec = sec
+            latest_route = rec["current_route"] or latest_route
+            latest_seen = rec["last_seen_at"] or latest_seen
+
+        if latest_seen is None and rec["last_seen_at"] is not None:
+            latest_seen = rec["last_seen_at"]
+            latest_route = rec["current_route"]
+
+        session_day = (rec["last_seen_at"] or rec["created_at"]).astimezone(WAT_TZ).date()
+        day_iso = session_day.isoformat()
+        daily_buckets[day_iso]["seconds"] += sec
+        daily_buckets[day_iso]["count"] += 1
+        if session_day == today_wat:
+            today_sec += sec
+        if session_day >= seven_days_ago:
+            week_sec += sec
+
+    daily_hours = [
+        DailyWorkHoursRead(
+            date=day_str,
+            worked_seconds=vals["seconds"],
+            worked_hours=round(vals["seconds"] / 3600.0, 2),
+            session_count=vals["count"],
+        )
+        for day_str, vals in sorted(daily_buckets.items(), reverse=True)
+    ]
+
+    return AdminWorkTimeResponse(
+        user_id=caller.user.id,
+        current_session_seconds=current_sec,
+        today_seconds=today_sec,
+        last_7_days_seconds=week_sec,
+        total_seconds=total_sec,
+        today_hours=round(today_sec / 3600.0, 2),
+        last_7_days_hours=round(week_sec / 3600.0, 2),
+        total_hours=round(total_sec / 3600.0, 2),
+        active_sessions_count=active_count,
+        tracked_sessions_count=len(records),
+        current_route=latest_route,
+        last_seen_at=latest_seen,
+        daily_hours=daily_hours,
+    )
+
+
+def list_admin_presence_records(
+    caller: SessionInfoResponse,
+    recent_audit_logs: list[AuditLogRead],
+) -> AdminPresenceOverviewResponse:
+    """Return online badges, active module movement & flow for all Admins/Super-Admins.
+
+    Strictly omits private worked_seconds / hours for other accounts.
+    """
+    if caller.user.role not in PRIVILEGED_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin presence board is restricted to ADMIN and SUPER_ADMIN.",
+        )
+
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    directory_admins = [u for u in list_directory_users() if u.role in PRIVILEGED_ROLES]
+    admin_ids = {u.id for u in directory_admins}
+
+    # Fetch sessions across privileged users
+    sessions_by_user: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    db = _open_db_session(settings)
+    used_db = False
+    if db is not None:
+        try:
+            if admin_ids:
+                rows = db.execute(
+                    select(UserSession)
+                    .where(UserSession.user_id.in_(admin_ids))
+                    .order_by(UserSession.created_at.desc())
+                ).scalars().all()
+                for row in rows:
+                    sessions_by_user[row.user_id].append(_session_record_fields(row))
+            used_db = True
+        except SQLAlchemyError:
+            pass
+        finally:
+            db.close()
+
+    if not used_db:
+        with _memory_store.lock:
+            for s in _memory_store.sessions_by_hash.values():
+                if s.user_id in admin_ids:
+                    sessions_by_user[s.user_id].append(_session_record_fields(s))
+
+    # Map audit actions per admin
+    movements_by_admin: dict[UUID, list[AdminMovementRead]] = defaultdict(list)
+    recent_flow: list[AdminMovementRead] = []
+    for entry in recent_audit_logs:
+        item = AdminMovementRead(
+            action=entry.action,
+            target_type=entry.target_type,
+            target_id=entry.target_id,
+            summary=entry.summary,
+            created_at=entry.created_at,
+            actor_name=entry.actor_name,
+            actor_role=entry.actor_role,
+        )
+        if entry.actor_id in admin_ids and len(movements_by_admin[entry.actor_id]) < 4:
+            movements_by_admin[entry.actor_id].append(item)
+        if len(recent_flow) < 12:
+            recent_flow.append(item)
+
+    members: list[AdminPresenceMemberRead] = []
+    online_count = 0
+    locked_count = 0
+
+    for admin in directory_admins:
+        recs = sorted(
+            sessions_by_user.get(admin.id, []),
+            key=lambda r: r["last_seen_at"] or r["created_at"],
+            reverse=True,
+        )
+        active_recs = []
+        unlocked_recent = None
+        locked_active = None
+        latest_seen = recs[0]["last_seen_at"] or recs[0]["created_at"] if recs else None
+        latest_route = recs[0]["current_route"] if recs else None
+        latest_activity = recs[0]["current_activity"] if recs else None
+
+        for rec in recs:
+            eff_exp = _effective_session_expiry(rec["created_at"], rec["expires_at"], admin.role, settings)
+            if rec["revoked_at"] is not None or now >= eff_exp:
+                continue
+            active_recs.append(rec)
+            lock_at = compute_session_lock_at(admin.role, rec["verified_at"] or rec["created_at"], eff_exp)
+            seen_ts = rec["last_seen_at"] or rec["created_at"]
+            if now >= lock_at:
+                if locked_active is None:
+                    locked_active = rec
+            elif (now - seen_ts).total_seconds() <= ONLINE_PRESENCE_WINDOW_SECONDS:
+                if unlocked_recent is None:
+                    unlocked_recent = rec
+
+        if unlocked_recent is not None:
+            member_status: Literal["online", "locked", "offline"] = "online"
+            latest_seen = unlocked_recent["last_seen_at"] or unlocked_recent["created_at"]
+            latest_route = unlocked_recent["current_route"] or "/dashboard"
+            latest_activity = unlocked_recent["current_activity"] or "Active in portal"
+            online_count += 1
+        elif locked_active is not None:
+            member_status = "locked"
+            latest_seen = locked_active["last_seen_at"] or locked_active["created_at"]
+            latest_route = locked_active["current_route"]
+            latest_activity = "Locked — awaiting Cloudflare Turnstile check"
+            locked_count += 1
+        else:
+            member_status = "offline"
+
+        members.append(
+            AdminPresenceMemberRead(
+                user_id=admin.id,
+                full_name=admin.full_name,
+                email=admin.email,
+                role=admin.role,  # type: ignore[arg-type]
+                domain_specialty=admin.domain_specialty,
+                status=member_status,
+                is_online=member_status == "online",
+                is_self=admin.id == caller.user.id,
+                current_route=latest_route,
+                current_activity=latest_activity,
+                last_seen_at=latest_seen,
+                active_sessions=len(active_recs),
+                recent_movements=movements_by_admin.get(admin.id, []),
+            )
+        )
+
+    members.sort(
+        key=lambda m: (
+            0 if m.status == "online" else 1 if m.status == "locked" else 2,
+            0 if m.is_self else 1,
+            m.full_name,
+        )
+    )
+
+    # Compute 10x7 activity heatmap (70 cells) from last 10 days x 7 blocks + active sessions
+    heatmap = [0] * 70
+    for rec_list in sessions_by_user.values():
+        for rec in rec_list:
+            seen_dt = rec["last_seen_at"] or rec["created_at"]
+            days_ago = (now.astimezone(WAT_TZ).date() - seen_dt.astimezone(WAT_TZ).date()).days
+            if 0 <= days_ago < 10:
+                col = 9 - days_ago
+                row = min(6, seen_dt.astimezone(WAT_TZ).hour // 4)
+                idx = row * 10 + col
+                heatmap[idx] = min(3, heatmap[idx] + 1)
+    for movement in recent_flow:
+        days_ago = (now.astimezone(WAT_TZ).date() - _ensure_utc(movement.created_at).astimezone(WAT_TZ).date()).days
+        if 0 <= days_ago < 10:
+            col = 9 - days_ago
+            row = min(6, _ensure_utc(movement.created_at).astimezone(WAT_TZ).hour // 4)
+            idx = row * 10 + col
+            heatmap[idx] = min(3, max(1, heatmap[idx] + 1))
+
+    # Recent admin login/logout corner banner events (last 15 minutes, newest first)
+    banner_events: list[AdminPresenceBannerEventRead] = []
+    admin_map = {a.id: a for a in directory_admins}
+    all_user_sessions = [rec for recs in sessions_by_user.values() for rec in recs]
+    all_user_sessions.sort(
+        key=lambda r: r["revoked_at"] or r["created_at"],
+        reverse=True,
+    )
+    cutoff = now - timedelta(minutes=15)
+    for rec in all_user_sessions:
+        admin = admin_map.get(rec["user_id"])
+        if admin is None:
+            continue
+        if rec["revoked_at"] is not None and rec["revoked_at"] >= cutoff:
+            banner_events.append(
+                AdminPresenceBannerEventRead(
+                    event_id=f"logout:{rec['id']}",
+                    admin_id=admin.id,
+                    admin_name=admin.full_name,
+                    admin_role=admin.role,  # type: ignore[arg-type]
+                    event_type="logout",
+                    auth_provider=rec["auth_provider"],
+                    occurred_at=rec["revoked_at"],
+                )
+            )
+        if rec["created_at"] >= cutoff:
+            banner_events.append(
+                AdminPresenceBannerEventRead(
+                    event_id=f"login:{rec['id']}",
+                    admin_id=admin.id,
+                    admin_name=admin.full_name,
+                    admin_role=admin.role,  # type: ignore[arg-type]
+                    event_type="login",
+                    auth_provider=rec["auth_provider"],
+                    occurred_at=rec["created_at"],
+                )
+            )
+    banner_events.sort(key=lambda e: e.occurred_at, reverse=True)
+
+    return AdminPresenceOverviewResponse(
+        online_count=online_count,
+        locked_count=locked_count,
+        total_admins=len(members),
+        admins=members,
+        activity_heatmap=heatmap,
+        recent_flow=recent_flow,
+        recent_auth_events=banner_events[:10],
+    )
+
+
+def get_admin_attendance_log(
+    caller: SessionInfoResponse,
+    recent_audit_logs: list[AuditLogRead],
+) -> AdminAttendanceResponse:
+    """Return private attendance log (login/logout, duration, actions) for caller ONLY."""
+    if caller.user.role not in PRIVILEGED_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin attendance ledger is restricted to ADMIN and SUPER_ADMIN.",
+        )
+
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    records = _fetch_user_session_records(caller.user.id, settings)
+    caller_logs = [log for log in recent_audit_logs if log.actor_id == caller.user.id]
+
+    entries: list[AdminAttendanceEntryRead] = []
+    total_worked = 0
+
+    for rec in records:
+        eff_exp = _effective_session_expiry(
+            rec["created_at"], rec["expires_at"], caller.user.role, settings
+        )
+        lock_at = compute_session_lock_at(
+            caller.user.role, rec["verified_at"] or rec["created_at"], eff_exp
+        )
+        if rec["revoked_at"] is not None:
+            session_status: Literal["active", "locked", "logged_out", "expired"] = "logged_out"
+            end_ts = rec["revoked_at"]
+        elif now >= eff_exp:
+            session_status = "expired"
+            end_ts = eff_exp
+        elif now >= lock_at:
+            session_status = "locked"
+            end_ts = now
+        else:
+            session_status = "active"
+            end_ts = now
+
+        worked_sec = _effective_worked_seconds(rec, caller.user.role, now)
+        total_worked += worked_sec
+        wall_sec = max(0, int((end_ts - rec["created_at"]).total_seconds()))
+
+        window_end = end_ts + timedelta(seconds=5)
+        matched_actions = [
+            AdminMovementRead(
+                action=log.action,
+                target_type=log.target_type,
+                target_id=log.target_id,
+                summary=log.summary,
+                created_at=log.created_at,
+                actor_name=log.actor_name,
+                actor_role=log.actor_role,
+            )
+            for log in caller_logs
+            if rec["created_at"] - timedelta(seconds=2) <= _ensure_utc(log.created_at) <= window_end
+        ][:6]
+
+        entries.append(
+            AdminAttendanceEntryRead(
+                session_id=rec["id"],
+                auth_provider=rec["auth_provider"],
+                login_at=rec["created_at"],
+                logout_at=rec["revoked_at"] or (eff_exp if session_status == "expired" else None),
+                last_seen_at=rec["last_seen_at"],
+                status=session_status,
+                worked_seconds=worked_sec,
+                worked_hours=round(worked_sec / 3600.0, 2),
+                wall_duration_seconds=wall_sec,
+                device_summary=summarize_user_agent(rec["user_agent"]),
+                client_ip=rec["client_ip"],
+                current_route=rec["current_route"],
+                key_actions=matched_actions,
+            )
+        )
+
+    return AdminAttendanceResponse(
+        admin_id=caller.user.id,
+        admin_name=caller.user.full_name,
+        admin_role=caller.user.role,  # type: ignore[arg-type]
+        total_sessions=len(entries),
+        total_worked_seconds=total_worked,
+        total_worked_hours=round(total_worked / 3600.0, 2),
+        entries=entries,
     )
