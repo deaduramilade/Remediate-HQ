@@ -46,9 +46,7 @@ export function AssuranceDisclaimerFooter() {
               </div>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              Deterministic NIST CSF 2.0 evidence governance, independent operating testing,
-              Segregation of Duties enforcement, and closed-loop CAPA remediation for GRC208
-              Capstone Group 2.
+              NIST CSF 2.0 control evidence, independent testing, and CAPA workspace for GRC208 Group 2.
             </p>
             <div className="flex flex-wrap gap-1.5 font-mono text-[10px] font-medium">
               <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-300">
