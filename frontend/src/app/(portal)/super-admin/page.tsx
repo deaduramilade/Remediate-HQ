@@ -174,10 +174,14 @@ export default function SuperAdminPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
-                <p className="text-slate-500">Session TTL Policy</p>
-                <p className="mt-1.5 font-mono font-semibold">
+                <p className="text-slate-500">Session Lock &amp; TTL Policy</p>
+                <p className="mt-1.5 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {governance.standard_user_session_lock_minutes ?? 20}m User /{" "}
+                  {governance.admin_session_lock_minutes ?? 30}m Admin Lock
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   {governance.standard_user_session_ttl_hours}h User /{" "}
-                  {governance.admin_session_ttl_hours}h Admin
+                  {governance.admin_session_ttl_hours}h Admin absolute cap
                 </p>
               </div>
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
@@ -290,12 +294,20 @@ export default function SuperAdminPage() {
                         {s.user_email} · {s.user_role}
                       </div>
                       <div className="mt-1 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
-                        {s.auth_provider} · {s.ttl_policy_hours}h ({Math.floor(s.remaining_seconds / 60)}m left)
+                        {s.auth_provider} · {s.lock_policy_minutes ?? 20}m lock (
+                        {Math.floor((s.lock_remaining_seconds ?? 0) / 60)}m left) ·{" "}
+                        {s.ttl_policy_hours}h cap ({Math.floor(s.remaining_seconds / 60)}m left)
                       </div>
                     </td>
                     <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">{s.auth_provider}</td>
                     <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">
-                      {s.ttl_policy_hours}h ({Math.floor(s.remaining_seconds / 60)}m left)
+                      <div>
+                        {s.lock_policy_minutes ?? 20}m lock (
+                        {Math.floor((s.lock_remaining_seconds ?? 0) / 60)}m left)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {s.ttl_policy_hours}h cap ({Math.floor(s.remaining_seconds / 60)}m left)
+                      </div>
                     </td>
                     <td className="px-3 py-3 sm:px-5">
                       <StatusPill value={s.is_revoked ? "Rejected" : "Accepted"} className="hidden" />
@@ -303,10 +315,16 @@ export default function SuperAdminPage() {
                         className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
                           s.is_revoked
                             ? "border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
-                            : "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                            : s.is_locked
+                              ? "border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                              : "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
                         }`}
                       >
-                        {s.is_revoked ? "Revoked / Expired" : "Active"}
+                        {s.is_revoked
+                          ? "Revoked / Expired"
+                          : s.is_locked
+                            ? "Locked (Turnstile)"
+                            : "Active"}
                       </span>
                     </td>
                     <td className="px-3 py-3 sm:px-5">

@@ -23,8 +23,13 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   auth_provider VARCHAR(30) NOT NULL CHECK (auth_provider IN ('EMAIL_OTP', 'GOOGLE', 'MICROSOFT')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ
+  revoked_at TIMESTAMPTZ,
+  -- Last Cloudflare Turnstile check (sign-in or resume); session locks after 20m (user) / 30m (admin)
+  verified_at TIMESTAMPTZ
 );
+
+-- Idempotent upgrade for databases created before the Turnstile session lock
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
 
 -- 3. PASSWORDLESS EMAIL OTP TOKENS
 CREATE TABLE IF NOT EXISTS otp_tokens (

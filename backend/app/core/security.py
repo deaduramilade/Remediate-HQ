@@ -55,6 +55,33 @@ def compute_session_expiry(role: str, created_at: datetime | None = None) -> dat
     return base_time + timedelta(hours=ttl_hours)
 
 
+def session_lock_minutes(role: str) -> int:
+    """Return the Cloudflare Turnstile step-up lock window for a role.
+
+    - ADMIN / SUPER_ADMIN: 30 minutes (default)
+    - Standard users: 20 minutes (default)
+    """
+    settings = get_settings()
+    return (
+        settings.ADMIN_SESSION_LOCK_MINUTES
+        if role in PRIVILEGED_ROLES
+        else settings.USER_SESSION_LOCK_MINUTES
+    )
+
+
+def compute_session_lock_at(
+    role: str,
+    verified_at: datetime,
+    absolute_expires_at: datetime,
+) -> datetime:
+    """Compute when a session locks, never later than its absolute non-sliding expiry."""
+    if verified_at.tzinfo is None:
+        verified_at = verified_at.replace(tzinfo=timezone.utc)
+    if absolute_expires_at.tzinfo is None:
+        absolute_expires_at = absolute_expires_at.replace(tzinfo=timezone.utc)
+    return min(absolute_expires_at, verified_at + timedelta(minutes=session_lock_minutes(role)))
+
+
 def validate_https_evidence_url(raw_url: str) -> str:
     """Enforce strict `https://` protocol validation for external evidence links.
 

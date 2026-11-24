@@ -45,11 +45,14 @@ RemediateHQ does **not** sell user data, display third-party advertisements, or 
 - **Minimal Profile Footprint & Zero Tracking SDKs:** Only work email, full name, RBAC role, domain specialty, and GRC artifacts are stored; RemediateHQ makes zero calls to advertising brokers, third-party analytics SDKs, or external consumer trackers.
 - **Cryptographic Credential Minimization:** Passwordless Email OTP codes are salted with `OTP_PEPPER_SECRET` via `HMAC-SHA256` and invalidated after single use; `POST /api/auth/otp/request` returns masked email strings (`ad***r@paybridge.ng`); and `rhq_session` cookies hold opaque SHA-256-indexed identifiers.
 - **Private Attachment Isolation:** Uploaded evidence attachments are sanitized against path traversal, validated for safe extensions/MIME types and size limits, and stored outside public web roots (`PRIVATE_STORAGE_DIR` or private S3/Cloudflare R2 buckets) accessible only via RBAC-verified signed URLs (`SIGNED_URL_TTL_SECONDS`).
-- **Immutable History:** Prior evidence versions, rejection reasons, and `audit_logs` rows are retained monotonically to preserve audit integrity. Production operators must establish formal NDPA retention schedules and legal-hold rules in [DATA_GOVERNANCE.md](../security-and-compliance/DATA_GOVERNANCE.md).
+- **Immutable History:** Prior evidence versions, rejection reasons, and `audit_logs` rows are retained monotonically to preserve audit integrity. Production operators must establish formal NDPA retention schedules and legal-hold rules in [DATA_GOVERNANCE.md](../security-and-compliance/DATA_GOVERNANCE.md) and follow [BREACH_AND_DSAR_POLICY.md](./BREACH_AND_DSAR_POLICY.md) & [SUBPROCESSORS_AND_DPA.md](./SUBPROCESSORS_AND_DPA.md).
 - **Human Accountability:** Control effectiveness (`Effective` vs. `Ineffective`) is determined exclusively by authorized independent human reviewers executing documented tests—never automatically inferred from file uploads.
 
 ---
 
-## 5. Individual Rights & Inquiries
+## 5. Individual Rights, Breach Reporting & Inquiries
 
-Under the NDPA 2023 (or equivalent applicable frameworks), authorized individuals in a live deployment retain rights of access, rectification of inaccurate profile records (while preserving immutable audit logs), restriction, objection, and supervisory complaint via the Nigeria Data Protection Commission (NDPC). For the GRC208 Capstone repository (`deaduramilade/Remediate-HQ`), inquiries may be directed to the Group 2 project maintainers and Course Sponsor listed in [charter.md](../../charter.md).
+Under the NDPA 2023 (or equivalent applicable frameworks), authorized individuals in a live deployment retain rights of access, rectification of inaccurate profile records (while preserving immutable audit logs via pseudonymization as defined in [BREACH_AND_DSAR_POLICY.md](./BREACH_AND_DSAR_POLICY.md)), restriction, objection, and supervisory complaint via the Nigeria Data Protection Commission (NDPC).
+
+- **Capstone Evaluation Inquiries:** Directed to the Group 2 project maintainers and Course Sponsor listed in [charter.md](../../charter.md) or [README.md](../../README.md).
+- **Production Deployment Contact (Required Before Go-Live):** Deploying organizations must replace `privacy@<your-production-domain>` and appoint a named Data Protection Officer (DPO) before processing real personal data.

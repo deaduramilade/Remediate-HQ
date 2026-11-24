@@ -61,6 +61,7 @@ flowchart LR
 4. **Strict Non-Sliding Session Governance (Clamped to Current Role):**
    - **Standard Users** (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`): **24 hours max** (`created_at + 24h`).
    - **Admins &amp; Super-Admins** (`ADMIN`, `SUPER_ADMIN`): **12 hours strict** (`created_at + 12h`), with automatic session revocation on role elevation and active TTL clamping (`_effective_session_expiry`) so a privileged session can never display or exceed 12h.
+   - **Cloudflare Turnstile Session Lock:** every session locks after **20 minutes** (Standard Users) or **30 minutes** (Admins &amp; Super-Admins) from sign-in or its last check. Protected APIs then return `423 Locked` until the same session passes a fresh Cloudflare Turnstile challenge (`POST /api/auth/session/resume`). Resuming never extends the 24h / 12h absolute cap, and revoked or expired sessions cannot be resumed.
 5. **Cloudflare Edge, Multi-Modal Auth &amp; Fail-Closed Config:** Protected by Cloudflare WAF &amp; Turnstile verification prior to dispatching 6-digit Passwordless Email OTPs (`10m` TTL, `5/15m` rate limit, 3-strike lockout) or initiating Google / Microsoft Entra ID OAuth 2.0 (PKCE `S256`) flows. Zero hardcoded secrets—all configuration loads via `.env` (never committed).
 
 ---
@@ -81,11 +82,11 @@ The synthetic **PayBridge NG** seed populates **15 NIST CSF 2.0 controls**, **25
 
 1. Open `http://localhost:3000/login`.
 2. Select a **Quick-Fill PayBridge NG Persona** (or enter an email manually):
-   - **Control Owner (`24h Max`):** `adaeze.okafor@paybridge.ng` (Adaeze Okafor)
-   - **Evidence Reviewer (`24h Max`):** `tunde.bakare@paybridge.ng` (Tunde Bakare)
-   - **Read-Only Auditor (`24h Max`):** `kemi.folarin@paybridge.ng` (Kemi Folarin)
-   - **Super-Admin (`12h Strict`):** `dolapo.johnson@paybridge.ng` (Dolapo Olayimika Johnson)
-   - **Super-Admin (`12h Strict`):** `samuel.okunribido@paybridge.ng` (Samuel Okunribido)
+   - **Control Owner (`20m lock · 24h Max`):** `adaeze.okafor@paybridge.ng` (Adaeze Okafor)
+   - **Evidence Reviewer (`20m lock · 24h Max`):** `tunde.bakare@paybridge.ng` (Tunde Bakare)
+   - **Read-Only Auditor (`20m lock · 24h Max`):** `kemi.folarin@paybridge.ng` (Kemi Folarin)
+   - **Super-Admin (`30m lock · 12h Strict`):** `dolapo.johnson@paybridge.ng` (Dolapo Olayimika Johnson)
+   - **Super-Admin (`30m lock · 12h Strict`):** `samuel.okunribido@paybridge.ng` (Samuel Okunribido)
 3. Click **Verify Dev** in the Cloudflare Turnstile development sandbox, click **Send 6-Digit Email OTP (10m TTL)**, and click **Fill Code** on the Dev Sandbox OTP banner.
 
 </details>
@@ -116,6 +117,7 @@ REMEDIATE-HQ/
 ├── storage/                   # Local private attachment directory (Git-ignored via storage/private/)
 ├── charter.md                 # Project Charter (Authoritative Scope & Governance)
 ├── GEMINI.md                  # Engineering & Security Guardrails
+├── LICENSE                    # MIT License & Warranty / Liability Terms
 ├── .env.example               # Safe non-secret environment template
 ├── .gitignore                 # Hardened ignore rules (.skills/, .env*, secrets, DBs, artifacts)
 └── README.md                  # Single authoritative repository README
@@ -163,6 +165,7 @@ From the repository root, run zero-DB validation, regression checks, and idempot
 ```bash
 PYTHONPATH=backend python -m app.db.seed --validate-only
 PYTHONPATH=backend python backend/tests/verify_session_ttl_clamp.py
+PYTHONPATH=backend python backend/tests/verify_session_turnstile_lock.py
 PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreSQL (0 duplicates on 2nd run)
 ```
 
@@ -176,7 +179,7 @@ PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreS
 | **Security &amp; Compliance** | [SECURITY_AND_AUTH.md](./docs/security-and-compliance/SECURITY_AND_AUTH.md) · [THREAT_MODEL.md](./docs/security-and-compliance/THREAT_MODEL.md) · [COMPLIANCE.md](./docs/security-and-compliance/COMPLIANCE.md) · [POLICY_PACKS.md](./docs/security-and-compliance/POLICY_PACKS.md) · [RISK_REGISTER.md](./docs/security-and-compliance/RISK_REGISTER.md) |
 | **Governance &amp; Status** | [PROJECT_STATUS.md](./docs/governance-and-project/PROJECT_STATUS.md) · [CAPSTONE_SUBMISSION_READINESS.md](./docs/governance-and-project/CAPSTONE_SUBMISSION_READINESS.md) · [GOVERNANCE.md](./docs/governance-and-project/GOVERNANCE.md) · [CHANGELOG.md](./docs/governance-and-project/CHANGELOG.md) |
 | **Operations &amp; Engineering** | [DEVELOPMENT.md](./docs/operations-and-engineering/DEVELOPMENT.md) · [BACKEND_COLLABORATION.md](./docs/operations-and-engineering/BACKEND_COLLABORATION.md) · [TESTING.md](./docs/operations-and-engineering/TESTING.md) · [DEPLOYMENT.md](./docs/operations-and-engineering/DEPLOYMENT.md) |
-| **Legal Baselines** | [PRIVACY_NOTICE.md](./docs/legal/PRIVACY_NOTICE.md) · [COOKIE_NOTICE.md](./docs/legal/COOKIE_NOTICE.md) · [TERMS_AND_CONDITIONS.md](./docs/legal/TERMS_AND_CONDITIONS.md) · [DEPLOYMENT_LEGAL_CHECKLIST.md](./docs/legal/DEPLOYMENT_LEGAL_CHECKLIST.md) |
+| **Legal Baselines** | [PRIVACY_NOTICE.md](./docs/legal/PRIVACY_NOTICE.md) · [COOKIE_NOTICE.md](./docs/legal/COOKIE_NOTICE.md) · [TERMS_AND_CONDITIONS.md](./docs/legal/TERMS_AND_CONDITIONS.md) · [SUBPROCESSORS_AND_DPA.md](./docs/legal/SUBPROCESSORS_AND_DPA.md) · [BREACH_AND_DSAR_POLICY.md](./docs/legal/BREACH_AND_DSAR_POLICY.md) · [DEPLOYMENT_LEGAL_CHECKLIST.md](./docs/legal/DEPLOYMENT_LEGAL_CHECKLIST.md) |
 
 ---
 
@@ -190,8 +193,8 @@ For academy leadership and instructor grading inspection, the table below lists 
 | **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
 | **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
 | **Dolapo Olayimika Johnson** | — | — | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
-| **Ibrahim Abdullahi** | — | — | — | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
-| **Oluwatimilehin Esther Adeleke** | — | — | — | Slides &amp; Capstone PDF Documentation |
+| **Ibrahim Abdullahi** | `2025/GCR/12720` | `gcr2512720@students.icdfa.edu.ng` | `amicdfa26176@membership.icdfa.edu.ng` | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
+| **Oluwatimilehin Esther Adeleke** | `2025/GCR/12667` | `gcr2512667@students.icdfa.edu.ng` | `gcr2512667@students.icdfa.edu.ng` | Slides &amp; Capstone PDF Documentation |
 
 * *Project Sponsor / Supervisor:* **Aminu Idris** (`GRC208 Capstone`)
 

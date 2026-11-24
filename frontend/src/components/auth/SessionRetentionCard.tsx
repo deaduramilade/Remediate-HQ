@@ -34,11 +34,14 @@ export function SessionRetentionCard() {
               Standard Users / Consumers
             </span>
             <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-              24h Max
+              20m Lock · 24h Cap
             </span>
           </div>
           <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
             CONTROL_OWNER · EVIDENCE_REVIEWER · READ_ONLY_AUDITOR
+          </p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Locks every 20 minutes for a Cloudflare Turnstile check; expires unconditionally at 24h.
           </p>
         </div>
 
@@ -48,20 +51,25 @@ export function SessionRetentionCard() {
               Admins &amp; Super-Admins
             </span>
             <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-              12h Strict
+              30m Lock · 12h Cap
             </span>
           </div>
           <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-            ADMIN · SUPER_ADMIN (auto-revokes 24h tokens on elevation)
+            ADMIN · SUPER_ADMIN (auto-revokes prior tokens on elevation)
+          </p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Locks every 30 minutes for a Cloudflare Turnstile check; expires unconditionally at 12h.
           </p>
         </div>
       </div>
 
       <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-        All sessions expire strictly on fixed creation cutoffs without sliding extensions, paired
-        with Cloudflare Turnstile gating before OTP/OAuth issuance and server-side{" "}
-        <span className="font-mono text-slate-800 dark:text-slate-100">403 Forbidden</span>{" "}
-        Segregation of Duties enforcement across evidence approval, control testing, and CAPA closure.
+        When a 20m / 30m session lock timer expires, protected APIs return{" "}
+        <span className="font-mono text-slate-800 dark:text-slate-100">423 Locked</span> until that
+        same session passes a fresh Cloudflare Turnstile challenge to resume (never extending its
+        absolute non-sliding cutoff). Segregation of Duties (
+        <span className="font-mono text-slate-800 dark:text-slate-100">403 Forbidden</span>) remains
+        enforced across evidence approval, control testing, and CAPA closure.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3.5 text-xs dark:border-slate-800">

@@ -22,13 +22,17 @@
 
 ---
 
-## 3. Strict Non-Sliding Session Retention Policy
+## 3. Strict Non-Sliding Session Retention & Cloudflare Turnstile Lock Policy
 
-Sessions are tracked server-side in `user_sessions` (SHA-256 token hash) and delivered via **`HttpOnly; SameSite=Lax`** cookies (`Secure` enforced whenever `ENVIRONMENT != "development"`).
+Sessions are tracked server-side in `user_sessions` (SHA-256 token hash + `verified_at` Turnstile checkpoint timestamp) and delivered via **`HttpOnly; SameSite=Lax`** cookies (`Secure` enforced whenever `ENVIRONMENT != "development"`).
 
-* **Standard Users (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`):** `expires_at = created_at + 24 hours` (non-sliding; expires unconditionally at hour 24 with `401`).
-* **Admins & Super-Admins (`ADMIN`, `SUPER_ADMIN`):** `expires_at = created_at + 12 hours` (strict non-sliding cap).
-* **Automatic Elevation Revocation:** Promoting any user via `/super-admin` (`PATCH /api/grc/super-admin/users/{id}/role`) calls `revoke_all_user_sessions`, invalidating active 24h tokens immediately so the user re-authenticates under the 12h policy.
+* **Standard Users (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`):**
+  * **Active Lock Window:** **20 minutes** from sign-in or the last Turnstile verification (`USER_SESSION_LOCK_MINUTES=20`). Once elapsed, protected GRC endpoints return **`423 Locked`** until the same session completes `POST /api/auth/session/resume` with a fresh Cloudflare Turnstile token.
+  * **Absolute Non-Sliding Cap:** `expires_at = created_at + 24 hours` (unconditional `401` expiry; resuming never extends `expires_at`).
+* **Admins & Super-Admins (`ADMIN`, `SUPER_ADMIN`):**
+  * **Active Lock Window:** **30 minutes** from sign-in or the last Turnstile verification (`ADMIN_SESSION_LOCK_MINUTES=30`), returning **`423 Locked`** until resumed via Cloudflare Turnstile.
+  * **Absolute Non-Sliding Cap:** `expires_at = created_at + 12 hours` (strict non-sliding cap; resuming never extends `expires_at`).
+* **Automatic Elevation Revocation:** Promoting any user via `/super-admin` (`PATCH /api/grc/super-admin/users/{id}/role`) calls `revoke_all_user_sessions`, invalidating active 24h tokens immediately so the user re-authenticates under the 12h / 30m policy. Revoked or expired sessions return `401` and cannot be resumed.
 
 ---
 

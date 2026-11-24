@@ -41,6 +41,8 @@ class UserSession(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Last successful Cloudflare Turnstile check (sign-in or resume). NULL => created_at.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OtpToken(Base):

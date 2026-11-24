@@ -24,6 +24,7 @@ import { RhqLogo } from "@/components/brand/RhqLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisclaimerFooter";
+import { RemediateHqFaqSection } from "@/components/compliance/RemediateHqFaqSection";
 import { StatusPill } from "@/components/ui/StatusPill";
 
 const PREVIEW_SCENARIOS = [
@@ -38,7 +39,7 @@ const PREVIEW_SCENARIOS = [
     effectivenessStatus: "Not Assessed",
     versionTag: "EV-003 / EV-004 · Accepted",
     sodNote: "Blocked (403): Owner cannot self-approve or self-test",
-    policyTag: "12h Admin / 24h User Session",
+    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
     actionHref: "/testing",
     actionLabel: "Inspect in /testing",
     explanation:
@@ -55,7 +56,7 @@ const PREVIEW_SCENARIOS = [
     effectivenessStatus: "Not Assessed",
     versionTag: "EV-019 · v2 (v1 Rejected kept)",
     sodNote: "Pending independent review by Tunde Bakare",
-    policyTag: "12h Admin / 24h User Session",
+    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
     actionHref: "/evidence",
     actionLabel: "Inspect EV-019 Stack",
     explanation:
@@ -72,7 +73,7 @@ const PREVIEW_SCENARIOS = [
     effectivenessStatus: "Ineffective",
     versionTag: "FND-04 · Reopened / EV-014 Expired",
     sodNote: "Independent verifier closure + submitter email",
-    policyTag: "12h Admin / 24h User Session",
+    policyTag: "20m User / 30m Admin Lock · 24h / 12h Cap",
     actionHref: "/findings",
     actionLabel: "Inspect FND-04 CAPA",
     explanation:
@@ -135,10 +136,10 @@ const SECURITY_PILLARS = [
     icon: KeyRound,
   },
   {
-    title: "24h User / 12h Admin Sessions",
+    title: "20m / 30m Lock & Turnstile Resume",
     badge: "Strict Retention",
     description:
-      "Non-sliding server-enforced session lifetimes cap standard consumer users at 24 hours and strictly expire Admin & Super-Admin sessions at 12 hours.",
+      "Sessions lock after 20 minutes for standard users and 30 minutes for Admins until resumed via a Cloudflare Turnstile check, within fixed 24h / 12h non-sliding caps.",
     icon: Clock,
   },
   {
@@ -153,21 +154,21 @@ const SECURITY_PILLARS = [
 const ROLE_TIERS = [
   {
     role: "Standard User (Owner / Reviewer / Auditor)",
-    session: "24h Max Session",
+    session: "20m Lock · 24h Cap",
     summary:
-      "Control Owners submit evidence and CAPA proof; Reviewers evaluate artifacts and execute independent tests; Auditors inspect read-only records and audit trails.",
+      "Control Owners submit evidence and CAPA proof; Reviewers evaluate artifacts and execute independent tests; Auditors inspect read-only records. Locks every 20m for Cloudflare re-check.",
   },
   {
     role: "Admin (Compliance Manager)",
-    session: "12h Strict Session",
+    session: "30m Lock · 12h Cap",
     summary:
-      "Oversees control libraries, overrides auto-routed task assignments, manages standard user roles in /admin, and monitors PayBridge NG readiness.",
+      "Oversees control libraries, overrides auto-routed task assignments, manages standard user roles in /admin, and monitors PayBridge NG readiness. Locks every 30m for Cloudflare re-check.",
   },
   {
     role: "Super-Admin (Platform Governance)",
-    session: "12h Strict Session",
+    session: "30m Lock · 12h Cap",
     summary:
-      "Governs Admin privilege elevation, Cloudflare & SSO/OTP security policies, instant session kill-switch revocation, and append-only audit log exports.",
+      "Governs Admin privilege elevation, Cloudflare & SSO/OTP security policies, instant session kill-switch revocation, and append-only audit log exports. Locks every 30m for Cloudflare re-check.",
   },
 ] as const;
 
@@ -176,25 +177,25 @@ const DEMO_ROLES = [
     name: "Control Owner",
     personaName: "Adaeze Okafor",
     email: "adaeze.okafor@paybridge.ng",
-    ttl: "24h Max Session",
+    ttl: "20m Lock · 24h Max",
   },
   {
     name: "Evidence Reviewer",
     personaName: "Tunde Bakare",
     email: "tunde.bakare@paybridge.ng",
-    ttl: "24h Max Session",
+    ttl: "20m Lock · 24h Max",
   },
   {
     name: "Super-Admin",
     personaName: "Dolapo Olayimika Johnson",
     email: "dolapo.johnson@paybridge.ng",
-    ttl: "12h Strict",
+    ttl: "30m Lock · 12h Strict",
   },
   {
     name: "Super-Admin",
     personaName: "Samuel Okunribido",
     email: "samuel.okunribido@paybridge.ng",
-    ttl: "12h Strict",
+    ttl: "30m Lock · 12h Strict",
   },
 ] as const;
 
@@ -385,6 +386,7 @@ export default function LandingPage() {
     { label: "Controls & Testing", href: "#controls-testing" },
     { label: "Security", href: "#security" },
     { label: "Roles", href: "#roles" },
+    { label: "FAQ", href: "#faq" },
   ];
 
   function openLoginWithPersona(tab?: "otp" | "sso") {
@@ -804,6 +806,9 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
+
+        {/* 5. Tailored Project FAQ */}
+        <RemediateHqFaqSection />
       </main>
 
       <AssuranceDisclaimerFooter />

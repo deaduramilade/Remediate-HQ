@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     OTP_PEPPER_SECRET: str | None = Field(default=None)
     USER_SESSION_TTL_HOURS: int = Field(default=24, ge=1, le=24)
     ADMIN_SESSION_TTL_HOURS: int = Field(default=12, ge=1, le=12)
+    # Cloudflare Turnstile step-up lock windows (minutes). Once elapsed since sign-in or the
+    # last Turnstile resume, protected APIs return 423 until the session re-verifies.
+    # Resuming never extends the absolute 24h / 12h non-sliding cap above.
+    USER_SESSION_LOCK_MINUTES: int = Field(default=20, ge=1, le=60)
+    ADMIN_SESSION_LOCK_MINUTES: int = Field(default=30, ge=1, le=60)
     OTP_TTL_MINUTES: int = Field(default=10, ge=1, le=15)
 
     # Cloudflare Turnstile
