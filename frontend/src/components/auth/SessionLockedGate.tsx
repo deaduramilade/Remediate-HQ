@@ -72,11 +72,11 @@ export function SessionLockedGate({
   }
 
   return (
-    <div className="mx-auto mt-4 w-full max-w-2xl space-y-5 rounded-2xl border border-amber-500/35 bg-white p-4 shadow-sm sm:mt-8 sm:p-6 dark:border-amber-500/30 dark:bg-obsidian-900">
+    <div className="mt-2 w-full space-y-5 rounded-2xl border border-amber-500/35 bg-white p-4 shadow-sm sm:p-6 dark:border-amber-500/30 dark:bg-obsidian-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
           <Lock className="h-3.5 w-3.5" />
-          423 · Session Locked — Cloudflare Verification Required
+          423 · Session Locked
         </span>
         <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
           {lockMinutes}m {roleTierLabel} Window
@@ -85,36 +85,35 @@ export function SessionLockedGate({
 
       <div className="space-y-1.5">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          Verify via Cloudflare Turnstile to resume your PayBridge NG session
+          Verify with Cloudflare to resume
         </h1>
         <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-          Your {lockMinutes}-minute active security window elapsed, so protected GRC APIs are
-          temporarily paused until this session passes a fresh Cloudflare check. Resuming unlocks
-          the same session without extending its {session.ttl_policy_hours}h non-sliding cap.
+          Your {lockMinutes}m window elapsed. Pass Turnstile below to unlock this session without
+          extending its {session.ttl_policy_hours}h cap.
         </p>
       </div>
 
       <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 font-mono text-xs dark:border-slate-800 dark:bg-obsidian-950">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-500 dark:text-slate-400">Signed-In Identity</span>
+          <span className="text-slate-500 dark:text-slate-400">User</span>
           <span className="break-all text-right text-slate-800 dark:text-slate-100">
             {session.user.full_name} ({session.user.email})
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-500 dark:text-slate-400">Role &amp; Session ID</span>
+          <span className="text-slate-500 dark:text-slate-400">Role / Session</span>
           <span className="text-right text-slate-800 dark:text-slate-200">
             {session.user.role} · {session.session_id.slice(0, 8)}…
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-500 dark:text-slate-400">Lock Policy</span>
+          <span className="text-slate-500 dark:text-slate-400">Lock Window</span>
           <span className="text-right text-amber-700 dark:text-amber-300">
             {lockMinutes}m ({roleTierLabel})
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-slate-500 dark:text-slate-400">Absolute Non-Sliding Cap</span>
+          <span className="text-slate-500 dark:text-slate-400">Absolute Cap</span>
           <span className="inline-flex items-center gap-1.5 text-right text-emerald-700 dark:text-emerald-400">
             <Clock className="h-3.5 w-3.5" />
             {formatAbsoluteCap(absoluteRemainingSeconds)} {session.ttl_policy_hours}h cap
@@ -147,7 +146,7 @@ export function SessionLockedGate({
           ) : (
             <ShieldCheck className="h-4 w-4" />
           )}
-          Verify &amp; Resume This Session
+          Verify &amp; Resume
         </button>
         <button
           type="button"

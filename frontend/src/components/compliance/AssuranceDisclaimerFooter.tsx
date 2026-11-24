@@ -131,10 +131,9 @@ export function AssuranceDisclaimerFooter() {
             <strong className="font-semibold text-slate-900 dark:text-white">
               Compliance Assurance Notice:
             </strong>{" "}
-            RemediateHQ supports structured control evidence management, independent effectiveness
-            testing, and audit readiness using a fictitious Nigerian FinTech dataset (
+            Built for audit readiness using a fictitious Nigerian FinTech dataset (
             <span className="font-mono text-slate-800 dark:text-slate-200">PayBridge NG</span>).
-            Completing workflows or exporting Assurance Reports does{" "}
+            Completing workflows or exporting reports does{" "}
             <strong className="font-semibold text-slate-900 dark:text-slate-100">not</strong>{" "}
             automatically certify an organization.
           </p>

@@ -30,7 +30,9 @@
 
 @layer components {
   .rhq-container {
-    @apply mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 xl:px-12 2xl:max-w-[1840px] 2xl:px-16;
+    width: 100%;
+    max-width: none;
+    padding-inline: 0.2cm;
   }
 }
 

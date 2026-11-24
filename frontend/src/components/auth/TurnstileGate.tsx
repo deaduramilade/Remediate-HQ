@@ -167,11 +167,10 @@ export function TurnstileGate({
           <div className="min-w-0 space-y-1.5">
             <p className="inline-flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              Dev-Only Turnstile Sandbox (NODE_ENV=development)
+              Dev-Only Turnstile Sandbox
             </p>
             <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/85">
-              No live <span className="font-mono font-medium">NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY</span>{" "}
-              is configured. Disabled automatically in production builds.
+              Dev sandbox active (no live site key). Disabled in production.
             </p>
           </div>
           <button
@@ -198,9 +197,8 @@ export function TurnstileGate({
         <div>
           <p className="font-semibold">Cloudflare Turnstile Key Missing</p>
           <p className="mt-1 leading-relaxed">
-            Authentication is disabled because{" "}
-            <span className="font-mono">NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY</span> is not
-            configured for this environment.
+            Set <span className="font-mono">NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY</span> to
+            enable sign-in.
           </p>
         </div>
       </div>

@@ -254,7 +254,7 @@ function RemediateHQHeroBackdrop({ isDark }: { isDark: boolean }) {
 
       {/* Closed-Loop Pentagon Telemetry Circuit (Detect -> Collect -> Test -> Remediate -> Verify) */}
       <svg
-        className="pointer-events-none absolute -right-12 top-16 h-auto w-[96%] max-w-[540px] opacity-20 sm:right-0 sm:top-6 sm:w-[75%] sm:max-w-[660px] sm:opacity-35 lg:w-[54%] lg:max-w-[780px] lg:opacity-80 xl:w-[52%]"
+        className="pointer-events-none absolute -right-12 top-16 h-auto w-[96%] max-w-[540px] opacity-20 sm:right-0 sm:top-6 sm:w-[75%] sm:max-w-[660px] sm:opacity-30 lg:w-[54%] lg:max-w-[780px] lg:opacity-35 xl:w-[52%] dark:lg:opacity-45"
         viewBox="0 0 680 440"
         fill="none"
       >
@@ -350,18 +350,6 @@ function RemediateHQHeroBackdrop({ isDark }: { isDark: boolean }) {
           </g>
         ))}
       </svg>
-
-      {/* Bottom-Right Live Telemetry Status Strip */}
-      <div
-        className={`absolute bottom-5 right-6 hidden items-center gap-2.5 rounded-lg border px-3.5 py-2 font-mono text-[11px] backdrop-blur-md xl:right-12 xl:flex 2xl:right-16 ${
-          isDark
-            ? "border-slate-700/80 bg-slate-900/75 text-slate-300"
-            : "border-slate-300/90 bg-white/85 text-slate-700"
-        }`}
-      >
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span>DETECT → COLLECT → TEST → REMEDIATE → VERIFY</span>
-      </div>
     </div>
   );
 }
@@ -451,7 +439,7 @@ export default function LandingPage() {
 
         {/* Mobile Dropdown */}
         {mobileMenuOpen && (
-          <div className="space-y-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6 md:hidden dark:border-slate-800 dark:bg-obsidian-900">
+          <div className="space-y-3 border-b border-slate-200 bg-white px-[0.2cm] py-4 md:hidden dark:border-slate-800 dark:bg-obsidian-900">
             <div className="flex flex-col space-y-2">
               {navLinks.map((item) => (
                 <a
@@ -509,7 +497,7 @@ export default function LandingPage() {
                   Prove Controls Work. Stay Audit-Ready.
                 </h1>
 
-                <p className="max-w-xl text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300">
+                <p className="max-w-2xl text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300">
                   <strong className="font-semibold text-slate-900 dark:text-white">
                     RemediateHQ
                   </strong>{" "}
@@ -675,7 +663,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 2xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
               {WORKFLOW_STEPS.map((step) => {
                 const Icon = step.icon;
                 return (

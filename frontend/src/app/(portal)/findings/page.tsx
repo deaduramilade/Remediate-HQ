@@ -181,15 +181,14 @@ export default function FindingsPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <AlertTriangle className="h-3.5 w-3.5" />
-            Findings &amp; CAPA Tracker ({findings.length} Findings)
+            CAPA Tracker · {findings.length} Findings
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Audit Findings, Corrective Actions &amp; Closure Verification
+            Findings &amp; CAPA
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Tracks severity, recommendations, due dates (including overdue &amp; reopened{" "}
-            <span className="font-mono">FND-04</span>), SoD-guarded closure, and automated
-            submitter solution notification.
+            Track severity, due dates (<span className="font-mono">FND-04</span>), SoD closure, and
+            submitter alerts.
           </p>
         </div>
 
@@ -320,7 +319,7 @@ export default function FindingsPage() {
           <div className="space-y-5 text-xs">
             <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
               <p className="font-mono text-[10px] uppercase text-slate-500">
-                Corrective Action Plan
+                Corrective Action
               </p>
               <p className="mt-1 leading-relaxed text-slate-800 dark:text-slate-200">
                 {selected.corrective_action_plan}
@@ -372,7 +371,7 @@ export default function FindingsPage() {
                 className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Submit CAPA Remediation Proof
+                  Submit Remediation
                 </h3>
                 <textarea
                   required
@@ -411,15 +410,14 @@ export default function FindingsPage() {
             {!isAuditor && (
               <div className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800">
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Independent CAPA Verification &amp; Reopen
+                  Verify or Reopen
                 </h3>
 
                 {isOwnerOfSelected ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                     <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                      <strong>Segregation of Duties Guard:</strong> Finding owners cannot verify or
-                      close their own corrective actions (HTTP 403).
+                      <strong>SoD Guard:</strong> Owners cannot verify or close their own CAPAs (HTTP 403).
                     </span>
                   </div>
                 ) : (

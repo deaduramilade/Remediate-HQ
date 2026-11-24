@@ -55,7 +55,7 @@ export function LegalPageShell({
       </header>
 
       <main className="command-grid-bg w-full flex-1 py-8 sm:py-12">
-        <div className="rhq-container max-w-4xl space-y-6">
+        <div className="rhq-container space-y-6">
           <nav
             aria-label="Legal documentation navigation"
             className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E7EB] bg-white p-1.5 sm:inline-grid sm:grid-cols-3 dark:border-slate-800 dark:bg-obsidian-900"

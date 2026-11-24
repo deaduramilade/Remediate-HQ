@@ -6,60 +6,56 @@ export default function TermsPage() {
     <LegalPageShell
       activePath="/terms"
       badge="MIT License & Assurance Terms"
-      title="RemediateHQ Terms and Conditions of Use"
-      subtitle="Evaluation boundaries, acceptable use, non-certification assurance notice, PayBridge NG non-affiliation, and governing law."
+      title="RemediateHQ Terms of Use"
+      subtitle="Assurance boundaries, acceptable use, PayBridge NG non-affiliation, and governing law."
       effectiveDate="2026-11-23"
     >
       <section className="rounded-xl border border-amber-500/30 bg-amber-50/75 p-4 text-xs text-amber-950 dark:bg-amber-500/10 dark:text-amber-200">
-        <strong>Non-Certification Notice:</strong> RemediateHQ supports structured control evidence
-        collection, independent effectiveness testing, and CAPA tracking mapped to NIST CSF 2.0.
-        Using this platform or exporting Assurance Reports does <strong>not</strong> constitute
-        formal regulatory certification, CBN approval, NDPC attestation, or ISO/PCI certification.
+        <strong>Non-Certification Notice:</strong> RemediateHQ aids control evidence, testing, and
+        CAPA tracking mapped to NIST CSF 2.0. Reports do <strong>not</strong> constitute CBN
+        approval, NDPC attestation, or ISO/PCI certification.
       </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          1. Acceptable &amp; Prohibited Use
+          1. Acceptable Use
         </h2>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            Do not attempt to bypass Cloudflare Turnstile, Email OTP rate limits/lockouts, OAuth
-            PKCE verification, or strict <span className="font-mono text-xs">24h</span> /{" "}
-            <span className="font-mono text-xs">12h</span> session limits.
+            Do not bypass Turnstile, OTP rate limits, PKCE checks, or{" "}
+            <span className="font-mono text-xs">20m / 30m</span> lock and{" "}
+            <span className="font-mono text-xs">24h / 12h</span> session limits.
           </li>
           <li>
-            Do not attempt to evade Segregation of Duties (<span className="font-mono text-xs">403 Forbidden</span>)
-            or download protected evidence attachments without explicit RBAC/ownership authorization.
+            Do not bypass Segregation of Duties (<span className="font-mono text-xs">403 Forbidden</span>)
+            or private attachment authorization controls.
           </li>
           <li>
-            Do not upload malware, executable binaries, unsafe URIs (<span className="font-mono text-xs">javascript:</span>,{" "}
-            <span className="font-mono text-xs">data:</span>), or real PII/BVN/NIN/cardholder records into demonstration instances.
+            Do not upload malware, unsafe URIs (<span className="font-mono text-xs">javascript:</span>,{" "}
+            <span className="font-mono text-xs">data:</span>), or real PII, BVN, NIN, or card data.
           </li>
         </ul>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          2. Intellectual Property, Fictitious Dataset &amp; Trademarks
+          2. License &amp; Dataset Notice
         </h2>
         <p>
-          Source code is licensed under the repository <strong>MIT License</strong> (Copyright ©
-          2026 GRC208 Capstone Group 2 Contributors). <strong>PayBridge NG</strong> is a purely
-          fictitious Nigerian FinTech entity created solely for GRC208 demonstration; any
-          resemblance to real institutions is coincidental. NIST CSF 2.0, Cloudflare, Google, and
-          Microsoft remain trademarks of their respective owners.
+          Licensed under the <strong>MIT License</strong> (© 2026 GRC208 Capstone Group 2).{" "}
+          <strong>PayBridge NG</strong> is a fictitious Nigerian FinTech dataset; any real-world
+          resemblance is coincidental. NIST CSF 2.0, Cloudflare, Google, and Microsoft belong to their
+          respective owners.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          3. Warranty Disclaimer &amp; Governing Law
+          3. Disclaimer &amp; Governing Law
         </h2>
         <p>
-          RemediateHQ is provided &ldquo;AS IS&rdquo; without warranties of merchantability or
-          regulatory sufficiency. These Terms are governed by the laws of the{" "}
-          <strong>Federal Republic of Nigeria</strong> (including applicable provisions of the
-          Nigeria Data Protection Act 2023).
+          Provided &ldquo;AS IS&rdquo; without regulatory or fitness warranties, governed by the laws
+          of the <strong>Federal Republic of Nigeria</strong> (including NDPA 2023).
         </p>
       </section>
     </LegalPageShell>
