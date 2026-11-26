@@ -36,11 +36,6 @@ class Settings(BaseSettings):
     OTP_PEPPER_SECRET: str | None = Field(default=None)
     USER_SESSION_TTL_HOURS: int = Field(default=24, ge=1, le=24)
     ADMIN_SESSION_TTL_HOURS: int = Field(default=12, ge=1, le=12)
-    # Cloudflare Turnstile step-up lock windows (minutes). Once elapsed since sign-in or the
-    # last Turnstile resume, protected APIs return 423 until the session re-verifies.
-    # Resuming never extends the absolute 24h / 12h non-sliding cap above.
-    USER_SESSION_LOCK_MINUTES: int = Field(default=20, ge=1, le=60)
-    ADMIN_SESSION_LOCK_MINUTES: int = Field(default=30, ge=1, le=60)
     OTP_TTL_MINUTES: int = Field(default=10, ge=1, le=15)
 
     # Cloudflare Turnstile
@@ -68,6 +63,7 @@ class Settings(BaseSettings):
     MICROSOFT_REDIRECT_URI: str | None = Field(default=None)
 
     # Private Object Storage (Protected Evidence Attachments)
+    STORAGE_BACKEND: str = Field(default="auto")  # auto | local | s3
     PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
     STORAGE_BUCKET_NAME: str | None = Field(default=None)
     STORAGE_REGION: str = Field(default="auto")
@@ -91,3 +87,38 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return cached settings instance loaded from environment variables."""
     return Settings()
+
+
+
+_PLACEHOLDER_MARKERS = ("placeholder", "replace_with", "changeme", "dummy", "your-")
+
+
+def _is_set(value: str | None) -> bool:
+    return bool(value and value.strip() and not any(m in value.lower() for m in _PLACEHOLDER_MARKERS))
+
+
+def validate_production_config(settings: Settings) -> list[str]:
+    """Return a list of problems that must block startup in production/staging (empty = ok)."""
+    if settings.ENVIRONMENT.strip().lower() not in ("production", "prod", "staging"):
+        return []
+    problems: list[str] = []
+    for name in ("DATABASE_URL", "SESSION_SECRET_KEY", "OTP_PEPPER_SECRET"):
+        if not _is_set(getattr(settings, name)):
+            problems.append(f"{name} is missing or a placeholder")
+    if not settings.cors_origins_list:
+        problems.append("CORS_ALLOWED_ORIGINS must list the frontend origin(s)")
+    if "*" in settings.cors_origins_list:
+        problems.append("CORS_ALLOWED_ORIGINS must not contain '*'")
+    backend = (settings.STORAGE_BACKEND or "auto").lower()
+    s3_ok = all(
+        _is_set(v)
+        for v in (
+            settings.STORAGE_ENDPOINT_URL,
+            settings.STORAGE_ACCESS_KEY_ID,
+            settings.STORAGE_SECRET_ACCESS_KEY,
+            settings.STORAGE_BUCKET_NAME,
+        )
+    )
+    if backend in ("auto", "s3") and not s3_ok:
+        problems.append("S3/R2 storage credentials missing (or set STORAGE_BACKEND=local with a persistent volume)")
+    return problems

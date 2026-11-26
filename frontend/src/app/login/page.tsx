@@ -3,12 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Loader2,
-  Lock,
   LogOut,
   ShieldCheck,
 } from "lucide-react";
@@ -23,32 +20,16 @@ import {
 import { OAuthProviderButtons } from "@/components/auth/OAuthProviderButtons";
 import { SessionRetentionCard } from "@/components/auth/SessionRetentionCard";
 import {
-  AuthApiError,
   fetchCurrentSession,
   logoutCurrentSession,
-  resumeLockedSession,
 } from "@/lib/auth-client";
 import type { SessionInfoResponse } from "@/types/grc";
-
-function formatLoginLockCountdown(seconds: number): string {
-  if (seconds <= 0) return "LOCKED";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}m ${String(secs).padStart(2, "0")}s`;
-}
 
 export default function LoginPage() {
   const [authTab, setAuthTab] = useState<"otp" | "sso">("otp");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [activeSession, setActiveSession] = useState<SessionInfoResponse | null>(null);
-  const [sessionSyncedAtMs, setSessionSyncedAtMs] = useState<number>(() => Date.now());
-  const [liveLockSeconds, setLiveLockSeconds] = useState(0);
-  const [liveAbsSeconds, setLiveAbsSeconds] = useState(0);
-  const [resumeTurnstileToken, setResumeTurnstileToken] = useState<string | null>(null);
-  const [resumeResetSignal, setResumeResetSignal] = useState(0);
-  const [isResuming, setIsResuming] = useState(false);
-  const [resumeError, setResumeError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [presetEmail, setPresetEmail] = useState("");
   const [presetName, setPresetName] = useState("");
@@ -74,9 +55,6 @@ export default function LoginPage() {
     fetchCurrentSession().then((session) => {
       if (mounted && session) {
         setActiveSession(session);
-        setSessionSyncedAtMs(Date.now());
-        setLiveLockSeconds(session.is_locked ? 0 : Math.max(0, session.lock_remaining_seconds));
-        setLiveAbsSeconds(Math.max(0, session.remaining_seconds));
       }
     });
     return () => {
@@ -84,62 +62,11 @@ export default function LoginPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!activeSession) return;
-    const tick = () => {
-      const elapsed = Math.max(0, Math.floor((Date.now() - sessionSyncedAtMs) / 1000));
-      setLiveLockSeconds(
-        activeSession.is_locked
-          ? 0
-          : Math.max(0, activeSession.lock_remaining_seconds - elapsed)
-      );
-      setLiveAbsSeconds(Math.max(0, activeSession.remaining_seconds - elapsed));
-    };
-    tick();
-    const intervalId = window.setInterval(tick, 1000);
-    return () => window.clearInterval(intervalId);
-  }, [activeSession, sessionSyncedAtMs]);
-
-  const isActiveSessionLocked = Boolean(
-    activeSession && (activeSession.is_locked || liveLockSeconds <= 0)
-  );
-
-  async function handleResumeSession() {
-    if (!resumeTurnstileToken || isResuming) return;
-    setIsResuming(true);
-    setResumeError(null);
-    try {
-      const updated = await resumeLockedSession(resumeTurnstileToken);
-      setActiveSession(updated);
-      setSessionSyncedAtMs(Date.now());
-      setLiveLockSeconds(Math.max(0, updated.lock_remaining_seconds));
-      setLiveAbsSeconds(Math.max(0, updated.remaining_seconds));
-      setResumeTurnstileToken(null);
-      setResumeResetSignal((prev) => prev + 1);
-    } catch (err) {
-      if (err instanceof AuthApiError && err.status === 401) {
-        setActiveSession(null);
-        setTurnstileResetSignal((prev) => prev + 1);
-        return;
-      }
-      setResumeError(
-        err instanceof Error
-          ? err.message
-          : "Cloudflare Turnstile verification failed. Please try again."
-      );
-      setResumeResetSignal((prev) => prev + 1);
-    } finally {
-      setIsResuming(false);
-    }
-  }
-
   async function handleLogout() {
     setIsLoggingOut(true);
     try {
       await logoutCurrentSession();
       setActiveSession(null);
-      setResumeError(null);
-      setResumeTurnstileToken(null);
       setTurnstileResetSignal((prev) => prev + 1);
     } finally {
       setIsLoggingOut(false);
@@ -172,19 +99,12 @@ export default function LoginPage() {
             {activeSession ? (
               <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-6 md:p-8 dark:border-slate-800 dark:bg-obsidian-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {isActiveSessionLocked ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                      <Lock className="h-3.5 w-3.5" />
-                      Session Locked · Cloudflare Check Required
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Active Non-Sliding Session
-                    </span>
-                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Active Non-Sliding Session
+                  </span>
                   <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                    {activeSession.lock_policy_minutes || 20}m Lock · {activeSession.ttl_policy_hours}h Cap
+                    {activeSession.ttl_policy_hours}h Policy
                   </span>
                 </div>
 
@@ -199,85 +119,37 @@ export default function LoginPage() {
 
                 <div className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 font-mono text-xs dark:border-slate-800 dark:bg-obsidian-950">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Provider</span>
+                    <span className="text-slate-500 dark:text-slate-400">Auth Provider</span>
                     <span className="text-right text-slate-800 dark:text-slate-200">
                       {activeSession.auth_provider}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Turnstile Lock ({activeSession.lock_policy_minutes || 20}m)
-                    </span>
-                    <span
-                      className={`text-right font-semibold ${
-                        isActiveSessionLocked
-                          ? "text-rose-600 dark:text-rose-400"
-                          : "text-emerald-700 dark:text-emerald-400"
-                      }`}
-                    >
-                      {formatLoginLockCountdown(liveLockSeconds)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Strict Expiry</span>
+                    <span className="text-slate-500 dark:text-slate-400">Expires At (Strict)</span>
                     <span className="text-right text-slate-800 dark:text-slate-200">
                       {new Date(activeSession.expires_at).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Time Left ({activeSession.ttl_policy_hours}h Cap)
-                    </span>
+                    <span className="text-slate-500 dark:text-slate-400">Remaining TTL</span>
                     <span className="text-right text-emerald-700 dark:text-emerald-400">
-                      {Math.floor(liveAbsSeconds / 3600)}h{" "}
-                      {Math.floor((liveAbsSeconds % 3600) / 60)}m left
+                      {Math.floor(activeSession.remaining_seconds / 3600)}h{" "}
+                      {Math.floor((activeSession.remaining_seconds % 3600) / 60)}m
                     </span>
                   </div>
                 </div>
 
-                {isActiveSessionLocked && (
-                  <div className="space-y-3">
-                    <TurnstileGate
-                      token={resumeTurnstileToken}
-                      onTokenChange={setResumeTurnstileToken}
-                      resetSignal={resumeResetSignal}
-                    />
-                    {resumeError && (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{resumeError}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 <div className="flex flex-col gap-3 sm:flex-row">
-                  {isActiveSessionLocked ? (
-                    <button
-                      type="button"
-                      disabled={!resumeTurnstileToken || isResuming || isLoggingOut}
-                      onClick={() => void handleResumeSession()}
-                      className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-                    >
-                      {isResuming ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="h-4 w-4" />
-                      )}
-                      Resume This Session
-                    </button>
-                  ) : (
-                    <Link
-                      href="/dashboard"
-                      className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-                    >
-                      Continue to Dashboard
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  )}
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                  >
+                    Continue to Dashboard
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                   <button
                     type="button"
-                    disabled={isLoggingOut || isResuming}
+                    disabled={isLoggingOut}
                     onClick={handleLogout}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:text-sm dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
                   >
@@ -300,10 +172,10 @@ export default function LoginPage() {
 
                 <div>
                   <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
-                    Sign in to RemediateHQ
+                    Sign in or Sign up to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Email OTP or Google / Microsoft SSO for{" "}
+                    Passwordless Email OTP and Google / Microsoft Entra ID SSO for{" "}
                     <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
                       PayBridge NG
                     </span>
@@ -328,7 +200,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Email OTP
+                    Passwordless Email OTP
                   </button>
                   <button
                     type="button"
@@ -360,14 +232,7 @@ export default function LoginPage() {
                       onRequireTurnstileReset={() =>
                         setTurnstileResetSignal((prev) => prev + 1)
                       }
-                      onAuthenticated={(session) => {
-                        setActiveSession(session);
-                        setSessionSyncedAtMs(Date.now());
-                        setLiveLockSeconds(
-                          session.is_locked ? 0 : Math.max(0, session.lock_remaining_seconds)
-                        );
-                        setLiveAbsSeconds(Math.max(0, session.remaining_seconds));
-                      }}
+                      onAuthenticated={(session) => setActiveSession(session)}
                       initialEmail={presetEmail}
                       initialFullName={presetName}
                     />
@@ -375,42 +240,13 @@ export default function LoginPage() {
                     <OAuthProviderButtons turnstileToken={turnstileToken} />
                   )}
                 </div>
-
-                {/* Strictly Necessary Cookie & Legal Disclosure */}
-                <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Strictly necessary cookies only (
-                  <span className="font-mono">rhq_session</span>,{" "}
-                  <span className="font-mono">rhq_oauth_state</span>, Turnstile). No real PII,
-                  BVN, or NIN. See{" "}
-                  <Link
-                    href="/privacy"
-                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    Privacy
-                  </Link>
-                  ,{" "}
-                  <Link
-                    href="/cookies"
-                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    Cookies
-                  </Link>
-                  , and{" "}
-                  <Link
-                    href="/terms"
-                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    Terms
-                  </Link>
-                  .
-                </p>
               </div>
             )}
-            </div>
+          </div>
 
-            <div className="min-w-0 lg:col-span-5">
-              <SessionRetentionCard />
-            </div>
+          <div className="min-w-0 lg:col-span-5">
+            <SessionRetentionCard />
+          </div>
         </div>
       </main>
 
@@ -418,3 +254,4 @@ export default function LoginPage() {
     </div>
   );
 }
+

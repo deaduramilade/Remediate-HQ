@@ -14,11 +14,11 @@ export function SessionRetentionCard() {
           />
           <div className="min-w-0">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              Access Policy
+              PayBridge NG · Access Control Policy
             </p>
             <h2 className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
               <Clock className="h-4 w-4 shrink-0 text-emerald-500" />
-              <span>Session Limits</span>
+              <span>Strict Non-Sliding Session Retention</span>
             </h2>
           </div>
         </div>
@@ -31,14 +31,14 @@ export function SessionRetentionCard() {
         <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-slate-900 dark:text-slate-100">
-              Standard Users
+              Standard Users / Consumers
             </span>
             <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-              20m Lock · 24h Cap
+              24h Max
             </span>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Owners, Reviewers, Auditors. Turnstile check every 20m.
+          <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            CONTROL_OWNER · EVIDENCE_REVIEWER · READ_ONLY_AUDITOR
           </p>
         </div>
 
@@ -48,33 +48,33 @@ export function SessionRetentionCard() {
               Admins &amp; Super-Admins
             </span>
             <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-              30m Lock · 12h Cap
+              12h Strict
             </span>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Admins &amp; Super-Admins. Check every 30m; role changes revoke tokens.
+          <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            ADMIN · SUPER_ADMIN (auto-revokes 24h tokens on elevation)
           </p>
         </div>
       </div>
 
       <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-        Expired timers return <span className="font-mono text-slate-800 dark:text-slate-100">423 Locked</span>{" "}
-        until resumed via Turnstile without extending{" "}
-        <span className="font-mono text-slate-800 dark:text-slate-100">24h / 12h</span> caps. SoD
-        enforces <span className="font-mono text-slate-800 dark:text-slate-100">403</span> on
-        self-approval.
+        All sessions expire strictly on fixed creation cutoffs without sliding extensions, paired
+        with Cloudflare Turnstile gating before OTP/OAuth issuance and server-side{" "}
+        <span className="font-mono text-slate-800 dark:text-slate-100">403 Forbidden</span>{" "}
+        Segregation of Duties enforcement across evidence approval, control testing, and CAPA closure.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3.5 text-xs dark:border-slate-800">
         <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
           <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          Turnstile · OTP / PKCE S256
+          Turnstile WAF + OTP / OAuth PKCE S256
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
           <Lock className="h-3 w-3" />
-          Zero bypasses
+          No debug bypasses
         </span>
       </div>
     </section>
   );
 }
+

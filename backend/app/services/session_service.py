@@ -26,17 +26,12 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - standard library fallback when httpx is absent
     httpx = None  # type: ignore[assignment]
 from fastapi import HTTPException, Response, status
-from sqlalchemy import inspect as sa_inspect, select, text, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.security import (
-    PRIVILEGED_ROLES,
-    compute_session_expiry,
-    compute_session_lock_at,
-    session_lock_minutes,
-)
+from app.core.security import PRIVILEGED_ROLES, compute_session_expiry
 from app.db.session import Base, get_engine, get_session_factory, is_placeholder_database_url
 from app.models.grc import AuditLog, OtpToken, User, UserSession
 from app.schemas.grc import (
@@ -92,7 +87,6 @@ class _MemorySession:
     created_at: datetime
     expires_at: datetime
     revoked_at: datetime | None
-    verified_at: datetime | None = None
 
 
 @dataclass
@@ -281,31 +275,6 @@ def _hash_session_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-_session_lock_columns_checked: set[str] = set()
-_session_lock_column_guard = Lock()
-
-
-def _ensure_session_lock_column(engine: Any) -> None:
-    """Idempotently add `user_sessions.verified_at` to databases created before the lock feature.
-
-    `create_all` never alters existing tables, so older PostgreSQL / SQLite databases need
-    this one-time additive upgrade. It never drops or rewrites existing session data.
-    """
-    engine_key = str(engine.url)
-    if engine_key in _session_lock_columns_checked:
-        return
-    with _session_lock_column_guard:
-        if engine_key in _session_lock_columns_checked:
-            return
-        columns = {col["name"] for col in sa_inspect(engine).get_columns("user_sessions")}
-        if "verified_at" not in columns:
-            column_type = "TIMESTAMPTZ" if engine.dialect.name == "postgresql" else "TIMESTAMP"
-            with engine.begin() as conn:
-                conn.execute(text(f"ALTER TABLE user_sessions ADD COLUMN verified_at {column_type}"))
-            logger.info("Added user_sessions.verified_at column for Turnstile session lock.")
-        _session_lock_columns_checked.add(engine_key)
-
-
 def mask_email(email: str) -> str:
     """Mask email local-part cleanly for UI acknowledgment without leaking full PII."""
     local, _, domain = email.partition("@")
@@ -328,9 +297,7 @@ def _open_db_session(settings: Settings) -> Session | None:
         )
 
     try:
-        engine = get_engine()
-        Base.metadata.create_all(bind=engine)
-        _ensure_session_lock_column(engine)
+        Base.metadata.create_all(bind=get_engine())
         factory = get_session_factory()
         return factory()
     except (RuntimeError, SQLAlchemyError) as exc:
@@ -900,7 +867,6 @@ def create_user_session(
                 auth_provider=auth_provider,
                 created_at=now,
                 expires_at=expires_at,
-                verified_at=now,
             )
             db.add(db_session)
             db.commit()
@@ -936,7 +902,6 @@ def create_user_session(
                 created_at=now,
                 expires_at=expires_at,
                 revoked_at=None,
-                verified_at=now,
             )
         _record_audit_log(
             db=None,
@@ -949,7 +914,6 @@ def create_user_session(
         )
 
     remaining_seconds = max(0, int((expires_at - now).total_seconds()))
-    lock_at = compute_session_lock_at(user.role, now, expires_at)
     return raw_token, SessionInfoResponse(
         session_id=session_id,
         user=user,
@@ -959,42 +923,6 @@ def create_user_session(
         ttl_policy_hours=ttl_policy_hours,
         remaining_seconds=remaining_seconds,
         is_non_sliding=True,
-        lock_policy_minutes=session_lock_minutes(user.role),
-        lock_at=lock_at,
-        lock_remaining_seconds=max(0, int((lock_at - now).total_seconds())),
-        is_locked=False,
-    )
-
-
-SESSION_LOCKED_DETAIL = (
-    "Session locked: Cloudflare Turnstile re-verification required to resume this session."
-)
-
-
-def _apply_session_lock(
-    info: SessionInfoResponse,
-    verified_at: datetime | None,
-    now: datetime,
-    *,
-    allow_locked: bool,
-) -> SessionInfoResponse:
-    """Attach Turnstile lock state; raise 423 when locked unless the caller allows it."""
-    base = verified_at or info.created_at
-    lock_at = compute_session_lock_at(info.user.role, base, info.expires_at)
-    is_locked = now >= lock_at
-    if is_locked and not allow_locked:
-        raise HTTPException(
-            status_code=status.HTTP_423_LOCKED,
-            detail=SESSION_LOCKED_DETAIL,
-            headers={"X-RHQ-Session-State": "locked"},
-        )
-    return info.model_copy(
-        update={
-            "lock_policy_minutes": session_lock_minutes(info.user.role),
-            "lock_at": lock_at,
-            "lock_remaining_seconds": max(0, int((lock_at - now).total_seconds())),
-            "is_locked": is_locked,
-        }
     )
 
 
@@ -1024,16 +952,8 @@ def _effective_session_expiry(
     return min(expires_at, created_at + timedelta(hours=ttl_hours))
 
 
-def validate_session_token(
-    raw_token: str | None,
-    *,
-    allow_locked: bool = False,
-) -> SessionInfoResponse:
-    """Validate an active non-sliding session without extending `expires_at`.
-
-    Raises 401 when missing/revoked/expired and 423 when the Turnstile lock window has
-    elapsed (unless `allow_locked=True`, used by session read, resume, and logout).
-    """
+def validate_session_token(raw_token: str | None) -> SessionInfoResponse:
+    """Validate an active non-sliding session without extending `expires_at`."""
     if not raw_token or not raw_token.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1089,7 +1009,7 @@ def validate_session_token(
                 else settings.USER_SESSION_TTL_HOURS
             )
             remaining_seconds = max(0, int((expires_at - now).total_seconds()))
-            info = SessionInfoResponse(
+            return SessionInfoResponse(
                 session_id=sess.id,
                 user=AuthenticatedUserRead.model_validate(user),
                 auth_provider=sess.auth_provider,  # type: ignore[arg-type]
@@ -1099,7 +1019,6 @@ def validate_session_token(
                 remaining_seconds=remaining_seconds,
                 is_non_sliding=True,
             )
-            return _apply_session_lock(info, sess.verified_at, now, allow_locked=allow_locked)
         except SQLAlchemyError as exc:
             if not _is_dev_environment(settings):
                 raise HTTPException(
@@ -1142,7 +1061,7 @@ def validate_session_token(
             else settings.USER_SESSION_TTL_HOURS
         )
         remaining_seconds = max(0, int((effective_expires_at - now).total_seconds()))
-        mem_info = SessionInfoResponse(
+        return SessionInfoResponse(
             session_id=mem_sess.id,
             user=AuthenticatedUserRead(
                 id=mem_user.id,
@@ -1158,89 +1077,11 @@ def validate_session_token(
             remaining_seconds=remaining_seconds,
             is_non_sliding=True,
         )
-        mem_verified_at = mem_sess.verified_at
-    return _apply_session_lock(mem_info, mem_verified_at, now, allow_locked=allow_locked)
-
-
-async def resume_locked_session(
-    raw_token: str | None,
-    turnstile_token: str,
-    client_ip: str | None = None,
-) -> SessionInfoResponse:
-    """Resume THIS session after a fresh Cloudflare Turnstile check.
-
-    Only resets the lock window (`verified_at = now`). The absolute non-sliding expiry
-    (24h standard / 12h privileged) is never extended, and revoked/expired sessions
-    still return 401 so they must sign in again.
-    """
-    active = validate_session_token(raw_token, allow_locked=True)
-    await verify_turnstile_token(turnstile_token, client_ip=client_ip)
-
-    settings = get_settings()
-    token_hash = _hash_session_token((raw_token or "").strip())
-    now = datetime.now(timezone.utc)
-    summary = (
-        f"Session resumed after Cloudflare Turnstile re-verification "
-        f"({session_lock_minutes(active.user.role)}m lock window; absolute expiry unchanged)."
-    )
-
-    db = _open_db_session(settings)
-    if db is not None:
-        try:
-            result = db.execute(
-                update(UserSession)
-                .where(UserSession.token_hash == token_hash, UserSession.revoked_at.is_(None))
-                .values(verified_at=now)
-            )
-            db.commit()
-            if int(result.rowcount or 0) == 0:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Session has been revoked. Please sign in again.",
-                )
-            _record_audit_log(
-                db=db,
-                actor_id=active.user.id,
-                actor_role=active.user.role,
-                action="AUTH_SESSION_RESUMED",
-                target_type="user_session",
-                target_id=str(active.session_id)[:40],
-                summary=summary,
-            )
-            return validate_session_token(raw_token)
-        except SQLAlchemyError as exc:
-            db.rollback()
-            if not _is_dev_environment(settings):
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Failed to resume session.",
-                ) from exc
-        finally:
-            db.close()
-
-    with _memory_store.lock:
-        mem_sess = _memory_store.sessions_by_hash.get(token_hash)
-        if mem_sess is None or mem_sess.revoked_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session has been revoked. Please sign in again.",
-            )
-        mem_sess.verified_at = now
-    _record_audit_log(
-        db=None,
-        actor_id=active.user.id,
-        actor_role=active.user.role,
-        action="AUTH_SESSION_RESUMED",
-        target_type="user_session",
-        target_id=str(active.session_id)[:40],
-        summary=summary,
-    )
-    return validate_session_token(raw_token)
 
 
 def revoke_session_token(raw_token: str | None) -> tuple[UUID, datetime]:
     """Revoke the active session immediately and record an immutable logout audit entry."""
-    active_session = validate_session_token(raw_token, allow_locked=True)
+    active_session = validate_session_token(raw_token)
     settings = get_settings()
     token_hash = _hash_session_token((raw_token or "").strip())
     now = datetime.now(timezone.utc)
@@ -1682,21 +1523,13 @@ def list_all_sessions() -> list[ActiveSessionRead]:
             ).all()
             result: list[ActiveSessionRead] = []
             for sess, user in rows:
-                effective_exp = _effective_session_expiry(
-                    sess.created_at, sess.expires_at, user.role, settings
-                )
+                exp = sess.expires_at if sess.expires_at.tzinfo else sess.expires_at.replace(tzinfo=timezone.utc)
                 ttl_hours = (
                     settings.ADMIN_SESSION_TTL_HOURS
                     if user.role in PRIVILEGED_ROLES
                     else settings.USER_SESSION_TTL_HOURS
                 )
-                is_inactive = sess.revoked_at is not None or now >= effective_exp
-                rem = 0 if is_inactive else max(0, int((effective_exp - now).total_seconds()))
-                lock_at = compute_session_lock_at(
-                    user.role, sess.verified_at or sess.created_at, effective_exp
-                )
-                lock_rem = 0 if is_inactive else max(0, int((lock_at - now).total_seconds()))
-                is_locked = (not is_inactive) and (now >= lock_at)
+                rem = 0 if sess.revoked_at is not None else max(0, int((exp - now).total_seconds()))
                 result.append(
                     ActiveSessionRead(
                         session_id=sess.id,
@@ -1706,14 +1539,11 @@ def list_all_sessions() -> list[ActiveSessionRead]:
                         user_role=user.role,  # type: ignore[arg-type]
                         auth_provider=sess.auth_provider,  # type: ignore[arg-type]
                         created_at=sess.created_at,
-                        expires_at=effective_exp,
+                        expires_at=exp,
                         ttl_policy_hours=ttl_hours,
                         remaining_seconds=rem,
-                        is_revoked=is_inactive,
+                        is_revoked=sess.revoked_at is not None or now >= exp,
                         revoked_at=sess.revoked_at,
-                        lock_policy_minutes=session_lock_minutes(user.role),
-                        lock_remaining_seconds=lock_rem,
-                        is_locked=is_locked,
                     )
                 )
             return result
@@ -1728,21 +1558,12 @@ def list_all_sessions() -> list[ActiveSessionRead]:
             user = _memory_store.users_by_id.get(sess.user_id)
             if user is None:
                 continue
-            effective_exp = _effective_session_expiry(
-                sess.created_at, sess.expires_at, user.role, settings
-            )
             ttl_hours = (
                 settings.ADMIN_SESSION_TTL_HOURS
                 if user.role in PRIVILEGED_ROLES
                 else settings.USER_SESSION_TTL_HOURS
             )
-            is_inactive = sess.revoked_at is not None or now >= effective_exp
-            rem = 0 if is_inactive else max(0, int((effective_exp - now).total_seconds()))
-            lock_at = compute_session_lock_at(
-                user.role, sess.verified_at or sess.created_at, effective_exp
-            )
-            lock_rem = 0 if is_inactive else max(0, int((lock_at - now).total_seconds()))
-            is_locked = (not is_inactive) and (now >= lock_at)
+            rem = 0 if sess.revoked_at is not None else max(0, int((sess.expires_at - now).total_seconds()))
             items.append(
                 ActiveSessionRead(
                     session_id=sess.id,
@@ -1752,14 +1573,11 @@ def list_all_sessions() -> list[ActiveSessionRead]:
                     user_role=user.role,  # type: ignore[arg-type]
                     auth_provider=sess.auth_provider,  # type: ignore[arg-type]
                     created_at=sess.created_at,
-                    expires_at=effective_exp,
+                    expires_at=sess.expires_at,
                     ttl_policy_hours=ttl_hours,
                     remaining_seconds=rem,
-                    is_revoked=is_inactive,
+                    is_revoked=sess.revoked_at is not None or now >= sess.expires_at,
                     revoked_at=sess.revoked_at,
-                    lock_policy_minutes=session_lock_minutes(user.role),
-                    lock_remaining_seconds=lock_rem,
-                    is_locked=is_locked,
                 )
             )
         return items
@@ -1800,9 +1618,6 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
                     remaining_seconds=0,
                     is_revoked=True,
                     revoked_at=sess.revoked_at,
-                    lock_policy_minutes=session_lock_minutes(user.role),
-                    lock_remaining_seconds=0,
-                    is_locked=False,
                 )
         except SQLAlchemyError:
             db.rollback()
@@ -1835,9 +1650,6 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
                     remaining_seconds=0,
                     is_revoked=True,
                     revoked_at=sess.revoked_at,
-                    lock_policy_minutes=session_lock_minutes(user.role),
-                    lock_remaining_seconds=0,
-                    is_locked=False,
                 )
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target session not found.")
@@ -1866,8 +1678,7 @@ def get_governance_status() -> GovernanceStatusResponse:
         microsoft_oauth_configured=microsoft_ready,
         standard_user_session_ttl_hours=settings.USER_SESSION_TTL_HOURS,
         admin_session_ttl_hours=settings.ADMIN_SESSION_TTL_HOURS,
-        standard_user_session_lock_minutes=settings.USER_SESSION_LOCK_MINUTES,
-        admin_session_lock_minutes=settings.ADMIN_SESSION_LOCK_MINUTES,
         cookie_flags=f"HttpOnly; {secure_flag}SameSite=Lax (Non-Sliding)",
         active_sessions_count=active_count,
     )
+

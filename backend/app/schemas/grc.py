@@ -137,16 +137,6 @@ class SessionInfoResponse(BaseModel):
     ttl_policy_hours: int
     remaining_seconds: int
     is_non_sliding: bool = True
-    lock_policy_minutes: int = 0
-    lock_at: datetime | None = None
-    lock_remaining_seconds: int = 0
-    is_locked: bool = False
-
-
-class ResumeSessionPayload(BaseModel):
-    """Cloudflare Turnstile token required to resume a locked session."""
-
-    turnstile_token: str = Field(..., min_length=1, max_length=4096)
 
 
 class OAuthInitResponse(BaseModel):
@@ -217,6 +207,10 @@ class EvidenceVersionRead(BaseModel):
     external_link: str | None = None
     storage_key: str | None = None
     original_filename: str | None = None
+    content_type: str | None = None
+    size_bytes: int | None = None
+    sha256_digest: str | None = None
+    storage_backend: str | None = None
     submitted_by: UUID
     submitted_by_name: str
     submitted_at: datetime
@@ -561,9 +555,6 @@ class ActiveSessionRead(BaseModel):
     remaining_seconds: int
     is_revoked: bool
     revoked_at: datetime | None = None
-    lock_policy_minutes: int = 0
-    lock_remaining_seconds: int = 0
-    is_locked: bool = False
 
 
 class GovernanceStatusResponse(BaseModel):
@@ -577,8 +568,6 @@ class GovernanceStatusResponse(BaseModel):
     microsoft_oauth_configured: bool
     standard_user_session_ttl_hours: int
     admin_session_ttl_hours: int
-    standard_user_session_lock_minutes: int = 20
-    admin_session_lock_minutes: int = 30
     cookie_flags: str
     active_sessions_count: int
 
@@ -594,3 +583,4 @@ class AttachmentDownloadResponse(BaseModel):
     expires_in_seconds: int
     authorized_role: UserRole
     sha256_digest: str | None = None
+

@@ -28,7 +28,6 @@ import {
   PortalSessionProvider,
   usePortalSession,
 } from "@/components/auth/PortalSessionProvider";
-import { SessionLockedGate } from "@/components/auth/SessionLockedGate";
 import type { UserRole } from "@/types/grc";
 
 interface NavItem {
@@ -61,46 +60,24 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const PAYBRIDGE_ACCOUNTS = [
-  { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (20m lock · 24h max)" },
-  { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (20m lock · 24h max)" },
-  { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (20m lock · 24h max)" },
-  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
-  { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
+  { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (24h)" },
+  { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (24h)" },
+  { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (24h)" },
+  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
+  { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (12h Strict)" },
 ];
 
-function formatLockTimer(seconds: number): string {
-  if (seconds <= 0) return "Locked";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}m ${String(secs).padStart(2, "0")}s`;
-}
-
-function formatAbsoluteTtl(remainingSeconds: number): string {
+function formatRemainingTtl(remainingSeconds: number): string {
   const hrs = Math.floor(remainingSeconds / 3600);
   const mins = Math.floor((remainingSeconds % 3600) / 60);
-  return `${hrs}h ${mins}m cap`;
+  return `${hrs}h ${mins}m left`;
 }
 
 function PortalShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const {
-    session,
-    isLoading,
-    lockRemainingSeconds,
-    absoluteRemainingSeconds,
-    isSessionLocked,
-    refreshSession,
-    resumeSession,
-    signOut,
-  } = usePortalSession();
+  const { session, isLoading, signOut } = usePortalSession();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
-  const lockColorClass = isSessionLocked
-    ? "text-rose-600 dark:text-rose-400"
-    : lockRemainingSeconds <= 180
-      ? "text-amber-600 dark:text-amber-300"
-      : "text-emerald-600 dark:text-emerald-400";
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (!item.roles) return true;
@@ -128,7 +105,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
       {/* Persistent Command-Center Sidebar (PC & Widescreen) */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto xl:w-64 dark:border-slate-800 dark:bg-obsidian-900">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:flex xl:w-64 2xl:w-72 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex h-16 items-center border-b border-[#E5E7EB] px-4 dark:border-slate-800">
           <Link href="/">
             <RhqLogo />
@@ -159,17 +136,13 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
         <div className="border-t border-[#E5E7EB] p-3 dark:border-slate-800">
           <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
             <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
-              <Lock className={`h-3 w-3 ${session ? lockColorClass : "text-emerald-500"}`} />
-              {session
-                ? isSessionLocked
-                  ? "Session Locked (Turnstile)"
-                  : `${session.lock_policy_minutes || 20}m Check · ${formatLockTimer(lockRemainingSeconds)}`
-                : "Session Policy"}
+              <Lock className="h-3 w-3 text-emerald-500" />
+              {session ? `${session.ttl_policy_hours}h Non-Sliding TTL` : "Session Policy"}
             </div>
             <p className="mt-1 text-slate-500 dark:text-slate-400">
               {session
-                ? `${session.user.role} · ${formatAbsoluteTtl(absoluteRemainingSeconds)} (${session.ttl_policy_hours}h max)`
-                : "20m User / 30m Admin Lock · 24h/12h Cap"}
+                ? `${session.user.role} · ${formatRemainingTtl(session.remaining_seconds)}`
+                : "24h Standard · 12h Admin Strict"}
             </p>
           </div>
         </div>
@@ -228,17 +201,13 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
             <div className="border-t border-[#E5E7EB] p-3 dark:border-slate-800">
               <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3 text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
                 <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
-                  <Lock className={`h-3 w-3 ${session ? lockColorClass : "text-emerald-500"}`} />
-                  {session
-                    ? isSessionLocked
-                      ? "Session Locked (Turnstile)"
-                      : `${session.lock_policy_minutes || 20}m Check · ${formatLockTimer(lockRemainingSeconds)}`
-                    : "Session Policy"}
+                  <Lock className="h-3 w-3 text-emerald-500" />
+                  {session ? `${session.ttl_policy_hours}h Non-Sliding TTL` : "Session Policy"}
                 </div>
                 <p className="mt-1 text-slate-500 dark:text-slate-400">
                   {session
-                    ? `${session.user.full_name} · ${formatAbsoluteTtl(absoluteRemainingSeconds)}`
-                    : "20m User / 30m Admin Lock · 24h/12h Cap"}
+                    ? `${session.user.full_name} · ${session.user.role} (${formatRemainingTtl(session.remaining_seconds)})`
+                    : "24h Standard · 12h Admin Strict"}
                 </p>
               </div>
             </div>
@@ -248,70 +217,65 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Main Workspace Column */}
       <div className="flex w-full min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-obsidian-950/90">
-          <div className="rhq-container flex h-16 items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white/90 px-3 backdrop-blur-md sm:px-5 lg:px-6 xl:px-8 dark:border-slate-800 dark:bg-obsidian-950/90">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <Link href="/" className="shrink-0 lg:hidden">
+              <RhqLogo compact />
+            </Link>
+            <span className="hidden truncate font-mono text-xs text-slate-500 sm:inline dark:text-slate-400">
+              TENANT: <strong className="text-slate-800 dark:text-slate-200">PayBridge NG</strong>
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {session && (
+              <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] md:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
+                <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                <span className="font-medium text-slate-800 dark:text-slate-100">
+                  {session.user.full_name}
+                </span>
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {session.user.role}
+                </span>
+                <span className="hidden font-mono text-[10px] text-slate-500 xl:inline dark:text-slate-400">
+                  {session.ttl_policy_hours}h ({formatRemainingTtl(session.remaining_seconds)})
+                </span>
+              </div>
+            )}
+
+            <ThemeToggle />
+
+            {session ? (
               <button
                 type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:px-3 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
               >
-                <Menu className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
-              <Link href="/" className="shrink-0 lg:hidden">
-                <RhqLogo compact />
+            ) : (
+              <Link
+                href="/login"
+                className="whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+              >
+                Sign In
               </Link>
-              <span className="hidden truncate font-mono text-xs text-slate-500 sm:inline dark:text-slate-400">
-                TENANT: <strong className="text-slate-800 dark:text-slate-200">PayBridge NG</strong>
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-              {session && (
-                <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] md:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
-                  <Clock className={`h-3.5 w-3.5 ${lockColorClass}`} />
-                  <span className="max-w-[130px] truncate font-medium text-slate-800 xl:max-w-[200px] dark:text-slate-100">
-                    {session.user.full_name}
-                  </span>
-                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    {session.user.role}
-                  </span>
-                  <span className={`font-mono text-[10px] font-semibold ${lockColorClass}`}>
-                    {formatLockTimer(lockRemainingSeconds)}
-                  </span>
-                  <span className="hidden font-mono text-[10px] text-slate-500 xl:inline dark:text-slate-400">
-                    · {formatAbsoluteTtl(absoluteRemainingSeconds)}
-                  </span>
-                </div>
-              )}
-
-              <ThemeToggle />
-
-              {session ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:px-3 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200 dark:hover:bg-obsidian-800"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sign Out</span>
-                </button>
-              ) : (
-                <Link
-                  href="/login"
-                  className="whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-                >
-                  Sign In
-                </Link>
-              )}
-            </div>
+            )}
           </div>
         </header>
 
         {/* Mobile & Tablet Quick Route Bar */}
         {session && (
-          <div className="flex w-full gap-1.5 overflow-x-auto border-b border-[#E5E7EB] bg-white px-[0.2cm] py-2 lg:hidden dark:border-slate-800 dark:bg-obsidian-900">
+          <div className="flex w-full gap-1.5 overflow-x-auto border-b border-[#E5E7EB] bg-white px-3 py-2 sm:px-5 lg:hidden dark:border-slate-800 dark:bg-obsidian-900">
             {visibleNavItems.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -331,72 +295,61 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="w-full min-w-0 flex-1 py-4 sm:py-5">
-          <div className="rhq-container">
-            {isLoading ? (
-              <div className="flex min-h-[50vh] items-center justify-center">
-                <div className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-5 py-3 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-300">
-                  <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
-                  Validating session...
-                </div>
+        <main className="w-full min-w-0 flex-1 p-3 sm:p-5 lg:p-6 xl:p-8 2xl:p-10">
+          {isLoading ? (
+            <div className="flex min-h-[50vh] items-center justify-center">
+              <div className="flex items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-5 py-3 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-300">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
+                Validating active non-sliding session...
               </div>
-            ) : !session ? (
-              <div className="mt-2 w-full rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  <Lock className="h-3 w-3" />
-                  401 · Sign In Required
-                </div>
-                <h1 className="mt-3 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                  Sign in to continue
-                </h1>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  All PayBridge NG modules require authentication via Cloudflare Turnstile + Email
-                  OTP or SSO.
+            </div>
+          ) : !session ? (
+            <div className="mx-auto mt-4 w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:mt-8 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                <Lock className="h-3 w-3" />
+                401 · Authentication Required
+              </div>
+              <h1 className="mt-3 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                Sign in to access PayBridge NG compliance workflows
+              </h1>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                RemediateHQ enforces authenticated sessions across all GRC modules—no unauthenticated
+                bypasses exist. Authenticate via Cloudflare Turnstile + Passwordless Email OTP or
+                Google/Microsoft SSO on <span className="font-mono">/login</span>.
+              </p>
+
+              <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:p-4 dark:border-slate-800 dark:bg-obsidian-950">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  PayBridge NG Evaluation Accounts (Email OTP)
                 </p>
-
-                <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:p-4 dark:border-slate-800 dark:bg-obsidian-950">
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    PayBridge NG Demo Accounts
-                  </p>
-                  <div className="mt-2.5 space-y-1.5 font-mono text-xs">
-                    {PAYBRIDGE_ACCOUNTS.map((acct) => (
-                      <div
-                        key={acct.email}
-                        className="flex flex-col justify-between gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 sm:flex-row sm:items-center sm:gap-2 dark:border-slate-800 dark:bg-obsidian-900"
-                      >
-                        <span className="break-all text-slate-800 dark:text-slate-200">
-                          {acct.email}
-                        </span>
-                        <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">
-                          {acct.role}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-5 flex justify-end">
-                  <Link
-                    href="/login"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
-                  >
-                    Go to /login
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                <div className="mt-2.5 space-y-1.5 font-mono text-xs">
+                  {PAYBRIDGE_ACCOUNTS.map((acct) => (
+                    <div
+                      key={acct.email}
+                      className="flex flex-col justify-between gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 sm:flex-row sm:items-center sm:gap-2 dark:border-slate-800 dark:bg-obsidian-900"
+                    >
+                      <span className="break-all text-slate-800 dark:text-slate-200">{acct.email}</span>
+                      <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">
+                        {acct.role}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ) : isSessionLocked ? (
-              <SessionLockedGate
-                session={session}
-                absoluteRemainingSeconds={absoluteRemainingSeconds}
-                onResume={resumeSession}
-                onSessionExpired={() => refreshSession({ silent: true })}
-                onSignOut={handleSignOut}
-              />
-            ) : (
-              children
-            )}
-          </div>
+
+              <div className="mt-5 flex justify-end">
+                <Link
+                  href="/login"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                >
+                  Proceed to /login
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </main>
 
         <AssuranceDisclaimerFooter />
@@ -416,3 +369,4 @@ export default function PortalLayout({
     </PortalSessionProvider>
   );
 }
+

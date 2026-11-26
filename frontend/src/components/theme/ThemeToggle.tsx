@@ -11,3 +11,4 @@ export function ThemeToggle() {
     <ThemeSwitch theme={theme} onThemeChange={setTheme} defaultEffect="rain" />
   );
 }
+

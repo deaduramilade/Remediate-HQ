@@ -23,13 +23,8 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   auth_provider VARCHAR(30) NOT NULL CHECK (auth_provider IN ('EMAIL_OTP', 'GOOGLE', 'MICROSOFT')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ,
-  -- Last Cloudflare Turnstile check (sign-in or resume); session locks after 20m (user) / 30m (admin)
-  verified_at TIMESTAMPTZ
+  revoked_at TIMESTAMPTZ
 );
-
--- Idempotent upgrade for databases created before the Turnstile session lock
-ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
 
 -- 3. PASSWORDLESS EMAIL OTP TOKENS
 CREATE TABLE IF NOT EXISTS otp_tokens (
@@ -86,12 +81,17 @@ CREATE TABLE IF NOT EXISTS evidence_versions (
   external_link TEXT,
   storage_key VARCHAR(255),
   original_filename VARCHAR(255),
+  content_type VARCHAR(120),
+  size_bytes BIGINT,
+  sha256_digest VARCHAR(64),
+  storage_backend VARCHAR(20),
   submitted_by UUID NOT NULL REFERENCES users(id),
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   review_decision VARCHAR(20) CHECK (review_decision IN ('Accepted', 'Rejected')),
   reviewer_id UUID REFERENCES users(id),
   reviewer_comment TEXT,
-  reviewed_at TIMESTAMPTZ
+  reviewed_at TIMESTAMPTZ,
+  CONSTRAINT uq_evidence_version UNIQUE (evidence_id, version_number)
 );
 
 -- 7. CONTROL EFFECTIVENESS TESTS (Dedicated Testing Module)
@@ -145,3 +145,4 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 -- In production migrations, enforce immutability for the application DB role:
 -- REVOKE UPDATE, DELETE ON audit_logs FROM app_user;
+

@@ -123,18 +123,20 @@ export default function TestingPage() {
       <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
           <FlaskConical className="h-3.5 w-3.5" />
-          Operating Effectiveness
+          Dedicated Operating Effectiveness Testing
         </div>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          Control Testing
+          Independent Control Effectiveness Testing
         </h1>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-          Separate from evidence review. Independent reviewers test controls and log conclusions.
+          Strictly separated from evidence review. Accepting an upload never marks a control{" "}
+          <span className="font-mono">Effective</span>; an independent reviewer must record
+          procedure, sample, expected vs. actual results, and conclusion.
         </p>
 
         {awaitingAssessment.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-            <span className="font-semibold">Ready to test (accepted evidence):</span>
+            <span className="font-semibold">Accepted Evidence Yet Not Assessed:</span>
             {awaitingAssessment.map((ctl) => (
               <button
                 key={ctl.id}
@@ -166,9 +168,9 @@ export default function TestingPage() {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12">
         {/* Structured Test Execution Form */}
-        <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 xl:col-span-5 dark:border-slate-800 dark:bg-obsidian-900">
+        <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 lg:col-span-5 dark:border-slate-800 dark:bg-obsidian-900">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Execute Control Effectiveness Test
           </h2>
@@ -214,7 +216,8 @@ export default function TestingPage() {
                 <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                   <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    <strong>SoD Guard:</strong> Owners cannot test their own controls (HTTP 403).
+                    <strong>Segregation of Duties Guard:</strong> Control Owners cannot test their
+                    own controls (HTTP 403). Sign in as an independent Reviewer or Admin.
                   </span>
                 </div>
               )}
@@ -363,7 +366,7 @@ export default function TestingPage() {
         </section>
 
         {/* Executed Tests Ledger */}
-        <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white xl:col-span-7 dark:border-slate-800 dark:bg-obsidian-900">
+        <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white lg:col-span-7 dark:border-slate-800 dark:bg-obsidian-900">
           <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Executed Effectiveness Tests Ledger ({tests.length})
@@ -453,3 +456,4 @@ export default function TestingPage() {
     </div>
   );
 }
+

@@ -4,7 +4,6 @@ import type {
   OtpRequestPayload,
   OtpRequestResponse,
   OtpVerifyPayload,
-  ResumeSessionPayload,
   SessionInfoResponse,
 } from "@/types/grc";
 
@@ -126,19 +125,3 @@ export async function logoutCurrentSession(): Promise<void> {
   }
 }
 
-export async function resumeLockedSession(
-  turnstileToken: string
-): Promise<SessionInfoResponse> {
-  const payload: ResumeSessionPayload = { turnstile_token: turnstileToken };
-  const response = await fetch(`${getApiBaseUrl()}/api/auth/session/resume`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    throw new AuthApiError(await parseErrorDetail(response), response.status);
-  }
-  return (await response.json()) as SessionInfoResponse;
-}

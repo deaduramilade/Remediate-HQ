@@ -83,14 +83,6 @@ export interface SessionInfoResponse {
   ttl_policy_hours: number;
   remaining_seconds: number;
   is_non_sliding: boolean;
-  lock_policy_minutes: number;
-  lock_at: string | null;
-  lock_remaining_seconds: number;
-  is_locked: boolean;
-}
-
-export interface ResumeSessionPayload {
-  turnstile_token: string;
 }
 
 export interface OAuthInitResponse {
@@ -126,6 +118,10 @@ export interface EvidenceVersionRead {
   external_link: string | null;
   storage_key: string | null;
   original_filename: string | null;
+  content_type?: string | null;
+  size_bytes?: number | null;
+  sha256_digest?: string | null;
+  storage_backend?: string | null;
   submitted_by: string;
   submitted_by_name: string;
   submitted_at: string;
@@ -285,9 +281,6 @@ export interface ActiveSessionRead {
   remaining_seconds: number;
   is_revoked: boolean;
   revoked_at: string | null;
-  lock_policy_minutes?: number;
-  lock_remaining_seconds?: number;
-  is_locked?: boolean;
 }
 
 export interface GovernanceStatusResponse {
@@ -299,8 +292,6 @@ export interface GovernanceStatusResponse {
   microsoft_oauth_configured: boolean;
   standard_user_session_ttl_hours: number;
   admin_session_ttl_hours: number;
-  standard_user_session_lock_minutes?: number;
-  admin_session_lock_minutes?: number;
   cookie_flags: string;
   active_sessions_count: number;
 }
@@ -319,3 +310,9 @@ export interface RoleElevationResult {
   user: UserSummary;
   revoked_sessions_count: number;
 }
+
+export interface TestExecutionResult {
+  test: ControlTestRead;
+  created_finding: FindingRead | null;
+}
+

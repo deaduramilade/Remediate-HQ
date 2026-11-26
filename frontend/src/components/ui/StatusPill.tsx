@@ -47,3 +47,4 @@ export function StatusPill({ value, className = "" }: StatusPillProps) {
     </span>
   );
 }
+

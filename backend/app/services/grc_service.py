@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
@@ -77,8 +79,7 @@ from app.services.session_service import (
     send_transactional_email,
 )
 from app.services.storage_service import (
-    build_signed_download_url,
-    get_stored_attachment_digest,
+    build_demo_placeholder_pdf,
     read_private_attachment,
     store_private_attachment,
 )
@@ -116,6 +117,10 @@ class _EvidenceVersionRecord:
     reviewer_id: UUID | None = None
     reviewer_comment: str | None = None
     reviewed_at: datetime | None = None
+    content_type: str | None = None
+    size_bytes: int | None = None
+    sha256_digest: str | None = None
+    storage_backend: str | None = None
 
 
 @dataclass
@@ -193,6 +198,28 @@ class _AuditRecord:
     target_id: str
     summary: str
     created_at: datetime
+
+
+logger = logging.getLogger(__name__)
+
+REVIEW_ROLES = frozenset({"EVIDENCE_REVIEWER", "ADMIN", "SUPER_ADMIN"})
+ALL_READ_ROLES = frozenset({"EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN"})
+
+
+def _resolve_owner_scope(session: SessionInfoResponse, owner_id: UUID | None) -> UUID | None:
+    """Server-side data isolation for Control Owners.
+
+    Control Owners are always limited to their own records. A different ``owner_id`` in the
+    query string is rejected with 403 rather than silently honoured. Other roles may filter.
+    """
+    if session.user.role == "CONTROL_OWNER":
+        if owner_id is not None and owner_id != session.user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Control Owners can only view records assigned to them.",
+            )
+        return session.user.id
+    return owner_id
 
 
 def _today_wat() -> date:
@@ -564,11 +591,12 @@ def _open_grc_db_session() -> Session | None:
         Base.metadata.create_all(bind=engine)
         return get_session_factory()()
     except (RuntimeError, SQLAlchemyError) as exc:
-        if settings.ENVIRONMENT.strip().lower() in ("development", "dev", "local"):
-            return None
+        # A configured database that cannot be reached is a hard failure in every environment:
+        # silently switching to in-memory state would hide data loss.
+        logger.error("Compliance database unavailable: %s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Compliance database unavailable: {exc}",
+            detail="Compliance database is unavailable. Contact an administrator.",
         ) from exc
 
 
@@ -629,6 +657,10 @@ def _hydrate_store_from_db_locked(db: Session) -> None:
                 external_link=v.external_link,
                 storage_key=v.storage_key,
                 original_filename=v.original_filename,
+                content_type=v.content_type,
+                size_bytes=v.size_bytes,
+                sha256_digest=v.sha256_digest,
+                storage_backend=v.storage_backend,
                 submitted_by=v.submitted_by,
                 submitted_at=_ensure_utc(v.submitted_at),
                 review_decision=v.review_decision,  # type: ignore[arg-type]
@@ -812,6 +844,10 @@ def _ensure_db_seeded_and_hydrated_locked(db: Session) -> None:
                         external_link=v.external_link,
                         storage_key=v.storage_key,
                         original_filename=v.original_filename,
+                        content_type=v.content_type,
+                        size_bytes=v.size_bytes,
+                        sha256_digest=v.sha256_digest,
+                        storage_backend=v.storage_backend,
                         submitted_by=ruid(v.submitted_by),
                         submitted_at=v.submitted_at,
                         review_decision=v.review_decision,
@@ -962,6 +998,10 @@ def _serialize_evidence(
             external_link=v.external_link,
             storage_key=v.storage_key,
             original_filename=v.original_filename,
+            content_type=v.content_type,
+            size_bytes=v.size_bytes,
+            sha256_digest=v.sha256_digest,
+            storage_backend=v.storage_backend,
             submitted_by=v.submitted_by,
             submitted_by_name=(
                 users_by_id[v.submitted_by].full_name
@@ -1187,6 +1227,8 @@ def get_dashboard_summary(
 ) -> DashboardSummaryResponse:
     """Compute role-aware dashboard KPIs, pinned task, and filtered GRC records."""
     today = _today_wat()
+    owner_id = _resolve_owner_scope(session, owner_id)
+    is_owner_scope = session.user.role == "CONTROL_OWNER"
 
     with _grc_store.lock:
         _refresh_store_from_db_locked()
@@ -1203,6 +1245,10 @@ def get_dashboard_summary(
             _serialize_finding(f, _grc_store.controls, users_by_id, today)
             for f in sorted(_grc_store.findings.values(), key=lambda x: x.created_at, reverse=True)
         ]
+        if is_owner_scope:
+            all_controls = [c for c in all_controls if c.owner_id == owner_id]
+            all_evidence = [e for e in all_evidence if e.owner_id == owner_id]
+            all_findings = [f for f in all_findings if f.owner_id == owner_id]
 
         pinned = _compute_pinned_newest_task(
             session.user.id,
@@ -1275,7 +1321,15 @@ def get_dashboard_summary(
                 related_entity_id=n.related_entity_id,
                 created_at=n.created_at,
             )
-            for n in sorted(_grc_store.notifications, key=lambda x: x.created_at, reverse=True)[:15]
+            for n in sorted(
+                (
+                    n
+                    for n in _grc_store.notifications
+                    if not is_owner_scope or session.user.email in n.recipients
+                ),
+                key=lambda x: x.created_at,
+                reverse=True,
+            )[:15]
         ]
         audit_entries = [
             AuditLogRead(
@@ -1289,14 +1343,26 @@ def get_dashboard_summary(
                 summary=a.summary,
                 created_at=a.created_at,
             )
-            for a in sorted(_grc_store.audit_logs, key=lambda x: x.created_at, reverse=True)[:20]
+            for a in sorted(
+                (
+                    a
+                    for a in _grc_store.audit_logs
+                    if not is_owner_scope or a.actor_id == session.user.id
+                ),
+                key=lambda x: x.created_at,
+                reverse=True,
+            )[:20]
         ]
 
     return DashboardSummaryResponse(
         pinned_newest_task=pinned,
         kpis=kpis,
         filter_options=DashboardFilterOptions(
-            owners=list_directory_users(),
+            owners=(
+                [u for u in list_directory_users() if u.id == session.user.id]
+                if is_owner_scope
+                else list_directory_users()
+            ),
             assessment_periods=periods,
             statuses=statuses,
         ),
@@ -1309,10 +1375,12 @@ def get_dashboard_summary(
 
 
 def list_controls(
+    session: SessionInfoResponse,
     domain: str | None = None,
     effectiveness_status: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[ControlDetail]:
+    owner_id = _resolve_owner_scope(session, owner_id)
     with _grc_store.lock:
         _refresh_store_from_db_locked()
         users_by_id = _user_lookup()
@@ -1410,10 +1478,12 @@ def create_control(payload: ControlCreate, session: SessionInfoResponse) -> Cont
 
 
 def list_evidence_items(
+    session: SessionInfoResponse,
     status_filter: str | None = None,
     assessment_period: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[EvidenceItemRead]:
+    owner_id = _resolve_owner_scope(session, owner_id)
     today = _today_wat()
     with _grc_store.lock:
         _refresh_store_from_db_locked()
@@ -1482,16 +1552,17 @@ async def create_multimodal_intake(
                 sub_type: SubmissionType = payload.submission_type or "MULTI"
                 stored_key: str | None = None
                 clean_name: str | None = None
+                stored_meta = None
                 if payload.original_filename and payload.original_filename.strip():
-                    stored = store_private_attachment(
+                    stored_meta = store_private_attachment(
                         category="evidence",
                         entity_id=ev_id,
                         original_filename=payload.original_filename,
                         content_base64=payload.attachment_content_base64,
                         content_type=payload.attachment_mime_type,
                     )
-                    stored_key = stored.storage_key
-                    clean_name = stored.original_filename
+                    stored_key = stored_meta.storage_key
+                    clean_name = stored_meta.original_filename
 
                 versions.append(
                     _EvidenceVersionRecord(
@@ -1503,6 +1574,10 @@ async def create_multimodal_intake(
                         external_link=validated_link,
                         storage_key=stored_key,
                         original_filename=clean_name,
+                        content_type=stored_meta.content_type if stored_meta else None,
+                        size_bytes=stored_meta.size_bytes if stored_meta else None,
+                        sha256_digest=stored_meta.sha256_digest if stored_meta else None,
+                        storage_backend=stored_meta.backend if stored_meta else None,
                         submitted_by=session.user.id,
                         submitted_at=now,
                     )
@@ -1567,6 +1642,10 @@ async def create_multimodal_intake(
                             external_link=v.external_link,
                             storage_key=v.storage_key,
                             original_filename=v.original_filename,
+                            content_type=v.content_type,
+                            size_bytes=v.size_bytes,
+                            sha256_digest=v.sha256_digest,
+                            storage_backend=v.storage_backend,
                             submitted_by=v.submitted_by,
                             submitted_at=v.submitted_at,
                         )
@@ -1711,12 +1790,19 @@ def submit_evidence_version(
     evidence_id: str,
     payload: EvidenceSubmissionCreate,
     session: SessionInfoResponse,
+    *,
+    upload_bytes: bytes | None = None,
+    upload_content_type: str | None = None,
 ) -> EvidenceItemRead:
-    """Append v(n+1) evidence artifact without modifying or deleting prior versions or comments."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    """Append v(n+1) evidence artifact without modifying or deleting prior versions or comments.
+
+    Only the assigned Control Owner (or ADMIN / SUPER_ADMIN) may submit. Reviewers and
+    read-only auditors never submit evidence.
+    """
+    if session.user.role not in ("CONTROL_OWNER", *PRIVILEGED_ROLES):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot submit evidence versions.",
+            detail="Only the assigned Control Owner or an administrator can submit evidence versions.",
         )
 
     validated_link: str | None = None
@@ -1735,20 +1821,27 @@ def submit_evidence_version(
             rec = _grc_store.evidence.get(evidence_id)
             if rec is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+            if session.user.role == "CONTROL_OWNER" and rec.owner_id != session.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can only submit evidence for records assigned to you.",
+                )
 
             next_version = rec.current_version + 1
             stored_key: str | None = None
             clean_name: str | None = None
+            stored_meta = None
             if payload.original_filename and payload.original_filename.strip():
-                stored = store_private_attachment(
+                stored_meta = store_private_attachment(
                     category="evidence",
                     entity_id=rec.id,
                     original_filename=payload.original_filename,
+                    content_bytes=upload_bytes,
                     content_base64=payload.attachment_content_base64,
-                    content_type=payload.attachment_mime_type,
+                    content_type=upload_content_type or payload.attachment_mime_type,
                 )
-                stored_key = stored.storage_key
-                clean_name = stored.original_filename
+                stored_key = stored_meta.storage_key
+                clean_name = stored_meta.original_filename
 
             ver_rec = _EvidenceVersionRecord(
                 id=uuid4(),
@@ -1759,6 +1852,10 @@ def submit_evidence_version(
                 external_link=validated_link,
                 storage_key=stored_key,
                 original_filename=clean_name,
+                content_type=stored_meta.content_type if stored_meta else None,
+                size_bytes=stored_meta.size_bytes if stored_meta else None,
+                sha256_digest=stored_meta.sha256_digest if stored_meta else None,
+                storage_backend=stored_meta.backend if stored_meta else None,
                 submitted_by=session.user.id,
                 submitted_at=now,
             )
@@ -1786,6 +1883,10 @@ def submit_evidence_version(
                         external_link=ver_rec.external_link,
                         storage_key=ver_rec.storage_key,
                         original_filename=ver_rec.original_filename,
+                        content_type=ver_rec.content_type,
+                        size_bytes=ver_rec.size_bytes,
+                        sha256_digest=ver_rec.sha256_digest,
+                        storage_backend=ver_rec.storage_backend,
                         submitted_by=ver_rec.submitted_by,
                         submitted_at=ver_rec.submitted_at,
                     )
@@ -1827,10 +1928,10 @@ async def review_evidence_item(
     session: SessionInfoResponse,
 ) -> EvidenceItemRead:
     """Review evidence submission (SoD enforced; never auto-marks control Effective)."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in REVIEW_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot approve or reject evidence.",
+            detail="Only evidence reviewers or administrators can approve or reject evidence.",
         )
 
     users_by_id = _user_lookup()
@@ -1931,13 +2032,16 @@ async def review_evidence_item(
     return serialized
 
 
-def list_control_tests() -> list[ControlTestRead]:
+def list_control_tests(session: SessionInfoResponse) -> list[ControlTestRead]:
     with _grc_store.lock:
         _refresh_store_from_db_locked()
         users_by_id = _user_lookup()
+        scope = _resolve_owner_scope(session, None) if session.user.role == "CONTROL_OWNER" else None
         return [
             _serialize_test(t, _grc_store.controls, users_by_id)
             for t in sorted(_grc_store.tests.values(), key=lambda x: x.tested_at, reverse=True)
+            if scope is None
+            or (t.control_id in _grc_store.controls and _grc_store.controls[t.control_id].owner_id == scope)
         ]
 
 
@@ -1946,10 +2050,10 @@ async def execute_control_test(
     session: SessionInfoResponse,
 ) -> tuple[ControlTestRead, FindingRead | None]:
     """Execute independent effectiveness test (SoD guarded) and optionally raise CAPA finding."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in REVIEW_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot record effectiveness test conclusions.",
+            detail="Only evidence reviewers or administrators can execute control effectiveness tests.",
         )
 
     users_by_id = _user_lookup()
@@ -2108,9 +2212,11 @@ async def execute_control_test(
 
 
 def list_findings(
+    session: SessionInfoResponse,
     status_filter: str | None = None,
     owner_id: UUID | None = None,
 ) -> list[FindingRead]:
+    owner_id = _resolve_owner_scope(session, owner_id)
     today = _today_wat()
     with _grc_store.lock:
         _refresh_store_from_db_locked()
@@ -2131,10 +2237,10 @@ async def create_finding(
     payload: FindingCreateRequest,
     session: SessionInfoResponse,
 ) -> FindingRead:
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in REVIEW_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot raise findings.",
+            detail="Only evidence reviewers or administrators can raise findings.",
         )
 
     users_by_id = _user_lookup()
@@ -2251,11 +2357,14 @@ def submit_finding_remediation(
     finding_id: str,
     payload: FindingRemediateRequest,
     session: SessionInfoResponse,
+    *,
+    upload_bytes: bytes | None = None,
+    upload_content_type: str | None = None,
 ) -> FindingRead:
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in ("CONTROL_OWNER", *PRIVILEGED_ROLES):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot submit CAPA remediations.",
+            detail="Only the assigned finding owner or an administrator can submit remediation.",
         )
 
     validated_link: str | None = None
@@ -2274,6 +2383,11 @@ def submit_finding_remediation(
             rec = _grc_store.findings.get(finding_id)
             if rec is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
+            if session.user.role == "CONTROL_OWNER" and rec.owner_id != session.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can only submit remediation for findings assigned to you.",
+                )
 
             stored_key = rec.remediation_storage_key
             if payload.remediation_filename and payload.remediation_filename.strip():
@@ -2281,8 +2395,9 @@ def submit_finding_remediation(
                     category="capa",
                     entity_id=rec.id,
                     original_filename=payload.remediation_filename,
+                    content_bytes=upload_bytes,
                     content_base64=payload.attachment_content_base64,
-                    content_type=payload.attachment_mime_type,
+                    content_type=upload_content_type or payload.attachment_mime_type,
                 )
                 stored_key = stored.storage_key
 
@@ -2331,10 +2446,10 @@ async def verify_and_close_finding(
     session: SessionInfoResponse,
 ) -> FindingRead:
     """Verify & close finding (SoD guarded) and email original submitter with verified solution."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in REVIEW_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot verify or close findings.",
+            detail="Only evidence reviewers or administrators can verify or close findings.",
         )
 
     users_by_id = _user_lookup()
@@ -2426,10 +2541,10 @@ async def reopen_finding(
     session: SessionInfoResponse,
 ) -> FindingRead:
     """Reopen inadequately remediated finding (SoD guarded) with mandatory reopen_reason."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role not in REVIEW_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot reopen findings.",
+            detail="Only evidence reviewers or administrators can reopen findings.",
         )
 
     users_by_id = _user_lookup()
@@ -2507,7 +2622,7 @@ async def reopen_finding(
     return serialized
 
 
-def list_notifications() -> list[NotificationEventRead]:
+def list_notifications(session: SessionInfoResponse) -> list[NotificationEventRead]:
     with _grc_store.lock:
         return [
             NotificationEventRead(
@@ -2520,6 +2635,7 @@ def list_notifications() -> list[NotificationEventRead]:
                 created_at=n.created_at,
             )
             for n in sorted(_grc_store.notifications, key=lambda x: x.created_at, reverse=True)
+            if session.user.role != "CONTROL_OWNER" or session.user.email in n.recipients
         ]
 
 
@@ -2652,6 +2768,7 @@ def record_external_audit_event(
 
 
 def list_audit_logs(
+    session: SessionInfoResponse,
     action_filter: str | None = None,
     target_type: str | None = None,
 ) -> list[AuditLogRead]:
@@ -2671,6 +2788,7 @@ def list_audit_logs(
                 created_at=a.created_at,
             )
             for a in sorted(_grc_store.audit_logs, key=lambda item: item.created_at, reverse=True)
+            if session.user.role != "CONTROL_OWNER" or a.actor_id == session.user.id
         ]
     return [
         r
@@ -2680,96 +2798,100 @@ def list_audit_logs(
     ]
 
 
+def _audit_attachment_event(
+    db: Session | None,
+    session: SessionInfoResponse,
+    users_by_id: dict[UUID, UserSummary],
+    action: str,
+    target_id: str,
+    summary: str,
+) -> None:
+    rec = _AuditRecord(
+        id=uuid4(),
+        actor_id=session.user.id,
+        actor_name=session.user.full_name,
+        actor_role=session.user.role,
+        action=action,
+        target_type="evidence_version",
+        target_id=target_id,
+        summary=summary,
+        created_at=datetime.now(timezone.utc),
+    )
+    if db is not None:
+        _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+        _add_audit_log_db(db, rec)
+        db.commit()
+    _grc_store.audit_logs.append(rec)
+
+
+def _locate_authorized_version(
+    evidence_id: str,
+    version_number: int,
+    session: SessionInfoResponse,
+    db: Session | None,
+) -> tuple[_EvidenceItemRecord, _EvidenceVersionRecord]:
+    """Return the evidence version or raise 404 / 403 (403 is written to the audit log)."""
+    ev = _grc_store.evidence.get(evidence_id)
+    if ev is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+    version = next((v for v in ev.versions if v.version_number == version_number), None)
+    if version is None or not version.storage_key:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Protected attachment version not found.")
+
+    is_authorized = session.user.role in ALL_READ_ROLES or (
+        session.user.role == "CONTROL_OWNER" and session.user.id == ev.owner_id
+    )
+    if not is_authorized:
+        _audit_attachment_event(
+            db,
+            session,
+            _user_lookup(),
+            "ATTACHMENT_ACCESS_DENIED",
+            f"{ev.id}-v{version.version_number}",
+            f"Blocked unauthorized download of {ev.id} v{version.version_number} "
+            f"by {session.user.email} ({session.user.role}).",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: you are not authorized to access this attachment. The attempt was logged.",
+        )
+    return ev, version
+
+
 def authorize_attachment_download(
     evidence_id: str,
     version_number: int,
     session: SessionInfoResponse,
 ) -> AttachmentDownloadResponse:
-    """Authorize attachment access for Reviewers/Auditors/Admins/Assigned Owner; log 403 otherwise."""
-    now = datetime.now(timezone.utc)
+    """Authorize access and return metadata plus the authenticated API path for the bytes.
 
+    No presigned URL is fabricated. The returned ``signed_download_url`` is the relative,
+    authenticated streaming endpoint; it only works with a valid session and re-checks
+    authorization on every request.
+    """
     with _grc_store.lock:
         db = _open_grc_db_session()
         try:
             if db is not None:
                 _ensure_db_seeded_and_hydrated_locked(db)
-            ev = _grc_store.evidence.get(evidence_id)
-            if ev is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
-
-            version = next(
-                (v for v in ev.versions if v.version_number == version_number),
-                None,
-            )
-            if version is None or not version.storage_key:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Protected attachment version not found.",
-                )
-
-            users_by_id = _user_lookup()
-            is_authorized = (
-                session.user.role in ("EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN")
-                or session.user.id == ev.owner_id
-            )
-
-            if not is_authorized:
-                denied_rec = _AuditRecord(
-                    id=uuid4(),
-                    actor_id=session.user.id,
-                    actor_name=session.user.full_name,
-                    actor_role=session.user.role,
-                    action="ATTACHMENT_ACCESS_DENIED",
-                    target_type="evidence_version",
-                    target_id=f"{ev.id}-v{version.version_number}",
-                    summary=(
-                        f"Blocked unauthorized download of {ev.id} v{version.version_number} "
-                        f"({version.original_filename}) by {session.user.email} ({session.user.role})."
-                    ),
-                    created_at=now,
-                )
-                if db is not None:
-                    _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
-                    _add_audit_log_db(db, denied_rec)
-                    db.commit()
-                _grc_store.audit_logs.append(denied_rec)
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Forbidden: Unauthorized attachment access blocked and logged (ATTACHMENT_ACCESS_DENIED).",
-                )
-
-            allowed_rec = _AuditRecord(
-                id=uuid4(),
-                actor_id=session.user.id,
-                actor_name=session.user.full_name,
-                actor_role=session.user.role,
-                action="ATTACHMENT_DOWNLOAD_AUTHORIZED",
-                target_type="evidence_version",
-                target_id=f"{ev.id}-v{version.version_number}",
-                summary=f"Issued short-lived signed download URL for {ev.id} v{version.version_number}.",
-                created_at=now,
-            )
-            if db is not None:
-                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
-                _add_audit_log_db(db, allowed_rec)
-                db.commit()
-            _grc_store.audit_logs.append(allowed_rec)
-
-            signed_url, ttl = build_signed_download_url(
-                storage_key=version.storage_key,
-                evidence_id=ev.id,
-                version_number=version.version_number,
-                actor_id=session.user.id,
+            ev, version = _locate_authorized_version(evidence_id, version_number, session, db)
+            _audit_attachment_event(
+                db,
+                session,
+                _user_lookup(),
+                "ATTACHMENT_DOWNLOAD_AUTHORIZED",
+                f"{ev.id}-v{version.version_number}",
+                f"Authorized access to {ev.id} v{version.version_number}.",
             )
             return AttachmentDownloadResponse(
                 evidence_id=ev.id,
                 version_number=version.version_number,
                 original_filename=version.original_filename or f"{ev.id}_v{version.version_number}.pdf",
-                storage_key=version.storage_key,
-                signed_download_url=signed_url,
-                expires_in_seconds=ttl,
+                storage_key=version.storage_key or "",
+                signed_download_url=f"/api/grc/evidence/{ev.id}/versions/{version.version_number}/artifact",
+                expires_in_seconds=0,
                 authorized_role=session.user.role,
-                sha256_digest=get_stored_attachment_digest(version.storage_key),
+                sha256_digest=version.sha256_digest,
             )
         except Exception:
             if db is not None:
@@ -2784,18 +2906,89 @@ def download_protected_attachment_bytes(
     evidence_id: str,
     version_number: int,
     session: SessionInfoResponse,
-) -> tuple[bytes, str, str]:
-    """Verify attachment authorization and read validated private bytes + MIME type."""
-    auth_meta = authorize_attachment_download(evidence_id, version_number, session)
+) -> tuple[bytes, str, str, str | None]:
+    """Authorize, audit, and read the real stored bytes. Returns (bytes, mime, filename, sha256)."""
     with _grc_store.lock:
-        ev = _grc_store.evidence.get(evidence_id)
-        fallback_title = ev.title if ev else evidence_id
-    data, media_type, _ = read_private_attachment(
-        auth_meta.storage_key,
-        original_filename=auth_meta.original_filename,
-        fallback_title=fallback_title,
-    )
-    return data, media_type, auth_meta.original_filename
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            ev, version = _locate_authorized_version(evidence_id, version_number, session, db)
+            filename = version.original_filename or f"{ev.id}_v{version.version_number}.pdf"
+            if version.sha256_digest is None and (version.storage_backend is None):
+                # Pre-seeded fictional PayBridge NG record: no uploaded bytes exist.
+                data = build_demo_placeholder_pdf(version.storage_key or "", ev.title)
+                mime, digest = "application/pdf", None
+            else:
+                data, mime, digest = read_private_attachment(version.storage_key or "", filename)
+                if version.sha256_digest and digest != version.sha256_digest:
+                    _audit_attachment_event(
+                        db, session, _user_lookup(), "ATTACHMENT_INTEGRITY_FAILURE",
+                        f"{ev.id}-v{version.version_number}",
+                        f"Stored bytes for {ev.id} v{version.version_number} do not match recorded SHA-256.",
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail="Attachment failed integrity verification.",
+                    )
+            _audit_attachment_event(
+                db, session, _user_lookup(), "ATTACHMENT_DOWNLOADED",
+                f"{ev.id}-v{version.version_number}",
+                f"Downloaded {ev.id} v{version.version_number} ({filename}).",
+            )
+            return data, mime, filename, digest
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
+
+
+def download_finding_remediation_bytes(
+    finding_id: str,
+    session: SessionInfoResponse,
+) -> tuple[bytes, str, str]:
+    """Authorize and read corrective-action proof bytes (owner of the finding or non-owner roles)."""
+    with _grc_store.lock:
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                _ensure_db_seeded_and_hydrated_locked(db)
+            rec = _grc_store.findings.get(finding_id)
+            if rec is None or not rec.remediation_storage_key:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remediation attachment not found.")
+            allowed = session.user.role in ALL_READ_ROLES or (
+                session.user.role == "CONTROL_OWNER" and session.user.id == rec.owner_id
+            )
+            if not allowed:
+                _audit_attachment_event(
+                    db, session, _user_lookup(), "ATTACHMENT_ACCESS_DENIED", f"{rec.id}-capa",
+                    f"Blocked unauthorized remediation download for {rec.id} by {session.user.email}.",
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Forbidden: you are not authorized to access this attachment. The attempt was logged.",
+                )
+            key = rec.remediation_storage_key
+            filename = key.rsplit("/", 1)[-1]
+            if re.fullmatch(r"capa/[^/]+/remediation-proof\.pdf", key):
+                data, mime = build_demo_placeholder_pdf(key, rec.title), "application/pdf"
+            else:
+                data, mime, _digest = read_private_attachment(key, filename)
+            _audit_attachment_event(
+                db, session, _user_lookup(), "ATTACHMENT_DOWNLOADED", f"{rec.id}-capa",
+                f"Downloaded remediation proof for {rec.id}.",
+            )
+            return data, mime, filename
+        except Exception:
+            if db is not None:
+                db.rollback()
+            raise
+        finally:
+            if db is not None:
+                db.close()
 
 
 def _sanitize_csv_cell(value: object) -> str:
@@ -3080,3 +3273,4 @@ def export_compliance_report(
         "application/pdf",
         f"remediatehq_{report_type}_{file_stamp}.pdf",
     )
+

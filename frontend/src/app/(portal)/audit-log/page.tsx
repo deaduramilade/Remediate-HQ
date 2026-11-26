@@ -42,13 +42,15 @@ export default function AuditLogPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <ScrollText className="h-3.5 w-3.5" />
-            Immutable Ledger · {logs.length} Events
+            Append-Only Immutable Activity Trail ({logs.length} Events)
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Audit Log
+            Security &amp; Compliance Audit Log
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Append-only trail of reviews, CAPAs, overrides, revocations, exports, and 403 denials.
+            Read-only ledger capturing evidence rejections, CAPA closures/reopens, Admin overrides,
+            session revocations, report exports, and{" "}
+            <span className="font-mono">ATTACHMENT_ACCESS_DENIED</span> (403) events.
           </p>
         </div>
 
@@ -135,7 +137,7 @@ export default function AuditLogPage() {
 
                 return (
                   <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-obsidian-850/60">
-                    <td className="hidden whitespace-nowrap px-3 py-3 font-mono text-[11px] text-slate-500 lg:table-cell sm:px-5 dark:text-slate-400">
+                    <td className="hidden px-3 py-3 font-mono text-[11px] text-slate-500 lg:table-cell sm:px-5 dark:text-slate-400">
                       {new Date(entry.created_at).toLocaleString()}
                     </td>
                     <td className="hidden px-3 py-3 md:table-cell sm:px-5">
@@ -144,7 +146,7 @@ export default function AuditLogPage() {
                       </div>
                       <div className="font-mono text-[10px] text-slate-500">{entry.actor_role}</div>
                     </td>
-                    <td className="hidden whitespace-nowrap px-3 py-3 sm:table-cell sm:px-5">
+                    <td className="hidden px-3 py-3 sm:table-cell sm:px-5">
                       <StatusPill
                         value={
                           entry.action.includes("DENIED") || entry.action.includes("REJECTED") || entry.action.includes("REOPENED")
@@ -189,3 +191,4 @@ export default function AuditLogPage() {
     </div>
   );
 }
+

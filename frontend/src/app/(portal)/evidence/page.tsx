@@ -21,8 +21,10 @@ import {
   fetchEvidenceItems,
   GrcApiError,
   overrideEvidenceOwner,
-  requestProtectedAttachmentDownload,
+  downloadProtectedAttachment,
+  readFileAsBase64,
   submitEvidenceReview,
+  submitEvidenceFile,
   submitEvidenceVersion,
   submitMultimodalIntake,
 } from "@/lib/grc-client";
@@ -50,7 +52,8 @@ export default function EvidencePage() {
   const [subType, setSubType] = useState<SubmissionType>("MULTI");
   const [entryNotes, setEntryNotes] = useState("");
   const [externalLink, setExternalLink] = useState("");
-  const [filename, setFilename] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [reviewComment, setReviewComment] = useState("");
   const [overrideOwnerId, setOverrideOwnerId] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
@@ -63,7 +66,7 @@ export default function EvidencePage() {
   const [intakeDueDate, setIntakeDueDate] = useState("2026-12-05");
   const [intakeNotes, setIntakeNotes] = useState("");
   const [intakeLink, setIntakeLink] = useState("");
-  const [intakeFilename, setIntakeFilename] = useState("");
+  const [intakeFile, setIntakeFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -102,6 +105,7 @@ export default function EvidencePage() {
     setError(null);
     setFeedback(null);
     try {
+      const intakeBase64 = intakeFile ? await readFileAsBase64(intakeFile) : undefined;
       const created = await submitMultimodalIntake({
         control_id: intakeControlId,
         title: intakeTitle,
@@ -111,14 +115,16 @@ export default function EvidencePage() {
         submission_type: "MULTI",
         entry_notes: intakeNotes || undefined,
         external_link: intakeLink || undefined,
-        original_filename: intakeFilename || undefined,
+        original_filename: intakeFile?.name,
+        attachment_content_base64: intakeBase64,
+        attachment_mime_type: intakeFile?.type || undefined,
       });
       setIntakeOpen(false);
       setIntakeTitle("");
       setIntakeDesc("");
       setIntakeNotes("");
       setIntakeLink("");
-      setIntakeFilename("");
+      setIntakeFile(null);
       setFeedback(
         `${created.id} created & auto-assigned to ${created.owner_name}. Admins & Owner notified.`
       );
@@ -138,15 +144,22 @@ export default function EvidencePage() {
     setError(null);
     setFeedback(null);
     try {
-      const updated = await submitEvidenceVersion(selected.id, {
-        submission_type: subType,
-        entry_notes: entryNotes || undefined,
-        external_link: externalLink || undefined,
-        original_filename: filename || undefined,
-      });
+      const updated = file
+        ? await submitEvidenceFile(selected.id, {
+            file,
+            submission_type: subType,
+            entry_notes: entryNotes || undefined,
+            external_link: externalLink || undefined,
+          })
+        : await submitEvidenceVersion(selected.id, {
+            submission_type: subType,
+            entry_notes: entryNotes || undefined,
+            external_link: externalLink || undefined,
+          });
       setEntryNotes("");
       setExternalLink("");
-      setFilename("");
+      setFile(null);
+      setFileInputKey((k) => k + 1);
       setFeedback(
         `Appended v${updated.current_version} for ${updated.id}. Prior versions & comments retained.`
       );
@@ -216,14 +229,15 @@ export default function EvidencePage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <FileCheck2 className="h-3.5 w-3.5" />
-            Evidence Vault · {items.length} Items
+            Multi-Modal Evidence Vault ({items.length} Entries)
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Evidence &amp; Versions
+            Evidence Requests, Immutable Versions &amp; Reviews
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Notes, private files, and <span className="font-mono">https://</span> links.
-            Rejections retain prior versions (<span className="font-mono">EV-019 v1/v2</span>,{" "}
+            Supports structured entries, protected attachments, and validated{" "}
+            <span className="font-mono">https://</span> links. Rejections require written reasons
+            and retain all prior versions (<span className="font-mono">EV-019 v1/v2</span>,{" "}
             <span className="font-mono">EV-014 Expired</span>).
           </p>
         </div>
@@ -235,7 +249,7 @@ export default function EvidencePage() {
             className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:w-auto dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
           >
             <Plus className="h-3.5 w-3.5" />
-            New Intake
+            New Intake / Request
           </button>
         )}
       </div>
@@ -374,7 +388,7 @@ export default function EvidencePage() {
             <section className="space-y-2.5">
               <h3 className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
                 <GitBranch className="h-4 w-4 text-emerald-500" />
-                Version History ({selected.versions.length})
+                Immutable Version History ({selected.versions.length} retained)
               </h3>
               {selected.versions.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-[#E5E7EB] p-3 text-slate-500 dark:border-slate-700">
@@ -408,13 +422,12 @@ export default function EvidencePage() {
                             setError(null);
                             setFeedback(null);
                             try {
-                              const dl = await requestProtectedAttachmentDownload(
+                              const saved = await downloadProtectedAttachment(
                                 selected.id,
-                                ver.version_number
+                                ver.version_number,
+                                ver.original_filename ?? `${selected.id}_v${ver.version_number}`
                               );
-                              setFeedback(
-                                `Authorized (${dl.authorized_role}): Signed URL valid for ${dl.expires_in_seconds}s — ${dl.signed_download_url}`
-                              );
+                              setFeedback(`Downloaded ${saved.filename} (access recorded in audit log).`);
                             } catch (err) {
                               setError(
                                 err instanceof GrcApiError
@@ -458,7 +471,7 @@ export default function EvidencePage() {
                 className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Submit v{selected.current_version + 1}
+                  Submit Evidence Version v{selected.current_version + 1}
                 </h3>
                 <select
                   value={subType}
@@ -478,10 +491,10 @@ export default function EvidencePage() {
                   className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 dark:border-slate-700 dark:bg-obsidian-950"
                 />
                 <input
-                  type="text"
-                  value={filename}
-                  onChange={(e) => setFilename(e.target.value)}
-                  placeholder="Private attachment filename (e.g. restore_log_v2.pdf)"
+                  key={fileInputKey}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.log,.json,.docx,.xlsx"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-mono dark:border-slate-700 dark:bg-obsidian-950"
                 />
                 <input
@@ -505,13 +518,14 @@ export default function EvidencePage() {
             {!isAuditor && (
               <div className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800">
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Independent Review
+                  Independent Evidence Review
                 </h3>
                 {isOwnerOfSelected ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                     <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                      <strong>SoD Guard:</strong> Owners cannot review their own evidence (HTTP 403).
+                      <strong>Segregation of Duties Guard:</strong> You are the assigned owner of{" "}
+                      {selected.id}. Self-approval or self-rejection is blocked (HTTP 403).
                     </span>
                   </div>
                 ) : (
@@ -561,7 +575,7 @@ export default function EvidencePage() {
                 className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Admin Owner Override
+                  Admin Owner Reassignment Override
                 </h3>
                 <select
                   value={overrideOwnerId}
@@ -670,10 +684,9 @@ export default function EvidencePage() {
             />
           </label>
           <input
-            type="text"
-            value={intakeFilename}
-            onChange={(e) => setIntakeFilename(e.target.value)}
-            placeholder="Attachment filename (optional, e.g. switch_export.pdf)"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.log,.json,.docx,.xlsx"
+            onChange={(e) => setIntakeFile(e.target.files?.[0] ?? null)}
             className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 font-mono dark:border-slate-700 dark:bg-obsidian-950"
           />
           <input
@@ -695,3 +708,4 @@ export default function EvidencePage() {
     </div>
   );
 }
+

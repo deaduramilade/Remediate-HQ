@@ -586,3 +586,4 @@ export default function OtpInput({
     </div>
   );
 }
+

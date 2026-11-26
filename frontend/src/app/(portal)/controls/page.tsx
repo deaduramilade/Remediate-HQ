@@ -116,13 +116,14 @@ export default function ControlsPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <Shield className="h-3.5 w-3.5" />
-            NIST CSF 2.0 · {controls.length} Controls
+            NIST CSF 2.0 Controls Registry ({controls.length} Controls)
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Controls Library
+            PayBridge NG Security Controls Library
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Evidence and effectiveness stay separate (CTL-02 stays Not Assessed until tested).
+            Evidence completeness is tracked independently from Control Effectiveness (`CTL-02`
+            remains <span className="font-mono">Not Assessed</span> even with accepted evidence).
           </p>
         </div>
 
@@ -251,7 +252,7 @@ export default function ControlsPage() {
           <div className="space-y-5 text-xs">
             <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
               <p className="font-mono text-[11px] font-semibold uppercase text-slate-500">
-                Objective
+                Control Objective
               </p>
               <p className="mt-1.5 leading-relaxed text-slate-700 dark:text-slate-200">
                 {selected.objective}
@@ -260,7 +261,7 @@ export default function ControlsPage() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-[#E5E7EB] p-3.5 dark:border-slate-800">
-                <p className="font-mono text-[10px] uppercase text-slate-500">Owner</p>
+                <p className="font-mono text-[10px] uppercase text-slate-500">Responsible Owner</p>
                 <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
                   {selected.owner_name}
                 </p>
@@ -268,7 +269,7 @@ export default function ControlsPage() {
               </div>
               <div className="rounded-xl border border-[#E5E7EB] p-3.5 dark:border-slate-800">
                 <p className="font-mono text-[10px] uppercase text-slate-500">
-                  NIST &amp; Regulatory
+                  Regulatory &amp; NIST Reference
                 </p>
                 <p className="mt-1 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   {selected.nist_csf_code}
@@ -279,7 +280,7 @@ export default function ControlsPage() {
 
             <div className="rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800">
               <p className="font-mono text-[11px] font-semibold uppercase text-slate-500">
-                NIST Mapping
+                NIST CSF 2.0 Mapping Rationale
               </p>
               <p className="mt-1.5 leading-relaxed text-slate-700 dark:text-slate-300">
                 {selected.nist_mapping_explanation}
@@ -291,13 +292,13 @@ export default function ControlsPage() {
                 href="/evidence"
                 className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200"
               >
-                Evidence Vault
+                Inspect Evidence Vault
               </Link>
               <Link
                 href="/testing"
                 className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950"
               >
-                Run Test
+                Execute Independent Test
               </Link>
             </div>
           </div>
@@ -421,3 +422,4 @@ export default function ControlsPage() {
     </div>
   );
 }
+

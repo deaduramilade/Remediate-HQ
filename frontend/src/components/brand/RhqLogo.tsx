@@ -39,3 +39,4 @@ export function RhqLogo({ compact = false, className = "" }: RhqLogoProps) {
     </div>
   );
 }
+

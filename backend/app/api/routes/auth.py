@@ -15,7 +15,6 @@ from app.schemas.grc import (
     OtpRequestPayload,
     OtpRequestResponse,
     OtpVerifyPayload,
-    ResumeSessionPayload,
     SessionInfoResponse,
     UserRole,
 )
@@ -26,7 +25,6 @@ from app.services.session_service import (
     create_otp_challenge,
     create_user_session,
     exchange_oauth_callback,
-    resume_locked_session,
     revoke_session_token,
     set_session_cookie,
     validate_session_token,
@@ -79,10 +77,7 @@ def _extract_session_token(request: Request) -> str | None:
 
 
 def get_current_session(request: Request) -> SessionInfoResponse:
-    """FastAPI dependency enforcing an active, unlocked, non-expired, non-revoked session.
-
-    Returns 401 (sign in again) or 423 (Cloudflare Turnstile resume required).
-    """
+    """FastAPI dependency enforcing an active, non-expired, non-revoked session."""
     raw_token = _extract_session_token(request)
     return validate_session_token(raw_token)
 
@@ -121,7 +116,7 @@ def verify_otp(
     payload: OtpVerifyPayload,
     response: Response,
 ) -> SessionInfoResponse:
-    """Verify 6-digit OTP and issue non-sliding 24h User / 12h Admin HttpOnly session (20m / 30m Turnstile lock)."""
+    """Verify 6-digit OTP and issue non-sliding 24h User / 12h Admin HttpOnly session."""
     verify_otp_challenge(email=payload.email, otp_code=payload.otp_code)
     raw_token, session_info = create_user_session(
         email=payload.email,
@@ -211,26 +206,11 @@ async def oauth_callback(
 
 
 @router.get("/session", response_model=SessionInfoResponse)
-def read_current_session(request: Request) -> SessionInfoResponse:
-    """Return non-sliding session state (incl. `is_locked`) or 401 Unauthorized.
-
-    A locked session is still reported here (with `is_locked=true`) so the portal can
-    show the Cloudflare Turnstile resume screen; every protected GRC API returns 423.
-    """
-    return validate_session_token(_extract_session_token(request), allow_locked=True)
-
-
-@router.post("/session/resume", response_model=SessionInfoResponse)
-async def resume_session(
-    payload: ResumeSessionPayload,
-    request: Request,
+def read_current_session(
+    session: SessionInfoResponse = Depends(get_current_session),
 ) -> SessionInfoResponse:
-    """Re-verify Cloudflare Turnstile to unlock THIS session (absolute expiry unchanged)."""
-    return await resume_locked_session(
-        _extract_session_token(request),
-        payload.turnstile_token,
-        client_ip=_extract_client_ip(request),
-    )
+    """Return active non-sliding session state or 401 Unauthorized."""
+    return session
 
 
 @router.post("/logout", response_model=LogoutResponse)
@@ -247,3 +227,4 @@ def logout(
         revoked_session_id=revoked_id,
         revoked_at=revoked_at,
     )
+

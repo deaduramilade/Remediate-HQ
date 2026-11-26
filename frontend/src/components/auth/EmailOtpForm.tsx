@@ -29,11 +29,11 @@ interface EmailOtpFormProps {
 }
 
 export const PAYBRIDGE_QUICK_PERSONAS = [
-  { label: "Owner · 20m", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
-  { label: "Reviewer · 20m", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
-  { label: "Auditor · 20m", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
-  { label: "Super-Admin · Dolapo (30m)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Olayimika Johnson" },
-  { label: "Super-Admin · Samuel (30m)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
+  { label: "Owner (24h)", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
+  { label: "Reviewer (24h)", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
+  { label: "Auditor (24h)", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
+  { label: "Super-Admin · Dolapo (12h)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Olayimika Johnson" },
+  { label: "Super-Admin · Samuel (12h)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
 ];
 
 export function EmailOtpForm({
@@ -190,10 +190,10 @@ export function EmailOtpForm({
         <div className="space-y-2.5 overflow-visible">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-              Enter 6-Digit Code
+              6-Digit One-Time Passcode
             </p>
             <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-              3-strike lock
+              Paste or type 6 digits · 3-strike lock
             </span>
           </div>
           <OtpInput
@@ -244,7 +244,7 @@ export function EmailOtpForm({
             ) : (
               <KeyRound className="h-4 w-4" />
             )}
-            Verify &amp; Sign In
+            Verify OTP &amp; Issue Session
           </button>
 
           <button
@@ -253,7 +253,7 @@ export function EmailOtpForm({
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-300 dark:hover:bg-obsidian-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Use another email or resend
+            Use a different email or request new code
           </button>
         </div>
       </form>
@@ -265,7 +265,7 @@ export function EmailOtpForm({
       <div className="space-y-4">
         <label className="block space-y-1.5">
           <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
-            Work Email
+            Work Email Address
           </span>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -283,7 +283,9 @@ export function EmailOtpForm({
         <label className="block space-y-1.5">
           <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
             Full Name{" "}
-            <span className="font-normal text-slate-500 dark:text-slate-400">(optional)</span>
+            <span className="font-normal text-slate-500 dark:text-slate-400">
+              (optional for first-time sign-up)
+            </span>
           </span>
           <div className="relative">
             <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -319,17 +321,17 @@ export function EmailOtpForm({
           ) : (
             <KeyRound className="h-4 w-4" />
           )}
-          Send 6-Digit OTP
+          Send 6-Digit Email OTP (10m TTL)
         </button>
 
         <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
-          Max 5 / 15m · 10m TTL · 3-strike lock
+          Rate-limited: max 5 requests / 15m per IP &amp; email
         </p>
       </div>
 
       <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
         <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Quick-Fill Demo Persona
+          Quick-Fill PayBridge NG Persona
         </p>
         <div className="mt-2.5 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex sm:flex-wrap">
           {PAYBRIDGE_QUICK_PERSONAS.map((persona) => (
@@ -351,3 +353,4 @@ export function EmailOtpForm({
     </form>
   );
 }
+

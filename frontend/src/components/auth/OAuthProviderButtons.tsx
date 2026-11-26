@@ -72,7 +72,7 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
               d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.26 6.62l4.01 3.1C6.22 6.87 8.87 4.76 12 4.76Z"
             />
           </svg>
-          <span>Continue with Google</span>
+          <span>Continue with Google (OAuth 2.0 PKCE)</span>
         </span>
         {loadingProvider === "google" ? (
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
@@ -94,7 +94,7 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
             <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
             <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
           </svg>
-          <span>Continue with Microsoft</span>
+          <span>Continue with Microsoft Entra ID</span>
         </span>
         {loadingProvider === "microsoft" ? (
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
@@ -114,9 +114,10 @@ export function OAuthProviderButtons({ turnstileToken }: OAuthProviderButtonsPro
       )}
 
       <p className="pt-1 text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
-        New SSO users join as{" "}
-        <span className="text-slate-700 dark:text-slate-300">CONTROL_OWNER</span> (20m lock · 24h cap).
+        First-time SSO sign-ups provision as{" "}
+        <span className="text-slate-700 dark:text-slate-300">CONTROL_OWNER</span> (24h max).
       </p>
     </div>
   );
 }
+

@@ -39,29 +39,132 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    if (typeof window !== "undefined") {
-      if (response.status === 423) {
-        window.dispatchEvent(new CustomEvent("rhq:session-locked"));
-      } else if (response.status === 401) {
-        window.dispatchEvent(new CustomEvent("rhq:session-expired"));
-      }
-    }
-    let message = `GRC API returned HTTP ${response.status}.`;
-    try {
-      const data = (await response.json()) as { detail?: unknown };
-      if (typeof data.detail === "string" && data.detail.trim()) {
-        message = data.detail;
-      } else if (Array.isArray(data.detail) && data.detail.length > 0) {
-        const first = data.detail[0] as { msg?: string };
-        if (first?.msg) message = first.msg;
-      }
-    } catch {
-      // Keep fallback message
-    }
-    throw new GrcApiError(message, response.status);
+    throw await toApiError(response);
   }
 
   return (await response.json()) as T;
+}
+
+async function toApiError(response: Response): Promise<GrcApiError> {
+  let message = `GRC API returned HTTP ${response.status}.`;
+  if (response.status === 401) {
+    message = "Your session has expired or is invalid. Please sign in again.";
+  }
+  try {
+    const data = (await response.json()) as { detail?: unknown };
+    if (typeof data.detail === "string" && data.detail.trim()) {
+      message = data.detail;
+    } else if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const first = data.detail[0] as { msg?: string };
+      if (first?.msg) message = first.msg;
+    }
+  } catch {
+    // Keep fallback message
+  }
+  return new GrcApiError(message, response.status);
+}
+
+/** POST multipart/form-data; the browser sets the boundary, so no Content-Type header is sent. */
+async function requestMultipart<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as T;
+}
+
+function saveBlob(blob: Blob, filename: string): void {
+  const objectUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(objectUrl);
+}
+
+async function downloadBinary(path: string, fallbackName: string): Promise<{ filename: string }> {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/);
+  const filename = match?.[1] || fallbackName;
+  saveBlob(blob, filename);
+  return { filename };
+}
+
+/** Read a File as raw base64 (no data: prefix) for the JSON intake endpoint. */
+export function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Unable to read the selected file."));
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function submitEvidenceFile(
+  evidenceId: string,
+  payload: {
+    file: File;
+    submission_type: SubmissionType;
+    entry_notes?: string;
+    external_link?: string;
+  }
+): Promise<EvidenceItemRead> {
+  const form = new FormData();
+  form.append("file", payload.file);
+  form.append("submission_type", payload.submission_type);
+  if (payload.entry_notes) form.append("entry_notes", payload.entry_notes);
+  if (payload.external_link) form.append("external_link", payload.external_link);
+  return requestMultipart<EvidenceItemRead>(
+    `/api/grc/evidence/${evidenceId}/submissions/upload`,
+    form
+  );
+}
+
+export function submitRemediationFile(
+  findingId: string,
+  payload: { file: File; remediation_notes: string; remediation_link?: string }
+): Promise<FindingRead> {
+  const form = new FormData();
+  form.append("file", payload.file);
+  form.append("remediation_notes", payload.remediation_notes);
+  if (payload.remediation_link) form.append("remediation_link", payload.remediation_link);
+  return requestMultipart<FindingRead>(`/api/grc/findings/${findingId}/remediate/upload`, form);
+}
+
+/** Authorize, then fetch the real file bytes and have the browser save them. */
+export function downloadProtectedAttachment(
+  evidenceId: string,
+  versionNumber: number,
+  fallbackName: string
+): Promise<{ filename: string }> {
+  return downloadBinary(
+    `/api/grc/evidence/${evidenceId}/versions/${versionNumber}/artifact`,
+    fallbackName
+  );
+}
+
+export function downloadRemediationAttachment(
+  findingId: string,
+  fallbackName: string
+): Promise<{ filename: string }> {
+  return downloadBinary(`/api/grc/findings/${findingId}/remediation/artifact`, fallbackName);
 }
 
 export function fetchDashboardSummary(filters?: {
@@ -138,6 +241,8 @@ export function submitMultimodalIntake(payload: {
   entry_notes?: string;
   external_link?: string;
   original_filename?: string;
+  attachment_content_base64?: string;
+  attachment_mime_type?: string;
   preferred_owner_id?: string;
 }): Promise<EvidenceItemRead> {
   return requestJson<EvidenceItemRead>("/api/grc/intake", {
@@ -300,13 +405,6 @@ export async function downloadComplianceReport(params: {
   });
 
   if (!response.ok) {
-    if (typeof window !== "undefined") {
-      if (response.status === 423) {
-        window.dispatchEvent(new CustomEvent("rhq:session-locked"));
-      } else if (response.status === 401) {
-        window.dispatchEvent(new CustomEvent("rhq:session-expired"));
-      }
-    }
     throw new GrcApiError(`Report export failed (HTTP ${response.status}).`, response.status);
   }
 
@@ -390,3 +488,4 @@ export function revokeSessionKillSwitch(sessionId: string): Promise<ActiveSessio
 export function fetchSuperAdminGovernance(): Promise<GovernanceStatusResponse> {
   return requestJson<GovernanceStatusResponse>("/api/grc/super-admin/governance");
 }
+

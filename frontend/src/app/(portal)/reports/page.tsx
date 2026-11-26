@@ -83,13 +83,14 @@ export default function ReportsPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <BarChart3 className="h-3.5 w-3.5" />
-            Live Parity Exports
+            100% Live Record Parity Exports
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Reports &amp; Evidence Index
+            Evidence Index &amp; Compliance Assurance Reports
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            CSV and PDF exports reconcile 100% with live dashboard totals.
+            Generated from the single-source aggregation engine so exported CSV &amp; PDF totals
+            reconcile identically with live dashboard KPIs.
           </p>
         </div>
 
@@ -122,7 +123,7 @@ export default function ReportsPage() {
           <span>Report Filters</span>
         </div>
 
-        <div className="grid w-full flex-1 gap-2.5 sm:grid-cols-3">
+        <div className="grid w-full flex-1 gap-2.5 sm:max-w-2xl sm:grid-cols-3">
           <select
             aria-label="Filter report by owner"
             value={ownerFilter}
@@ -211,7 +212,7 @@ export default function ReportsPage() {
 
       {/* Live Reconciliation KPI Strip */}
       {data && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 dark:border-slate-800 dark:bg-obsidian-900">
             <p className="text-[11px] text-slate-500">Total Controls / Effective</p>
             <p className="mt-1 font-mono text-lg font-semibold">
@@ -341,11 +342,14 @@ export default function ReportsPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-50/70 p-4 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <p className="leading-relaxed">
-          <strong>Assurance Disclaimer:</strong> Generated from synthetic PayBridge NG (NIST CSF
-          2.0) records for audit readiness. Exports do <strong>not</strong> grant regulatory
-          certification.
+          <strong>GRC208 Compliance Assurance Disclaimer:</strong> RemediateHQ supports structured
+          control evidence management, independent effectiveness testing, and audit readiness using
+          a fictitious Nigerian FinTech dataset (PayBridge NG) mapped to NIST CSF 2.0. Exported
+          reports do <strong>not</strong> constitute formal regulatory certification or automatic
+          compliance attestation.
         </p>
       </div>
     </div>
   );
 }
+

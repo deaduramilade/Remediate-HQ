@@ -7,10 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.grc import router as grc_router
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_production_config
 from app.schemas.grc import HealthResponse
 
 settings = get_settings()
+
+_config_problems = validate_production_config(settings)
+if _config_problems:
+    # Fail closed: never start a production API with missing secrets or unsafe settings.
+    raise RuntimeError("Invalid production configuration: " + "; ".join(_config_problems))
 
 app = FastAPI(
     title="RemediateHQ Compliance Assurance API",
@@ -53,3 +58,4 @@ def health_check() -> HealthResponse:
         environment=settings.ENVIRONMENT,
         timestamp_utc=datetime.now(timezone.utc),
     )
+

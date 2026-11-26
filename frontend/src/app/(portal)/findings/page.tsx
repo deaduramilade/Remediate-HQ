@@ -5,6 +5,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Download,
   Link2,
   Loader2,
   Lock,
@@ -19,7 +20,9 @@ import {
   fetchFindings,
   GrcApiError,
   reopenFindingRecord,
+  downloadRemediationAttachment,
   submitFindingRemediation,
+  submitRemediationFile,
   verifyFindingClosure,
 } from "@/lib/grc-client";
 import type { ControlDetail, FindingRead, FindingSeverity } from "@/types/grc";
@@ -39,7 +42,8 @@ export default function FindingsPage() {
   // Remediation / Verification / Reopen form state
   const [remNotes, setRemNotes] = useState("");
   const [remLink, setRemLink] = useState("");
-  const [remFile, setRemFile] = useState("");
+  const [remFile, setRemFile] = useState<File | null>(null);
+  const [remFileKey, setRemFileKey] = useState(0);
   const [verifySummary, setVerifySummary] = useState("");
   const [reopenReason, setReopenReason] = useState("");
 
@@ -113,14 +117,22 @@ export default function FindingsPage() {
     setError(null);
     setFeedback(null);
     try {
-      await submitFindingRemediation(selected.id, {
-        remediation_notes: remNotes,
-        remediation_link: remLink || undefined,
-        remediation_filename: remFile || undefined,
-      });
+      if (remFile) {
+        await submitRemediationFile(selected.id, {
+          file: remFile,
+          remediation_notes: remNotes,
+          remediation_link: remLink || undefined,
+        });
+      } else {
+        await submitFindingRemediation(selected.id, {
+          remediation_notes: remNotes,
+          remediation_link: remLink || undefined,
+        });
+      }
       setRemNotes("");
       setRemLink("");
-      setRemFile("");
+      setRemFile(null);
+      setRemFileKey((k) => k + 1);
       setFeedback(`Remediation proof submitted for ${selected.id}; awaiting independent verification.`);
       await loadData();
     } catch (err) {
@@ -181,14 +193,15 @@ export default function FindingsPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <AlertTriangle className="h-3.5 w-3.5" />
-            CAPA Tracker · {findings.length} Findings
+            Findings &amp; CAPA Tracker ({findings.length} Findings)
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            Findings &amp; CAPA
+            Audit Findings, Corrective Actions &amp; Closure Verification
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Track severity, due dates (<span className="font-mono">FND-04</span>), SoD closure, and
-            submitter alerts.
+            Tracks severity, recommendations, due dates (including overdue &amp; reopened{" "}
+            <span className="font-mono">FND-04</span>), SoD-guarded closure, and automated
+            submitter solution notification.
           </p>
         </div>
 
@@ -319,7 +332,7 @@ export default function FindingsPage() {
           <div className="space-y-5 text-xs">
             <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
               <p className="font-mono text-[10px] uppercase text-slate-500">
-                Corrective Action
+                Corrective Action Plan
               </p>
               <p className="mt-1 leading-relaxed text-slate-800 dark:text-slate-200">
                 {selected.corrective_action_plan}
@@ -361,6 +374,30 @@ export default function FindingsPage() {
                     Remediation Proof Link
                   </a>
                 )}
+                {selected.remediation_storage_key && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null);
+                      setFeedback(null);
+                      try {
+                        const saved = await downloadRemediationAttachment(
+                          selected.id,
+                          selected.remediation_storage_key?.split("/").pop() ?? `${selected.id}_proof`
+                        );
+                        setFeedback(`Downloaded ${saved.filename} (access recorded in audit log).`);
+                      } catch (err) {
+                        setError(
+                          err instanceof GrcApiError ? err.message : "Attachment download failed."
+                        );
+                      }
+                    }}
+                    className="mt-2 ml-3 inline-flex items-center gap-1 font-mono text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    <Download className="h-3 w-3" />
+                    Download Remediation Attachment
+                  </button>
+                )}
               </div>
             )}
 
@@ -371,7 +408,7 @@ export default function FindingsPage() {
                 className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800"
               >
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Submit Remediation
+                  Submit CAPA Remediation Proof
                 </h3>
                 <textarea
                   required
@@ -383,10 +420,10 @@ export default function FindingsPage() {
                   className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 dark:border-slate-700 dark:bg-obsidian-950"
                 />
                 <input
-                  type="text"
-                  value={remFile}
-                  onChange={(e) => setRemFile(e.target.value)}
-                  placeholder="Supporting attachment filename (optional)"
+                  key={remFileKey}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.log,.json,.docx,.xlsx"
+                  onChange={(e) => setRemFile(e.target.files?.[0] ?? null)}
                   className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-mono dark:border-slate-700 dark:bg-obsidian-950"
                 />
                 <input
@@ -410,14 +447,15 @@ export default function FindingsPage() {
             {!isAuditor && (
               <div className="space-y-3 rounded-xl border border-[#E5E7EB] p-4 dark:border-slate-800">
                 <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Verify or Reopen
+                  Independent CAPA Verification &amp; Reopen
                 </h3>
 
                 {isOwnerOfSelected ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                     <Lock className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                      <strong>SoD Guard:</strong> Owners cannot verify or close their own CAPAs (HTTP 403).
+                      <strong>Segregation of Duties Guard:</strong> Finding owners cannot verify or
+                      close their own corrective actions (HTTP 403).
                     </span>
                   </div>
                 ) : (
@@ -554,3 +592,4 @@ export default function FindingsPage() {
     </div>
   );
 }
+

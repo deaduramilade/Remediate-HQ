@@ -267,8 +267,6 @@
   top: 3px;
   bottom: 3px;
   right: 0;
-  min-width: 0;
-  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -304,9 +302,6 @@
 }
 
 .ptask__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   user-select: none;
 }
 
@@ -516,3 +511,4 @@
     transition: none;
   }
 }
+

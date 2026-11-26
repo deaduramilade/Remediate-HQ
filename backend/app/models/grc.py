@@ -3,7 +3,18 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Uuid as PG_UUID, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid as PG_UUID,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -41,8 +52,6 @@ class UserSession(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Last successful Cloudflare Turnstile check (sign-in or resume). NULL => created_at.
-    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OtpToken(Base):
@@ -117,6 +126,7 @@ class EvidenceVersion(Base):
     """Immutable append-only submission version preserving prior rejections and files."""
 
     __tablename__ = "evidence_versions"
+    __table_args__ = (UniqueConstraint("evidence_id", "version_number", name="uq_evidence_version"),)
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     evidence_id: Mapped[str] = mapped_column(
@@ -128,6 +138,10 @@ class EvidenceVersion(Base):
     external_link: Mapped[str | None] = mapped_column(Text)
     storage_key: Mapped[str | None] = mapped_column(String(255))
     original_filename: Mapped[str | None] = mapped_column(String(255))
+    content_type: Mapped[str | None] = mapped_column(String(120))
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    sha256_digest: Mapped[str | None] = mapped_column(String(64))
+    storage_backend: Mapped[str | None] = mapped_column(String(20))
     submitted_by: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
@@ -215,3 +229,4 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
