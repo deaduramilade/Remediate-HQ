@@ -1,6 +1,8 @@
 """RemediateHQ FastAPI service entrypoint."""
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,8 +11,16 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.grc import router as grc_router
 from app.core.config import get_settings
 from app.schemas.grc import HealthResponse
+from app.services.grc_service import warmup_store_on_startup
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    warmup_store_on_startup()
+    yield
+
 
 app = FastAPI(
     title="RemediateHQ Compliance Assurance API",
@@ -20,6 +30,7 @@ app = FastAPI(
         "Segregation of Duties, immutable version history, and strict session TTLs."
     ),
     version="0.2.0",
+    lifespan=_lifespan,
 )
 
 cors_origins = settings.cors_origins_list

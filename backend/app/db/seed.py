@@ -42,6 +42,7 @@ def validate_seed_dataset() -> dict[str, object]:
     """Validate PayBridge NG seed volume and mandatory GRC208 defense edge cases."""
     users = list_directory_users()
     with _grc_store.lock:
+        _grc_store.ensure_seeded_locked()
         controls = dict(_grc_store.controls)
         evidence = dict(_grc_store.evidence)
         tests = dict(_grc_store.tests)

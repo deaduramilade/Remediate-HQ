@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
@@ -86,6 +87,8 @@ from app.services.storage_service import (
     read_private_attachment,
     store_private_attachment,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -256,7 +259,12 @@ class _GrcStore:
         self.findings: dict[str, _FindingRecord] = {}
         self.notifications: list[_NotificationRecord] = []
         self.audit_logs: list[_AuditRecord] = []
-        self._seed_paybridge_dataset_locked()
+        self._seeded: bool = False
+
+    def ensure_seeded_locked(self) -> None:
+        """Lazily populate the in-memory PayBridge NG baseline without touching the DB at import time."""
+        if not self._seeded and not self.controls:
+            self._seed_paybridge_dataset_locked()
 
     def reset(self) -> None:
         with self.lock:
@@ -266,12 +274,23 @@ class _GrcStore:
             self.findings.clear()
             self.notifications.clear()
             self.audit_logs.clear()
+            self._seeded = False
             self._seed_paybridge_dataset_locked()
 
     def _user_map_locked(self) -> dict[str, UserSummary]:
-        # Resolve from session_service directory (no lock contention with _memory_store)
-        users = list_directory_users()
-        return {u.email: u for u in users}
+        # Resolve deterministic PayBridge NG seed accounts directly from _memory_store
+        # so in-memory baseline construction never opens a DB connection at import/startup time.
+        with _memory_store.lock:
+            return {
+                email: UserSummary(
+                    id=u.id,
+                    email=u.email,
+                    full_name=u.full_name,
+                    role=u.role,  # type: ignore[arg-type]
+                    domain_specialty=u.domain_specialty,
+                )
+                for email, u in _memory_store.users_by_email.items()
+            }
 
     def _seed_paybridge_dataset_locked(self) -> None:
         users = self._user_map_locked()
@@ -586,6 +605,7 @@ class _GrcStore:
                 created_at=base_ts + timedelta(days=15),
             ),
         ])
+        self._seeded = True
 
 
 _grc_store = _GrcStore()
@@ -600,6 +620,7 @@ def _open_grc_db_session() -> Session | None:
     settings = get_settings()
     if not has_configured_database_url():
         if settings.ENVIRONMENT.strip().lower() in ("development", "dev", "local", "test", "testing"):
+            _grc_store.ensure_seeded_locked()
             return None
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -611,6 +632,7 @@ def _open_grc_db_session() -> Session | None:
         return get_session_factory()()
     except (RuntimeError, SQLAlchemyError) as exc:
         if settings.ENVIRONMENT.strip().lower() in ("development", "dev", "local"):
+            _grc_store.ensure_seeded_locked()
             return None
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -937,6 +959,17 @@ def _refresh_store_from_db_locked() -> None:
             _ensure_db_seeded_and_hydrated_locked(db)
         finally:
             db.close()
+    else:
+        _grc_store.ensure_seeded_locked()
+
+
+def warmup_store_on_startup() -> None:
+    """Best-effort startup warm-up so uvicorn starts cleanly even if DB is transiently unreachable."""
+    try:
+        with _grc_store.lock:
+            _refresh_store_from_db_locked()
+    except Exception as exc:
+        logger.warning("Deferred GRC store warm-up (database not ready yet): %s", exc)
 
 
 def _add_audit_log_db(db: Session | None, record: _AuditRecord) -> None:
