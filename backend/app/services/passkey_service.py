@@ -38,6 +38,7 @@ from app.schemas.grc import (
     SessionInfoResponse,
 )
 from app.services.session_service import (
+    PAYBRIDGE_SEED_EMAILS,
     _ensure_utc,
     _is_dev_environment,
     _memory_store,
@@ -46,6 +47,7 @@ from app.services.session_service import (
     _sanitize_text,
     create_user_session,
     resolve_webauthn_rp_id,
+    set_user_passkey_enrollment_required,
 )
 
 CHALLENGE_TTL_SECONDS = 300  # 5 minutes
@@ -430,6 +432,11 @@ def list_user_passkeys(user_id: UUID) -> list[PasskeyCredentialRead]:
     return [_to_passkey_read(p) for p in items]
 
 
+def count_user_passkeys(user_id: UUID) -> int:
+    """Return total active FIDO2/WebAuthn passkeys registered to `user_id`."""
+    return len(list_user_passkeys(user_id))
+
+
 def _find_passkey_by_credential_id(
     credential_id: str, settings: Settings
 ) -> tuple[UUID, str, int, UUID, str] | None:
@@ -630,14 +637,15 @@ def verify_and_store_passkey_registration(
             db.add(row)
             db.commit()
             db.refresh(row)
+            set_user_passkey_enrollment_required(caller.user.id, False)
             _record_audit_log(
                 db=db,
                 actor_id=caller.user.id,
                 actor_role=caller.user.role,
-                action="AUTH_PASSKEY_REGISTERED",
+                action="PASSKEY_ENROLLED",
                 target_type="user_passkey",
                 target_id=str(row.id)[:40],
-                summary=f"Registered FIDO2/WebAuthn passkey '{clean_device}'.",
+                summary=f"Enrolled FIDO2/WebAuthn passkey '{clean_device}'.",
             )
             return _to_passkey_read(row)
         except SQLAlchemyError as exc:
@@ -669,14 +677,15 @@ def verify_and_store_passkey_registration(
         _passkey_store.by_id[mem_pk.id] = mem_pk
         _passkey_store.by_credential_id[extracted_cred_id] = mem_pk
 
+    set_user_passkey_enrollment_required(caller.user.id, False)
     _record_audit_log(
         db=None,
         actor_id=caller.user.id,
         actor_role=caller.user.role,
-        action="AUTH_PASSKEY_REGISTERED",
+        action="PASSKEY_ENROLLED",
         target_type="user_passkey",
         target_id=str(mem_pk.id)[:40],
-        summary=f"Registered FIDO2/WebAuthn passkey '{clean_device}'.",
+        summary=f"Enrolled FIDO2/WebAuthn passkey '{clean_device}'.",
     )
     return _to_passkey_read(mem_pk)
 
@@ -819,16 +828,28 @@ def delete_user_passkey(caller: SessionInfoResponse, passkey_id: UUID) -> dict[s
             device_name = row.device_name
             db.delete(row)
             db.commit()
+            remaining = db.execute(
+                select(UserPasskey).where(UserPasskey.user_id == caller.user.id)
+            ).scalars().all()
+            re_enabled = len(remaining) == 0 and caller.user.email.strip().lower() not in PAYBRIDGE_SEED_EMAILS
+            if re_enabled:
+                set_user_passkey_enrollment_required(caller.user.id, True)
             _record_audit_log(
                 db=db,
                 actor_id=caller.user.id,
                 actor_role=caller.user.role,
-                action="AUTH_PASSKEY_DELETED",
+                action="PASSKEY_REVOKED",
                 target_type="user_passkey",
                 target_id=str(passkey_id)[:40],
-                summary=f"Removed FIDO2/WebAuthn passkey '{device_name}'.",
+                summary=f"Revoked FIDO2/WebAuthn passkey '{device_name}' (remaining={len(remaining)}).",
             )
-            return {"status": "deleted", "passkey_id": str(passkey_id)}
+            return {
+                "status": "deleted",
+                "passkey_id": str(passkey_id),
+                "device_name": device_name,
+                "remaining_passkeys": len(remaining),
+                "requires_passkey_enrollment": re_enabled,
+            }
         except SQLAlchemyError as exc:
             db.rollback()
             if not _is_dev_environment(settings):
@@ -854,14 +875,25 @@ def delete_user_passkey(caller: SessionInfoResponse, passkey_id: UUID) -> dict[s
         device_name = mem_pk.device_name
         _passkey_store.by_id.pop(passkey_id, None)
         _passkey_store.by_credential_id.pop(mem_pk.credential_id, None)
+        remaining_count = sum(1 for item in _passkey_store.by_id.values() if item.user_id == caller.user.id)
+
+    re_enabled = remaining_count == 0 and caller.user.email.strip().lower() not in PAYBRIDGE_SEED_EMAILS
+    if re_enabled:
+        set_user_passkey_enrollment_required(caller.user.id, True)
 
     _record_audit_log(
         db=None,
         actor_id=caller.user.id,
         actor_role=caller.user.role,
-        action="AUTH_PASSKEY_DELETED",
+        action="PASSKEY_REVOKED",
         target_type="user_passkey",
         target_id=str(passkey_id)[:40],
-        summary=f"Removed FIDO2/WebAuthn passkey '{device_name}'.",
+        summary=f"Revoked FIDO2/WebAuthn passkey '{device_name}' (remaining={remaining_count}).",
     )
-    return {"status": "deleted", "passkey_id": str(passkey_id)}
+    return {
+        "status": "deleted",
+        "passkey_id": str(passkey_id),
+        "device_name": device_name,
+        "remaining_passkeys": remaining_count,
+        "requires_passkey_enrollment": re_enabled,
+    }

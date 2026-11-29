@@ -76,6 +76,7 @@ export default function SettingsPage() {
     lockRemainingSeconds,
     absoluteRemainingSeconds,
     workTimerState,
+    refreshSession,
     updateSessionSnapshot,
     signOut,
   } = usePortalSession();
@@ -187,8 +188,8 @@ export default function SettingsPage() {
     try {
       const created = await registerBrowserPasskey(passkeyDeviceName.trim() || undefined);
       setPasskeyDeviceName("");
-      setFeedback(`Passkey "${created.device_name}" registered. You can now sign in passwordlessly.`);
-      await loadPasskeys();
+      setFeedback(`Passkey "${created.device_name}" enrolled. Security alert dispatched and passwordless sign-in enabled.`);
+      await Promise.all([loadPasskeys(), refreshSession({ silent: true })]);
     } catch (err) {
       setError(formatWebAuthnError(err));
     } finally {
@@ -202,8 +203,8 @@ export default function SettingsPage() {
     setDeletingPasskeyId(item.id);
     try {
       await deleteMyPasskey(item.id);
-      setFeedback(`Passkey "${item.device_name}" removed from your account.`);
-      await loadPasskeys();
+      setFeedback(`Passkey "${item.device_name}" revoked. Security alert dispatched.`);
+      await Promise.all([loadPasskeys(), refreshSession({ silent: true })]);
     } catch (err) {
       setError(err instanceof AuthApiError ? err.message : "Failed to remove passkey.");
     } finally {
@@ -445,18 +446,35 @@ export default function SettingsPage() {
           </div>
 
           {/* FIDO2 / WebAuthn Passkeys Management Card */}
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-900">
+          <section
+            className={`rounded-xl border bg-white p-4 sm:p-5 dark:bg-obsidian-900 ${
+              session.user.requires_passkey_enrollment
+                ? "border-amber-500/50 ring-1 ring-amber-500/25 dark:border-amber-500/40"
+                : "border-[#E5E7EB] dark:border-slate-800"
+            }`}
+          >
+            {session.user.requires_passkey_enrollment && (
+              <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Action Required — First-Time Passkey Binding:</strong> Register at least one
+                  device passkey below to unlock full portal navigation. You can enroll multiple trusted
+                  devices (laptop + phone) and revoke lost keys anytime.
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   <Fingerprint className="h-3.5 w-3.5" />
-                  Passwordless FIDO2 / WebAuthn
+                  Passwordless FIDO2 / WebAuthn · Multi-Device
                 </div>
                 <h2 className="mt-0.5 text-sm font-semibold text-slate-900 sm:text-base dark:text-slate-100">
                   Registered Passkeys ({passkeys.length})
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                  Enroll Touch ID, Windows Hello, or a FIDO2 key to sign in without waiting for an Email OTP.
+                  Enroll multiple named devices (laptop, phone, hardware key) and revoke lost passkeys individually.
+                  Removing your final passkey re-enables enrollment on next sign-in.
                 </p>
               </div>
             </div>

@@ -29,6 +29,7 @@ from app.schemas.grc import (
     UserSessionSummaryRead,
 )
 from app.services.passkey_service import (
+    count_user_passkeys,
     create_passkey_login_options,
     create_passkey_registration_options,
     delete_user_passkey,
@@ -41,6 +42,7 @@ from app.services.session_service import (
     create_otp_challenge,
     create_user_session,
     dispatch_auth_activity_email,
+    dispatch_passkey_security_email,
     get_admin_work_time,
     list_user_sessions,
     record_presence_heartbeat,
@@ -139,12 +141,22 @@ async def verify_otp(
         client_ip=client_ip,
         user_agent=user_agent,
     )
+    is_otp_recovery = (
+        session_info.auth_event == "sign_in"
+        and count_user_passkeys(session_info.user.id) > 0
+    )
     email_status = await dispatch_auth_activity_email(
         session_info,
         client_ip=client_ip,
         user_agent=user_agent,
+        recovery_mode=is_otp_recovery,
     )
-    session_info = session_info.model_copy(update={"auth_email_status": email_status})
+    session_info = session_info.model_copy(
+        update={
+            "auth_email_status": email_status,
+            "is_otp_recovery": is_otp_recovery,
+        }
+    )
     set_session_cookie(response, raw_token, session_info.remaining_seconds)
     return session_info
 
@@ -168,21 +180,39 @@ def request_passkey_registration_options(
 
 
 @router.post("/passkey/register/verify", response_model=PasskeyCredentialRead)
-def verify_passkey_registration(
+async def verify_passkey_registration(
     payload: PasskeyRegistrationVerifyPayload,
+    request: Request,
     session: SessionInfoResponse = Depends(get_current_session),
 ) -> PasskeyCredentialRead:
-    """Verify WebAuthn attestationObject and bind the new passkey to the caller."""
-    return verify_and_store_passkey_registration(session, payload)
+    """Verify WebAuthn attestationObject, bind passkey, and dispatch security email alert."""
+    created = verify_and_store_passkey_registration(session, payload)
+    await dispatch_passkey_security_email(
+        session,
+        event="enrolled",
+        device_name=created.device_name,
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
+    return created
 
 
 @router.delete("/passkeys/{passkey_id}")
-def remove_my_passkey(
+async def remove_my_passkey(
     passkey_id: UUID,
+    request: Request,
     session: SessionInfoResponse = Depends(get_current_session),
-) -> dict[str, str]:
+) -> dict[str, object]:
     """Delete one of the caller's own passkeys (403 Forbidden on peer passkeys)."""
-    return delete_user_passkey(session, passkey_id)
+    result = delete_user_passkey(session, passkey_id)
+    await dispatch_passkey_security_email(
+        session,
+        event="revoked",
+        device_name=str(result.get("device_name") or "Security Passkey"),
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
+    return result
 
 
 @router.post("/passkey/login/options", response_model=PasskeyLoginOptionsResponse)

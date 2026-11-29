@@ -85,6 +85,7 @@ class _MemoryUser:
     email_login_alerts: bool = True
     email_task_alerts: bool = True
     admin_presence_banners: bool = True
+    requires_passkey_enrollment: bool = False
 
 
 @dataclass
@@ -127,6 +128,7 @@ PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
     ("dolapo.johnson@paybridge.ng", "Dolapo Olayimika Johnson", "SUPER_ADMIN", "GRC Operations"),
     ("samuel.okunribido@paybridge.ng", "Samuel Okunribido", "SUPER_ADMIN", "Platform Governance"),
 )
+PAYBRIDGE_SEED_EMAILS: frozenset[str] = frozenset(acct[0] for acct in PAYBRIDGE_SEED_ACCOUNTS)
 
 
 class _InMemoryAuthStore:
@@ -412,6 +414,7 @@ def _ensure_session_lock_column(engine: Any) -> None:
         is_pg = engine.dialect.name == "postgresql"
         ts_type = "TIMESTAMPTZ" if is_pg else "TIMESTAMP"
         bool_true = "BOOLEAN NOT NULL DEFAULT TRUE" if is_pg else "BOOLEAN NOT NULL DEFAULT 1"
+        bool_false = "BOOLEAN NOT NULL DEFAULT FALSE" if is_pg else "BOOLEAN NOT NULL DEFAULT 0"
 
         session_cols = {col["name"] for col in inspector.get_columns("user_sessions")}
         session_additions: list[tuple[str, str]] = [
@@ -430,6 +433,7 @@ def _ensure_session_lock_column(engine: Any) -> None:
             ("email_login_alerts", bool_true),
             ("email_task_alerts", bool_true),
             ("admin_presence_banners", bool_true),
+            ("requires_passkey_enrollment", bool_false),
         ]
 
         with engine.begin() as conn:
@@ -942,7 +946,29 @@ def _mem_user_to_read(mem_user: _MemoryUser) -> AuthenticatedUserRead:
         email_login_alerts=mem_user.email_login_alerts,
         email_task_alerts=mem_user.email_task_alerts,
         admin_presence_banners=mem_user.admin_presence_banners,
+        requires_passkey_enrollment=mem_user.requires_passkey_enrollment,
     )
+
+
+def set_user_passkey_enrollment_required(user_id: UUID, required: bool) -> None:
+    """Toggle `requires_passkey_enrollment` across DB and in-memory store."""
+    settings = get_settings()
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
+            if user is not None:
+                user.requires_passkey_enrollment = required
+                db.commit()
+        except SQLAlchemyError:
+            db.rollback()
+        finally:
+            db.close()
+
+    with _memory_store.lock:
+        mem_user = _memory_store.users_by_id.get(user_id)
+        if mem_user is not None:
+            mem_user.requires_passkey_enrollment = required
 
 
 def _resolve_or_provision_user(
@@ -967,11 +993,13 @@ def _resolve_or_provision_user(
             user = db.execute(select(User).where(User.email == normalized_email)).scalar_one_or_none()
             is_new_user = user is None
             if user is None:
+                needs_passkey = normalized_email not in PAYBRIDGE_SEED_EMAILS
                 user = User(
                     email=normalized_email,
                     full_name=fallback_name,
                     role=default_role,
                     is_active=True,
+                    requires_passkey_enrollment=needs_passkey,
                 )
                 db.add(user)
                 db.commit()
@@ -998,6 +1026,7 @@ def _resolve_or_provision_user(
         is_new_user = mem_user is None
         if mem_user is None:
             user_id = uuid4()
+            needs_passkey = normalized_email not in PAYBRIDGE_SEED_EMAILS
             mem_user = _MemoryUser(
                 id=user_id,
                 email=normalized_email,
@@ -1006,6 +1035,7 @@ def _resolve_or_provision_user(
                 domain_specialty=None,
                 is_active=True,
                 created_at=datetime.now(timezone.utc),
+                requires_passkey_enrollment=needs_passkey,
             )
             _memory_store.users_by_email[normalized_email] = mem_user
             _memory_store.users_by_id[user_id] = mem_user
@@ -1147,9 +1177,10 @@ async def dispatch_auth_activity_email(
     *,
     client_ip: str | None = None,
     user_agent: str | None = None,
+    recovery_mode: bool = False,
 ) -> Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"]:
-    """Send welcome (sign_up) or security login alert email with safe dev/sandbox fallback."""
-    if session_info.auth_event == "sign_in" and not session_info.user.email_login_alerts:
+    """Send welcome (sign_up), OTP recovery alert, or security login alert email."""
+    if not recovery_mode and session_info.auth_event == "sign_in" and not session_info.user.email_login_alerts:
         return "skipped_by_preference"
 
     settings = get_settings()
@@ -1161,7 +1192,7 @@ async def dispatch_auth_activity_email(
     )
 
     if session_info.auth_event == "sign_up":
-        subject = "Welcome to RemediateHQ (PayBridge NG) — Account Created"
+        subject = "Welcome to RemediateHQ (PayBridge NG) — Enroll Your Passkey"
         body = (
             f"Hello {session_info.user.full_name},\n\n"
             f"Your RemediateHQ workspace account for PayBridge NG has been provisioned.\n"
@@ -1169,10 +1200,23 @@ async def dispatch_auth_activity_email(
             f"- Time: {wat_stamp}\n"
             f"- Device: {device_label} ({ip_label})\n"
             f"- Session Policy: {policy_summary}\n\n"
-            "You can edit your display name, sound preferences, and active login sessions "
-            "anytime in /settings."
+            "Next step: Enroll a FIDO2/WebAuthn passkey in /settings to bind your trusted device "
+            "for instant passwordless sign-in."
         )
         audit_action = "AUTH_SIGN_UP_EMAIL_DISPATCHED"
+    elif recovery_mode:
+        subject = "RemediateHQ Security Alert — Email OTP Device Recovery Sign-In"
+        body = (
+            f"Hello {session_info.user.full_name},\n\n"
+            f"Your account signed in via Email OTP recovery even though passkeys are enrolled.\n"
+            f"- Time: {wat_stamp}\n"
+            f"- Device: {device_label} ({ip_label})\n"
+            f"- Session Policy: {policy_summary}\n\n"
+            "If this is a new trusted device, enroll a passkey in /settings. "
+            "If you are on a borrowed/shared computer, continue with temporary single-session access "
+            "without binding a passkey. If this wasn't you, revoke the session immediately in /settings."
+        )
+        audit_action = "OTP_DEVICE_RECOVERY_LOGIN"
     else:
         subject = f"RemediateHQ Sign-In Alert ({session_info.auth_provider})"
         body = (
@@ -1215,6 +1259,54 @@ async def dispatch_auth_activity_email(
             db.close()
 
     return status_result
+
+
+async def dispatch_passkey_security_email(
+    caller: SessionInfoResponse,
+    *,
+    event: Literal["enrolled", "revoked"],
+    device_name: str,
+    client_ip: str | None = None,
+    user_agent: str | None = None,
+) -> Literal["sent", "queued_sandbox", "failed"]:
+    """Send a security email alert whenever a passkey is enrolled or revoked."""
+    settings = get_settings()
+    wat_stamp = datetime.now(timezone.utc).astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+    client_label = summarize_user_agent(user_agent)
+    ip_label = (client_ip or "unknown").strip()[:64]
+
+    if event == "enrolled":
+        subject = f"RemediateHQ Security Alert — New Passkey Enrolled ({device_name})"
+        body = (
+            f"Hello {caller.user.full_name},\n\n"
+            f"A new FIDO2/WebAuthn passkey was bound to your RemediateHQ account.\n"
+            f"- Passkey Label: {device_name}\n"
+            f"- Time: {wat_stamp}\n"
+            f"- Client: {client_label} ({ip_label})\n\n"
+            "If you did not authorize this device, sign in with Email OTP and revoke the passkey immediately in /settings."
+        )
+    else:
+        subject = f"RemediateHQ Security Alert — Passkey Revoked ({device_name})"
+        body = (
+            f"Hello {caller.user.full_name},\n\n"
+            f"A FIDO2/WebAuthn passkey was removed from your RemediateHQ account.\n"
+            f"- Passkey Label: {device_name}\n"
+            f"- Time: {wat_stamp}\n"
+            f"- Client: {client_label} ({ip_label})\n\n"
+            "You can register a replacement device passkey anytime in /settings."
+        )
+
+    try:
+        delivered = await send_transactional_email(
+            [caller.user.email],
+            subject,
+            body,
+            settings=settings,
+        )
+        return "sent" if delivered else "queued_sandbox"
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Passkey security email dispatch failed safely: %s", exc)
+        return "failed"
 
 
 SESSION_LOCKED_DETAIL = (

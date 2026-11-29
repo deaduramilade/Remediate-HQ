@@ -5,8 +5,8 @@
 ## 1. Trust Boundaries & Protected Assets
 
 * **Trust Boundaries:**
-  1. Browser client (`frontend/`) <-> Cloudflare Edge / Turnstile & OAuth providers;
-  2. Authenticated FastAPI API (`/api/auth/*`, `/api/grc/*`) <-> PostgreSQL (`user_sessions`, `otp_tokens`, `controls`, `evidence_items`, `findings`, `audit_logs`);
+  1. Browser client (`frontend/`) <-> Cloudflare Edge / Turnstile & first-party WebAuthn RP (`WEBAUTHN_RP_ID`, `WEBAUTHN_ALLOWED_ORIGINS`);
+  2. Authenticated FastAPI API (`/api/auth/*`, `/api/grc/*`) <-> PostgreSQL (`user_sessions`, `user_passkeys`, `otp_tokens`, `controls`, `evidence_items`, `findings`, `audit_logs`);
   3. Backend GRC service <-> Private evidence object storage (`PRIVATE_STORAGE_DIR` / Cloudflare R2 / AWS S3);
   4. Backend notification dispatcher <-> Resend / SMTP relays.
 * **Critical Assets:** Non-sliding session tokens, OTP pepper & Turnstile verification integrity, Segregation of Duties boundaries, immutable `evidence_versions` & `audit_logs`, private uploaded evidence files, and accurate compliance report exports.
@@ -31,6 +31,8 @@
 | **Self-Service Role Escalation / Display-Name XSS** | High | `AccountSettingsUpdatePayload` sets `extra="forbid"` (blocking `role`/`email` mutation) and rejects `<`, `>`, `{`, `}` in `full_name`. | Verified (`verify_account_presence_worktime.py`) |
 | **Cross-User Session Termination** | High | `DELETE /api/auth/sessions/{session_id}` asserts `target.user_id == caller.user.id`, returning `403 Forbidden` on peer sessions. | Verified (`verify_account_presence_worktime.py`) |
 | **Private Admin Work-Time Exposure** | Medium | `GET /api/auth/account/work-time` and `GET /api/grc/admin/attendance` scope queries strictly to `session.user.id` (`403` for non-admins); `GET /api/grc/admin/presence` and `GET /api/grc/admin/calendar` omit `worked_seconds` and numeric hours. | Verified (`verify_account_presence_worktime.py`) |
+| **Third-Party IdP Supply-Chain Blast Radius & Phishing** | High | Removed Google/Microsoft OAuth in favor of first-party FIDO2/WebAuthn Passkeys (`ES256`/`RS256`, origin & RP ID hash bound, single-use challenges, `sign_count` clone detection `403`, owner-only revocation `403`). | Verified (`verify_account_presence_worktime.py`) |
+| **Unbound New Accounts & Shared-Device Passkey Leakage** | High | New OTP signups enforce `requires_passkey_enrollment = True` until a device passkey is bound (`PASSKEY_ENROLLED` + email alert); returning OTP logins on borrowed devices trigger `OTP_DEVICE_RECOVERY_LOGIN` audit + security email and offer temporary single-session access without binding a passkey. | Verified (`verify_account_presence_worktime.py`) |
 
 ---
 

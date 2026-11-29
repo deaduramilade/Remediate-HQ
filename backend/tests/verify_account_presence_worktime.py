@@ -527,8 +527,97 @@ def run() -> None:
 
     gov = ss.get_governance_status()
     assert gov.passkey_webauthn_enabled is True and gov.webauthn_rp_id == "localhost"
-    print("PASS [9/9]: FIDO2/WebAuthn Passkey registration, ES256 login, replay & clone guards verified", flush=True)
-    print("ALL ACCOUNT, PASSKEY, PRESENCE, WORK-TIME, SLA, ATTENDANCE & CALENDAR CHECKS PASSED", flush=True)
+    print("PASS [9/10]: FIDO2/WebAuthn Passkey registration, ES256 login, replay & clone guards verified", flush=True)
+
+    # 10. Mandatory post-signup passkey enrollment, multi-device revocation & OTP device recovery
+    assert admin1_sess.user.requires_passkey_enrollment is False, "Pre-seeded personas stay exempt"
+    new_tok, new_sess = ss.create_user_session("fresh.analyst@paybridge.ng", "EMAIL_OTP")
+    assert new_sess.auth_event == "sign_up"
+    assert new_sess.user.requires_passkey_enrollment is True, (
+        "New self-registered user must require passkey enrollment"
+    )
+
+    def _enroll_device(sess_info, cred_bytes: bytes, label: str):
+        opts = ps.create_passkey_registration_options(sess_info)
+        k = ec.generate_private_key(ec.SECP256R1())
+        pn = k.public_key().public_numbers()
+        cose = _cbor_encode(
+            {
+                1: 2,
+                3: -7,
+                -1: 1,
+                -2: pn.x.to_bytes(32, "big"),
+                -3: pn.y.to_bytes(32, "big"),
+            }
+        )
+        ad = (
+            rp_id_hash
+            + bytes([0x41])
+            + struct.pack(">I", 1)
+            + (b"\x00" * 16)
+            + struct.pack(">H", len(cred_bytes))
+            + cred_bytes
+            + cose
+        )
+        att = _cbor_encode({"fmt": "none", "attStmt": {}, "authData": ad})
+        cd = json.dumps(
+            {
+                "type": "webauthn.create",
+                "challenge": opts.public_key["challenge"],
+                "origin": "http://localhost:3000",
+            }
+        ).encode("utf-8")
+        return ps.verify_and_store_passkey_registration(
+            sess_info,
+            PasskeyRegistrationVerifyPayload(
+                challenge_id=opts.challenge_id,
+                credential_id=_b64url(cred_bytes),
+                client_data_json=_b64url(cd),
+                attestation_object=_b64url(att),
+                device_name=label,
+                transports=["internal"],
+            ),
+        )
+
+    pk_laptop = _enroll_device(new_sess, b"fresh-laptop-cred-001", "Work Laptop Touch ID")
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is False
+    assert any(e["action"] == "PASSKEY_ENROLLED" for e in ss._memory_store.audit_events)
+    enroll_mail = _run_coro(
+        ss.dispatch_passkey_security_email(
+            new_sess, event="enrolled", device_name=pk_laptop.device_name
+        )
+    )
+    assert enroll_mail in ("sent", "queued_sandbox")
+
+    # Enroll second named device (multi-device: laptop + phone)
+    pk_phone = _enroll_device(new_sess, b"fresh-phone-cred-002", "Work iPhone Passkey")
+    assert ps.count_user_passkeys(new_sess.user.id) == 2
+
+    # Returning OTP recovery sign-in while passkeys exist -> OTP_DEVICE_RECOVERY_LOGIN + alert
+    ss.update_account_settings(
+        new_sess.user.id,
+        AccountSettingsUpdatePayload(email_login_alerts=False),
+    )
+    _, rec_sess = ss.create_user_session("fresh.analyst@paybridge.ng", "EMAIL_OTP")
+    assert rec_sess.auth_event == "sign_in" and ps.count_user_passkeys(rec_sess.user.id) == 2
+    rec_mail = _run_coro(ss.dispatch_auth_activity_email(rec_sess, recovery_mode=True))
+    assert rec_mail in ("sent", "queued_sandbox")
+    assert any(e["action"] == "OTP_DEVICE_RECOVERY_LOGIN" for e in ss._memory_store.audit_events)
+
+    # Revoke device #1 -> still 1 passkey left, enrollment stays satisfied
+    del_res1 = ps.delete_user_passkey(new_sess, pk_laptop.id)
+    assert del_res1["remaining_passkeys"] == 1
+    assert del_res1["requires_passkey_enrollment"] is False
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is False
+    assert any(e["action"] == "PASSKEY_REVOKED" for e in ss._memory_store.audit_events)
+
+    # Revoke final device #2 -> 0 passkeys left, enrollment prompt re-enabled!
+    del_res2 = ps.delete_user_passkey(new_sess, pk_phone.id)
+    assert del_res2["remaining_passkeys"] == 0
+    assert del_res2["requires_passkey_enrollment"] is True
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is True
+    print("PASS [10/10]: Mandatory post-signup passkey enrollment, multi-device revocation & OTP recovery verified", flush=True)
+    print("ALL ACCOUNT, PASSKEY, RECOVERY, PRESENCE, WORK-TIME, SLA, ATTENDANCE & CALENDAR CHECKS PASSED", flush=True)
 
 
 if __name__ == "__main__":

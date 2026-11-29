@@ -48,6 +48,7 @@ export interface AuthenticatedUser {
   email_login_alerts?: boolean;
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
+  requires_passkey_enrollment?: boolean;
 }
 
 export interface UserSummary {
@@ -93,6 +94,7 @@ export interface SessionInfoResponse {
   is_locked: boolean;
   auth_event?: "sign_in" | "sign_up";
   auth_email_status?: "sent" | "queued_sandbox" | "skipped_by_preference" | "failed" | null;
+  is_otp_recovery?: boolean;
 }
 
 export interface AccountSettingsUpdatePayload {
@@ -101,6 +103,7 @@ export interface AccountSettingsUpdatePayload {
   email_login_alerts?: boolean;
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
+  requires_passkey_enrollment?: boolean;
 }
 
 export interface UserSessionSummaryRead {

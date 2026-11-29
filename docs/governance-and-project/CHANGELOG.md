@@ -4,6 +4,13 @@
 
 All notable engineering milestones for **RemediateHQ** (`GRC208 Capstone Group 2 — PayBridge NG`) are recorded below.
 
+## [0.8.1] — 2026-11-29 (Mandatory Post-Signup Passkey Enrollment, Multi-Device Revocation & OTP Device Recovery)
+### Added / Changed
+- **Mandatory Post-Signup Passkey Enrollment:** Added `users.requires_passkey_enrollment` (`schema.sql`, `models/grc.py`, `_ensure_session_lock_column`) flagging newly registered Email OTP accounts until at least one passkey is bound (keeping pre-seeded PayBridge NG personas exempt) and guiding new users straight to `/settings?enroll_passkey=1`.
+- **Passkey-First `/login` & Forgotten-Device Recovery:** Promoted **Passkey (FIDO2)** to the primary default tab on `/login` beside **Email OTP (New Device / Recovery)**; returning OTP logins when passkeys exist flag `is_otp_recovery=true`, emit `OTP_DEVICE_RECOVERY_LOGIN` + security recovery email, and let users choose between enrolling a new permanent passkey or continuing temporary single-session access on a shared device.
+- **Multi-Device Passkey Lifecycle & Audit Alerts:** Standardized immutable audit events (`PASSKEY_ENROLLED`, `PASSKEY_REVOKED`, `OTP_DEVICE_RECOVERY_LOGIN`), added security email alerts on enrollment/revocation (`dispatch_passkey_security_email`), and re-enabled enrollment if all passkeys are revoked for non-seed accounts.
+- **Capstone Docs & Verification:** Updated `CAPSTONE_SUBMISSION_READINESS.md`, `SECURITY_AND_AUTH.md`, `THREAT_MODEL.md`, `DATABASE_AND_API.md`, `PROJECT_STATUS.md`, and expanded `verify_account_presence_worktime.py` to `10/10` PASS.
+
 ## [0.8.0] — 2026-11-29 (Passwordless Email OTP + FIDO2/WebAuthn Passkeys, OAuth Removal & Railway Production Hardening)
 ### Added / Changed
 - **Removed Google & Microsoft OAuth:** Removed `/api/auth/oauth/*` endpoints, OAuth PKCE helpers, `OAuthProviderButtons.tsx`, and Google/Microsoft env placeholders from `.env.example` and `config.py`.

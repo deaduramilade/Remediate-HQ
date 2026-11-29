@@ -24,6 +24,7 @@ class User(Base):
     email_login_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     email_task_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     admin_presence_banners: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    requires_passkey_enrollment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

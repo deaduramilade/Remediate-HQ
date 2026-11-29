@@ -316,7 +316,7 @@ export function flushPresenceKeepalive(payload: {
       credentials: "include",
       keepalive: true,
       body,
-    }).catch(() => {});
+    }).catch(() => { });
   } catch {
     // Ignore unload transport failures cleanly
   }

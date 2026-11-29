@@ -118,6 +118,7 @@ class AuthenticatedUserRead(BaseModel):
     email_login_alerts: bool = True
     email_task_alerts: bool = True
     admin_presence_banners: bool = True
+    requires_passkey_enrollment: bool = False
 
 
 class UserSummary(BaseModel):
@@ -147,6 +148,7 @@ class SessionInfoResponse(BaseModel):
     is_locked: bool = False
     auth_event: Literal["sign_in", "sign_up"] = "sign_in"
     auth_email_status: Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"] | None = None
+    is_otp_recovery: bool = False
 
 
 class AccountSettingsUpdatePayload(BaseModel):

@@ -27,7 +27,7 @@
 
 - **Step 8 — Passwordless Email OTP + FIDO2/WebAuthn Passkeys (Google & Microsoft SSO Removed) & Railway Production Configs:**
   - Removed Google & Microsoft OAuth routes (`/api/auth/oauth/*`), service helpers, env placeholders, and `OAuthProviderButtons.tsx`.
-  - Implemented full FIDO2/WebAuthn passkeys ([passkey_service.py](../../backend/app/services/passkey_service.py), `user_passkeys` table/ORM, `/api/auth/passkey/*` & `/api/auth/passkeys`, [webauthn-client.ts](../../frontend/src/lib/webauthn-client.ts), [PasskeyAuthPanel.tsx](../../frontend/src/components/auth/PasskeyAuthPanel.tsx), and Passkey enrollment/removal in `/settings`) with ES256/RS256 verification, single-use challenges, env-driven `WEBAUTHN_RP_ID`/`WEBAUTHN_ALLOWED_ORIGINS`, clone detection, and `24h`/`12h` non-sliding session issuance.
+  - Implemented full FIDO2/WebAuthn passkeys ([passkey_service.py](../../backend/app/services/passkey_service.py), `user_passkeys` table/ORM, `/api/auth/passkey/*` & `/api/auth/passkeys`, [webauthn-client.ts](../../frontend/src/lib/webauthn-client.ts), [PasskeyAuthPanel.tsx](../../frontend/src/components/auth/PasskeyAuthPanel.tsx), and Passkey enrollment/removal in `/settings`) with Passkey-first `/login`, mandatory post-signup passkey enrollment (`requires_passkey_enrollment` for new accounts; pre-seeded PayBridge NG personas exempt), multi-device enrollment/revocation, Email OTP forgotten/borrowed-device recovery (`is_otp_recovery`, temporary single-session vs. permanent passkey choice), immutable audit events (`PASSKEY_ENROLLED`, `PASSKEY_REVOKED`, `OTP_DEVICE_RECOVERY_LOGIN`), and security email alerts.
   - Hardened Railway deployment configs (`cryptography` in `requirements.txt`, `CORS_ORIGINS` + `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL` + `NEXT_PUBLIC_API_BASE_URL` with zero hardcoded localhost fallback in production mode).
 
 ### Latest Verified Checks (`2026-11-29`)
@@ -36,7 +36,7 @@
 - **Backend Regression Suites (executed against local in-memory store):**
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
-  - `backend/tests/verify_account_presence_worktime.py` (`9/9` PASS — includes activity-responsive timer, profile-only calendar privacy, WAT `"11h"` vs `"23h"` CAPA SLA, and FIDO2/WebAuthn passkey registration/login/replay/clone checks)
+  - `backend/tests/verify_account_presence_worktime.py` (`10/10` PASS — includes activity-responsive timer, profile-only calendar privacy, WAT `"11h"` vs `"23h"` CAPA SLA, FIDO2/WebAuthn ES256 passkey registration/login/replay/clone checks, mandatory post-signup enrollment, multi-device revocation, and OTP device recovery audit/email alerts)
 - **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`18/18` static/app routes compiled cleanly, `exit code 0`).
 
 ---
