@@ -99,9 +99,9 @@ Full milestone details and pre-defense checklists live in [PROJECT_STATUS.md](./
 
 | Stage | Current Summary | Verification / Target |
 | :--- | :--- | :--- |
-| **Done** | Full Next.js + FastAPI platform covering auth (`Turnstile`, `OTP`, `OAuth PKCE`, `24h`/`12h` strict sessions + role-clamped TTL fix), all 9 GRC portal routes, PinUI `TaskCard` &amp; `OtpInput`, 3D Emblem/Hero brand integration, mobile-to-widescreen (`320px–1840px+`) responsive UI, CSV/PDF live-parity reports, `/audit-log`, `/admin`, `/super-admin`, and PayBridge NG seed edge cases (`CTL-02`, `EV-014`, `EV-019`, `FND-04`). | `20/20` Python `py_compile`, `verify_session_ttl_clamp.py` (`4/4`), `6/6` backend suites, `tsc --noEmit`, `14/14` `next build` routes passing |
-| **Partially Done** | External PostgreSQL persistence, Cloudflare Turnstile, Google/Microsoft OAuth PKCE, Resend/SMTP notifications, and private S3/R2 storage are wired via environment variables and verified locally with SQLite/in-memory fixtures; live cloud execution awaits external `.env` credentials (`DATABASE_URL` currently unset). | Pending external `.env` &amp; live PostgreSQL instance |
-| **Next to Do** | Merge `feat/backend-sla-cloud-wiring` into `main`, provision live `.env` secrets, execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit log `UPDATE`/`DELETE`, smoke-test responsive views in staging, export PDF report &amp; 11-slide deck, and record the 8–12 min 10-scenario video. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
+| **Done** | Full Next.js + FastAPI platform covering Turnstile + Email OTP + OAuth PKCE auth, sign-in/sign-up Web Audio chimes &amp; soft marimba sign-out cues + transactional login/welcome emails, `24h`/`12h` strict non-sliding sessions + `20m`/`30m` Cloudflare Turnstile lock/resume (`423` + `SessionLockedGate`), `/settings` (editable display name, user preferences, personal session tracker), all `10` GRC portal routes + public `/privacy`, `/cookies`, `/terms`, bottom FAQ &amp; 4-column footer, concise site-wide UX copy, strict `0.2cm` full-width `.rhq-container` margins, PinUI `TaskCard`, `OtpInput`, &amp; native `PresenceCards`, activity-responsive profile-only Admin Work-Time Tracker, Admin Online Presence Badges, Corner Login/Logout Banner, in-app Admin Attendance Log, interactive Work &amp; Deadline Calendar, WAT CAPA SLA countdowns, CSV/PDF live-parity reports, and PayBridge NG seed edge cases (`CTL-02`, `EV-014`, `EV-019`, `FND-04`). | Python `py_compile` across `backend/app/`, `verify_session_ttl_clamp.py` (`4/4`), `verify_session_turnstile_lock.py` (`7/7`), `verify_account_presence_worktime.py` (`8/8`), `seed --validate-only`, `tsc --noEmit`, `18/18` `next build` routes passing (`feat/session-turnstile-lock`) |
+| **Partially Done** | External PostgreSQL persistence, Cloudflare Turnstile live siteverify, Google/Microsoft OAuth PKCE exchanges, Resend/SMTP email delivery (`queued_sandbox` in local dev), and private S3/R2 object storage are wired via environment variables and verified locally with in-memory/dev fixtures; live cloud execution awaits external `.env` credentials (`DATABASE_URL` currently unset locally). | Pending external `.env` &amp; live PostgreSQL instance |
+| **Next to Do** | Merge `feat/session-turnstile-lock` into `main` when approved, provision live `.env` secrets, execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit log `UPDATE`/`DELETE`, smoke-test responsive views in a live Chromium browser / staging, export PDF report &amp; 11-slide deck, and record the 8–12 min walkthrough video. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
 
 ---
 
@@ -112,7 +112,7 @@ REMEDIATE-HQ/
 ├── frontend/                  # Next.js 15 App Router + TypeScript + Tailwind CSS UI
 ├── backend/
 │   ├── app/                   # Python FastAPI + Pydantic + SQLAlchemy ORM, services & DDL
-│   └── tests/                 # Repo-tracked regression tests (verify_session_ttl_clamp.py)
+│   └── tests/                 # Repo-tracked regression tests (TTL clamp, Turnstile lock, settings/presence/work-time)
 ├── docs/                      # Architecture, Security, Governance, Operations & Legal specs
 ├── storage/                   # Local private attachment directory (Git-ignored via storage/private/)
 ├── charter.md                 # Project Charter (Authoritative Scope & Governance)
@@ -145,7 +145,7 @@ cd frontend
 npm install
 npm run dev        # Runs on http://localhost:3000
 npx tsc --noEmit   # TypeScript verification
-npm run build      # Production build (14 static/app routes)
+npm run build      # Production build (18 static/app routes)
 ```
 
 ### 3. Backend Setup, Seeding &amp; Verification (`backend/`)
@@ -166,6 +166,7 @@ From the repository root, run zero-DB validation, regression checks, and idempot
 PYTHONPATH=backend python -m app.db.seed --validate-only
 PYTHONPATH=backend python backend/tests/verify_session_ttl_clamp.py
 PYTHONPATH=backend python backend/tests/verify_session_turnstile_lock.py
+PYTHONPATH=backend python backend/tests/verify_account_presence_worktime.py
 PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreSQL (0 duplicates on 2nd run)
 ```
 
@@ -192,7 +193,7 @@ For academy leadership and instructor grading inspection, the table below lists 
 | **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng` | `samokunribido@outlook.com` | UI/UX, Frontend/Full-Stack, Edge Security (`Turnstile`, `OTP`, `SSO`), Cloud Hosting &amp; Repo Setup |
 | **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
 | **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
-| **Dolapo Olayimika Johnson** | gcr2512672@students.icdfa.edu.ng | dollyjsonfumsy@gmail.com | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
+| **Dolapo Olayimika Johnson** | `2025/GCR/12672` | `gcr2512672@students.icdfa.edu.ng` | `dollyjsonfumsy@gmail.com` | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
 | **Ibrahim Abdullahi** | `2025/GCR/12720` | `gcr2512720@students.icdfa.edu.ng` | `amicdfa26176@membership.icdfa.edu.ng` | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
 | **Oluwatimilehin Esther Adeleke** | `2025/GCR/12667` | `gcr2512667@students.icdfa.edu.ng` | `gcr2512667@students.icdfa.edu.ng` | Slides &amp; Capstone PDF Documentation |
 
