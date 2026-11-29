@@ -192,7 +192,7 @@ For academy leadership and instructor grading inspection, the table below lists 
 | **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng` | `samokunribido@outlook.com` | UI/UX, Frontend/Full-Stack, Edge Security (`Turnstile`, `OTP`, `SSO`), Cloud Hosting &amp; Repo Setup |
 | **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
 | **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
-| **Dolapo Olayimika Johnson** | — | — | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
+| **Dolapo Olayimika Johnson** | gcr2512672@students.icdfa.edu.ng | dollyjsonfumsy@gmail.com | — | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
 | **Ibrahim Abdullahi** | `2025/GCR/12720` | `gcr2512720@students.icdfa.edu.ng` | `amicdfa26176@membership.icdfa.edu.ng` | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
 | **Oluwatimilehin Esther Adeleke** | `2025/GCR/12667` | `gcr2512667@students.icdfa.edu.ng` | `gcr2512667@students.icdfa.edu.ng` | Slides &amp; Capstone PDF Documentation |
 
