@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     ORG_NAME: str = Field(default="PayBridge NG")
     NEXT_PUBLIC_APP_URL: str = Field(default="http://localhost:3000")
     CORS_ALLOWED_ORIGINS: str = Field(default="")
+    CORS_ORIGINS: str = Field(default="")
 
     # Database & Cache (must be supplied by environment)
     DATABASE_URL: str | None = Field(default=None)
@@ -58,14 +59,10 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = Field(default=None)
     EMAIL_FROM_ADDRESS: str | None = Field(default=None)
 
-    # OAuth 2.0 / OIDC (Google & Microsoft Entra ID)
-    GOOGLE_CLIENT_ID: str | None = Field(default=None)
-    GOOGLE_CLIENT_SECRET: str | None = Field(default=None)
-    GOOGLE_REDIRECT_URI: str | None = Field(default=None)
-    MICROSOFT_CLIENT_ID: str | None = Field(default=None)
-    MICROSOFT_CLIENT_SECRET: str | None = Field(default=None)
-    MICROSOFT_TENANT_ID: str = Field(default="common")
-    MICROSOFT_REDIRECT_URI: str | None = Field(default=None)
+    # Passwordless FIDO2 / WebAuthn Passkeys
+    WEBAUTHN_RP_ID: str | None = Field(default=None)
+    WEBAUTHN_RP_NAME: str = Field(default="RemediateHQ")
+    WEBAUTHN_ALLOWED_ORIGINS: str = Field(default="")
 
     # Private Object Storage (Protected Evidence Attachments)
     PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
@@ -82,12 +79,30 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list[str]:
-        """Parse comma-separated CORS origins from environment."""
-        return [
-            origin.strip()
-            for origin in self.CORS_ALLOWED_ORIGINS.split(",")
-            if origin.strip()
-        ]
+        """Parse comma-separated CORS origins from CORS_ALLOWED_ORIGINS and CORS_ORIGINS."""
+        raw = ",".join(part for part in (self.CORS_ALLOWED_ORIGINS, self.CORS_ORIGINS) if part)
+        seen: list[str] = []
+        for origin in raw.split(","):
+            cleaned = origin.strip().rstrip("/")
+            if cleaned and cleaned not in seen:
+                seen.append(cleaned)
+        return seen
+
+    @property
+    def webauthn_origins_list(self) -> list[str]:
+        """Resolve allowed WebAuthn origins strictly from environment configuration."""
+        origins: list[str] = []
+        for origin in self.WEBAUTHN_ALLOWED_ORIGINS.split(","):
+            cleaned = origin.strip().rstrip("/")
+            if cleaned and cleaned not in origins:
+                origins.append(cleaned)
+        app_origin = self.NEXT_PUBLIC_APP_URL.strip().rstrip("/")
+        if app_origin and app_origin not in origins:
+            origins.append(app_origin)
+        for origin in self.cors_origins_list:
+            if origin not in origins:
+                origins.append(origin)
+        return origins
 
 
 @lru_cache

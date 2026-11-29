@@ -5,7 +5,7 @@ export type UserRole =
   | "ADMIN"
   | "SUPER_ADMIN";
 
-export type AuthProviderType = "EMAIL_OTP" | "GOOGLE" | "MICROSOFT";
+export type AuthProviderType = "EMAIL_OTP" | "PASSKEY";
 
 export type ControlDomain =
   | "Access Management"
@@ -48,6 +48,7 @@ export interface AuthenticatedUser {
   email_login_alerts?: boolean;
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
+  requires_passkey_enrollment?: boolean;
 }
 
 export interface UserSummary {
@@ -93,6 +94,7 @@ export interface SessionInfoResponse {
   is_locked: boolean;
   auth_event?: "sign_in" | "sign_up";
   auth_email_status?: "sent" | "queued_sandbox" | "skipped_by_preference" | "failed" | null;
+  is_otp_recovery?: boolean;
 }
 
 export interface AccountSettingsUpdatePayload {
@@ -101,6 +103,7 @@ export interface AccountSettingsUpdatePayload {
   email_login_alerts?: boolean;
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
+  requires_passkey_enrollment?: boolean;
 }
 
 export interface UserSessionSummaryRead {
@@ -261,11 +264,19 @@ export interface ResumeSessionPayload {
   turnstile_token: string;
 }
 
-export interface OAuthInitResponse {
-  provider: "google" | "microsoft";
-  authorization_url: string;
-  state: string;
-  code_challenge_method: "S256";
+export interface PasskeyCredentialRead {
+  id: string;
+  credential_id: string;
+  device_name: string;
+  transports: string[];
+  sign_count: number;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface PasskeyOptionsResponse {
+  challenge_id: string;
+  public_key: Record<string, unknown>;
 }
 
 export interface ControlDetail {
@@ -467,8 +478,8 @@ export interface GovernanceStatusResponse {
   email_otp_ttl_minutes: number;
   email_otp_rate_limit: string;
   email_otp_lockout_attempts: number;
-  google_oauth_configured: boolean;
-  microsoft_oauth_configured: boolean;
+  passkey_webauthn_enabled: boolean;
+  webauthn_rp_id: string;
   standard_user_session_ttl_hours: number;
   admin_session_ttl_hours: number;
   standard_user_session_lock_minutes?: number;

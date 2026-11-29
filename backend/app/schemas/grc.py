@@ -1,7 +1,7 @@
 """Pydantic v2 domain and authentication schemas enforcing RemediateHQ invariants."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -14,7 +14,7 @@ UserRole = Literal[
     "SUPER_ADMIN",
 ]
 
-AuthProvider = Literal["EMAIL_OTP", "GOOGLE", "MICROSOFT"]
+AuthProvider = Literal["EMAIL_OTP", "PASSKEY"]
 
 ControlDomain = Literal[
     "Access Management",
@@ -118,6 +118,7 @@ class AuthenticatedUserRead(BaseModel):
     email_login_alerts: bool = True
     email_task_alerts: bool = True
     admin_presence_banners: bool = True
+    requires_passkey_enrollment: bool = False
 
 
 class UserSummary(BaseModel):
@@ -147,6 +148,7 @@ class SessionInfoResponse(BaseModel):
     is_locked: bool = False
     auth_event: Literal["sign_in", "sign_up"] = "sign_in"
     auth_email_status: Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"] | None = None
+    is_otp_recovery: bool = False
 
 
 class AccountSettingsUpdatePayload(BaseModel):
@@ -363,13 +365,69 @@ class ResumeSessionPayload(BaseModel):
     turnstile_token: str = Field(..., min_length=1, max_length=4096)
 
 
-class OAuthInitResponse(BaseModel):
-    """Authorization Code + PKCE redirect details for Google / Microsoft SSO."""
+class PasskeyRegistrationOptionsRequest(BaseModel):
+    """Request WebAuthn passkey registration challenge for the signed-in user."""
 
-    provider: Literal["google", "microsoft"]
-    authorization_url: str
-    state: str
-    code_challenge_method: Literal["S256"] = "S256"
+    device_name: str | None = Field(default=None, max_length=120)
+
+
+class PasskeyRegistrationOptionsResponse(BaseModel):
+    """Single-use WebAuthn attestation challenge & PublicKeyCredentialCreationOptions."""
+
+    challenge_id: str
+    public_key: dict[str, Any]
+
+
+class PasskeyRegistrationVerifyPayload(BaseModel):
+    """Signed WebAuthn attestation payload returned by navigator.credentials.create()."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    challenge_id: str = Field(..., min_length=8, max_length=128)
+    credential_id: str = Field(..., min_length=8, max_length=512)
+    client_data_json: str = Field(..., min_length=16, max_length=8192)
+    attestation_object: str = Field(..., min_length=16, max_length=16384)
+    device_name: str | None = Field(default=None, max_length=120)
+    transports: list[str] = Field(default_factory=list)
+
+
+class PasskeyCredentialRead(BaseModel):
+    """Registered FIDO2/WebAuthn passkey summary visible only to the owning user."""
+
+    id: UUID
+    credential_id: str
+    device_name: str
+    transports: list[str] = Field(default_factory=list)
+    sign_count: int = 0
+    created_at: datetime
+    last_used_at: datetime | None = None
+
+
+class PasskeyLoginOptionsRequest(BaseModel):
+    """Turnstile-gated request for WebAuthn passwordless sign-in challenge."""
+
+    turnstile_token: str = Field(..., min_length=1, max_length=4096)
+    email: str | None = Field(default=None, max_length=255)
+
+
+class PasskeyLoginOptionsResponse(BaseModel):
+    """Single-use WebAuthn assertion challenge & PublicKeyCredentialRequestOptions."""
+
+    challenge_id: str
+    public_key: dict[str, Any]
+
+
+class PasskeyLoginVerifyPayload(BaseModel):
+    """Signed WebAuthn assertion payload returned by navigator.credentials.get()."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    challenge_id: str = Field(..., min_length=8, max_length=128)
+    credential_id: str = Field(..., min_length=8, max_length=512)
+    client_data_json: str = Field(..., min_length=16, max_length=8192)
+    authenticator_data: str = Field(..., min_length=16, max_length=8192)
+    signature: str = Field(..., min_length=16, max_length=4096)
+    user_handle: str | None = Field(default=None, max_length=512)
 
 
 class LogoutResponse(BaseModel):
@@ -785,14 +843,14 @@ class ActiveSessionRead(BaseModel):
 
 
 class GovernanceStatusResponse(BaseModel):
-    """Non-secret runtime posture of Turnstile, OAuth, OTP & session policies."""
+    """Non-secret runtime posture of Turnstile, Passkey/WebAuthn, OTP & session policies."""
 
     turnstile_mode: Literal["live_cloudflare", "dev_sandbox", "disabled_missing_key"]
     email_otp_ttl_minutes: int
     email_otp_rate_limit: str
     email_otp_lockout_attempts: int
-    google_oauth_configured: bool
-    microsoft_oauth_configured: bool
+    passkey_webauthn_enabled: bool = True
+    webauthn_rp_id: str = "localhost"
     standard_user_session_ttl_hours: int
     admin_session_ttl_hours: int
     standard_user_session_lock_minutes: int = 20

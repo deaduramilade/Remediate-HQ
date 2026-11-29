@@ -132,7 +132,7 @@ const SECURITY_PILLARS = [
     title: "Passwordless OTP & SSO",
     badge: "Auth",
     description:
-      "6-digit Email OTP (10m TTL, 3-strike lock) plus Google & Microsoft PKCE.",
+      "6-digit Email OTP (10m TTL, 3-strike lock) plus FIDO2/WebAuthn Passkeys.",
     icon: KeyRound,
   },
   {
@@ -377,9 +377,9 @@ export default function LandingPage() {
     { label: "FAQ", href: "#faq" },
   ];
 
-  function openLoginWithPersona(tab?: "otp" | "sso") {
+  function openLoginWithPersona(tab?: "otp" | "passkey") {
     const query = new URLSearchParams({ persona: selectedRole.email });
-    if (tab === "sso") query.set("tab", "sso");
+    if (tab === "passkey") query.set("tab", "passkey");
     setPortalModal(null);
     router.push(`/login?${query.toString()}`);
   }
@@ -884,24 +884,14 @@ export default function LandingPage() {
                 Sign in as {selectedRole.personaName}
               </button>
 
-              <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => openLoginWithPersona("sso")}
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200 dark:hover:bg-obsidian-850"
-                >
-                  <Globe className="h-3.5 w-3.5 text-slate-400" />
-                  Google SSO
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openLoginWithPersona("sso")}
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200 dark:hover:bg-obsidian-850"
-                >
-                  <Layers className="h-3.5 w-3.5 text-slate-400" />
-                  Microsoft SSO
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => openLoginWithPersona("passkey")}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-200 dark:hover:bg-obsidian-850"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-emerald-500" />
+                Sign in with Passkey (FIDO2)
+              </button>
             </div>
           </div>
         </div>

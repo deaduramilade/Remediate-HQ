@@ -28,8 +28,7 @@ export default function PrivacyPage() {
               CONTROL_OWNER, EVIDENCE_REVIEWER, READ_ONLY_AUDITOR, ADMIN, SUPER_ADMIN
             </span>
             ), specialty, and provider (<span className="font-mono text-xs">EMAIL_OTP</span>,{" "}
-            <span className="font-mono text-xs">GOOGLE</span>,{" "}
-            <span className="font-mono text-xs">MICROSOFT</span>).
+            <span className="font-mono text-xs">PASSKEY</span>).
           </li>
           <li>
             <strong>Session &amp; Security:</strong> HMAC OTP hashes, opaque{" "}

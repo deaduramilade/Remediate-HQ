@@ -20,7 +20,7 @@ import {
   EmailOtpForm,
   PAYBRIDGE_QUICK_PERSONAS,
 } from "@/components/auth/EmailOtpForm";
-import { OAuthProviderButtons } from "@/components/auth/OAuthProviderButtons";
+import { PasskeyAuthPanel } from "@/components/auth/PasskeyAuthPanel";
 import { SessionRetentionCard } from "@/components/auth/SessionRetentionCard";
 import {
   AuthApiError,
@@ -44,7 +44,7 @@ function formatLoginLockCountdown(seconds: number): string {
 }
 
 export default function LoginPage() {
-  const [authTab, setAuthTab] = useState<"otp" | "sso">("otp");
+  const [authTab, setAuthTab] = useState<"passkey" | "otp">("passkey");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [activeSession, setActiveSession] = useState<SessionInfoResponse | null>(null);
@@ -63,10 +63,12 @@ export default function LoginPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "sso") {
-        setAuthTab("sso");
-      }
       const personaEmail = (params.get("persona") ?? "").trim().toLowerCase();
+      if (tabParam === "otp" || (personaEmail && tabParam !== "passkey")) {
+        setAuthTab("otp");
+      } else if (tabParam === "passkey") {
+        setAuthTab("passkey");
+      }
       if (personaEmail) {
         const matched = PAYBRIDGE_QUICK_PERSONAS.find(
           (p) => p.email.toLowerCase() === personaEmail
@@ -274,6 +276,19 @@ export default function LoginPage() {
                   </div>
                 )}
 
+                {activeSession.is_otp_recovery && !isActiveSessionLocked && (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-50 p-3.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      <strong>Device Recovery Login:</strong> You signed in with Email OTP while
+                      passkeys exist on this account. Enroll a new permanent passkey if this is
+                      your own device, or continue with{" "}
+                      <strong>Temporary Single-Session Access</strong> on a borrowed/shared
+                      computer.
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex flex-col gap-3 sm:flex-row">
                   {isActiveSessionLocked ? (
                     <button
@@ -289,6 +304,30 @@ export default function LoginPage() {
                       )}
                       Resume This Session
                     </button>
+                  ) : activeSession.user.requires_passkey_enrollment ? (
+                    <Link
+                      href="/settings?enroll_passkey=1"
+                      className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                    >
+                      Enroll First Passkey (/settings)
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ) : activeSession.is_otp_recovery ? (
+                    <>
+                      <Link
+                        href="/settings?enroll_passkey=1"
+                        className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                      >
+                        Enroll New Permanent Passkey
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                      <Link
+                        href="/dashboard"
+                        className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                      >
+                        Temporary Single-Session Access
+                      </Link>
+                    </>
                   ) : (
                     <Link
                       href="/dashboard"
@@ -326,7 +365,7 @@ export default function LoginPage() {
                     Sign in to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Email OTP or Google / Microsoft SSO for{" "}
+                    Passwordless Email OTP or FIDO2 Passkey for{" "}
                     <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
                       PayBridge NG
                     </span>
@@ -334,12 +373,25 @@ export default function LoginPage() {
                   </p>
                 </div>
 
-                {/* Auth Method Switcher */}
+                {/* Auth Method Switcher — Passkey primary, Email OTP for new device / recovery */}
                 <div
                   role="tablist"
                   aria-label="Authentication method"
                   className="grid grid-cols-1 gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-1.5 min-[420px]:grid-cols-2 dark:border-slate-800 dark:bg-obsidian-950"
                 >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authTab === "passkey"}
+                    onClick={() => setAuthTab("passkey")}
+                    className={`min-h-10 rounded-lg px-3 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm ${
+                      authTab === "passkey"
+                        ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-obsidian-850 dark:text-slate-50 dark:ring-slate-700/80"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Passkey (FIDO2)
+                  </button>
                   <button
                     type="button"
                     role="tab"
@@ -351,20 +403,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Email OTP
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={authTab === "sso"}
-                    onClick={() => setAuthTab("sso")}
-                    className={`min-h-10 rounded-lg px-3 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm ${
-                      authTab === "sso"
-                        ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-obsidian-850 dark:text-slate-50 dark:ring-slate-700/80"
-                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                    }`}
-                  >
-                    Google &amp; Microsoft SSO
+                    Email OTP (New Device / Recovery)
                   </button>
                 </div>
 
@@ -403,15 +442,36 @@ export default function LoginPage() {
                       initialFullName={presetName}
                     />
                   ) : (
-                    <OAuthProviderButtons turnstileToken={turnstileToken} />
+                    <PasskeyAuthPanel
+                      turnstileToken={turnstileToken}
+                      initialEmail={presetEmail}
+                      onRequireTurnstileReset={() =>
+                        setTurnstileResetSignal((prev) => prev + 1)
+                      }
+                      onAuthenticated={(session) => {
+                        if (typeof session.user.sound_enabled === "boolean") {
+                          setSoundEnabled(session.user.sound_enabled);
+                        }
+                        if (session.auth_event === "sign_up") {
+                          playSignUpCue();
+                        } else {
+                          playSignInCue();
+                        }
+                        setActiveSession(session);
+                        setSessionSyncedAtMs(Date.now());
+                        setLiveLockSeconds(
+                          session.is_locked ? 0 : Math.max(0, session.lock_remaining_seconds)
+                        );
+                        setLiveAbsSeconds(Math.max(0, session.remaining_seconds));
+                      }}
+                    />
                   )}
                 </div>
 
                 {/* Strictly Necessary Cookie & Legal Disclosure */}
                 <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   Strictly necessary cookies only (
-                  <span className="font-mono">rhq_session</span>,{" "}
-                  <span className="font-mono">rhq_oauth_state</span>, Turnstile). No real PII,
+                  <span className="font-mono">rhq_session</span>, Turnstile). No real PII,
                   BVN, or NIN. See{" "}
                   <Link
                     href="/privacy"

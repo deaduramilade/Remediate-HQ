@@ -199,10 +199,12 @@ export default function SuperAdminPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs dark:border-slate-800 dark:bg-obsidian-900">
-                <p className="text-slate-500">OAuth SSO Readiness</p>
-                <p className="mt-1.5 font-mono font-semibold">
-                  Google: {governance.google_oauth_configured ? "Ready" : "Env Unset"} · MS:{" "}
-                  {governance.microsoft_oauth_configured ? "Ready" : "Env Unset"}
+                <p className="text-slate-500">Passkey (FIDO2 / WebAuthn)</p>
+                <p className="mt-1.5 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {governance.passkey_webauthn_enabled ? "Enabled" : "Unconfigured"}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  RP ID: {governance.webauthn_rp_id}
                 </p>
               </div>
             </section>

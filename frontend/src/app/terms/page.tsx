@@ -44,7 +44,7 @@ export default function TermsPage() {
         <p>
           Licensed under the <strong>MIT License</strong> (© 2026 GRC208 Capstone Group 2).{" "}
           <strong>PayBridge NG</strong> is a fictitious Nigerian FinTech dataset; any real-world
-          resemblance is coincidental. NIST CSF 2.0, Cloudflare, Google, and Microsoft belong to their
+          resemblance is coincidental. NIST CSF 2.0, Cloudflare, and FIDO2/WebAuthn belong to their
           respective owners.
         </p>
       </section>

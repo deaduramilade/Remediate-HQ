@@ -116,6 +116,18 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
     setMobileNavOpen(false);
   }, [pathname]);
 
+  // Guide newly registered accounts straight to /settings until their first passkey is enrolled
+  useEffect(() => {
+    if (
+      session &&
+      !isSessionLocked &&
+      session.user.requires_passkey_enrollment &&
+      pathname !== "/settings"
+    ) {
+      router.replace("/settings?enroll_passkey=1");
+    }
+  }, [session, isSessionLocked, pathname, router]);
+
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {

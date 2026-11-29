@@ -6,20 +6,61 @@ Run:  PYTHONPATH=backend python backend/tests/verify_account_presence_worktime.p
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
+import struct
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Coroutine
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings  # noqa: E402
-from app.schemas.grc import AccountSettingsUpdatePayload  # noqa: E402
+from app.schemas.grc import (  # noqa: E402
+    AccountSettingsUpdatePayload,
+    PasskeyLoginVerifyPayload,
+    PasskeyRegistrationVerifyPayload,
+)
 from app.services import grc_service as gs  # noqa: E402
+from app.services import passkey_service as ps  # noqa: E402
 from app.services import session_service as ss  # noqa: E402
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _cbor_uint(major: int, val: int) -> bytes:
+    prefix = major << 5
+    if val < 24:
+        return bytes([prefix | val])
+    if val < 256:
+        return bytes([prefix | 24, val])
+    return bytes([prefix | 25]) + struct.pack(">H", val)
+
+
+def _cbor_encode(obj: Any) -> bytes:
+    if isinstance(obj, int):
+        return _cbor_uint(0, obj) if obj >= 0 else _cbor_uint(1, -1 - obj)
+    if isinstance(obj, bytes):
+        return _cbor_uint(2, len(obj)) + obj
+    if isinstance(obj, str):
+        raw = obj.encode("utf-8")
+        return _cbor_uint(3, len(raw)) + raw
+    if isinstance(obj, dict):
+        out = bytearray(_cbor_uint(5, len(obj)))
+        for k, v in obj.items():
+            out.extend(_cbor_encode(k))
+            out.extend(_cbor_encode(v))
+        return bytes(out)
+    raise TypeError(f"Unsupported test CBOR type: {type(obj)}")
 
 
 def _run_coro(coro: Coroutine[Any, Any, Any]) -> Any:
@@ -48,6 +89,7 @@ def _expect_status(fn, expected: int, label: str) -> None:
 
 def run() -> None:
     ss._memory_store.reset()
+    ps._passkey_store.reset()
     gs._grc_store.reset()
     get_settings.cache_clear()
     settings = get_settings()
@@ -326,8 +368,256 @@ def run() -> None:
     assert fnd04.sla_due_at is not None and fnd04.sla_label.startswith("Overdue")
     fnd02 = next(f for f in seeded_findings if f.id == "FND-02")
     assert fnd02.sla_due_at is not None and fnd02.sla_remaining_seconds > 0 and fnd02.sla_label.endswith("left")
-    print("PASS [8/8]: Findings/CAPA WAT SLA countdown ('11h' vs '23h') verified", flush=True)
-    print("ALL ACCOUNT, PRESENCE, WORK-TIME, SLA, ATTENDANCE & CALENDAR CHECKS PASSED", flush=True)
+    print("PASS [8/9]: Findings/CAPA WAT SLA countdown ('11h' vs '23h') verified", flush=True)
+
+    # 9. Passwordless FIDO2 / WebAuthn Passkey registration, ES256 sign-in, replay & clone guards
+    reg_opts = ps.create_passkey_registration_options(admin1_sess)
+    priv_key = ec.generate_private_key(ec.SECP256R1())
+    pub_nums = priv_key.public_key().public_numbers()
+    cose_key = _cbor_encode(
+        {
+            1: 2,  # EC2
+            3: -7,  # ES256
+            -1: 1,  # P-256
+            -2: pub_nums.x.to_bytes(32, "big"),
+            -3: pub_nums.y.to_bytes(32, "big"),
+        }
+    )
+    raw_cred_id = b"rhq-test-passkey-cred-001"
+    cred_id_b64 = _b64url(raw_cred_id)
+    rp_id_hash = hashlib.sha256(b"localhost").digest()
+    reg_auth_data = (
+        rp_id_hash
+        + bytes([0x41])  # UP | AT
+        + struct.pack(">I", 1)  # sign_count = 1
+        + (b"\x00" * 16)  # aaguid
+        + struct.pack(">H", len(raw_cred_id))
+        + raw_cred_id
+        + cose_key
+    )
+    att_obj = _cbor_encode({"fmt": "none", "attStmt": {}, "authData": reg_auth_data})
+    reg_client_data = json.dumps(
+        {
+            "type": "webauthn.create",
+            "challenge": reg_opts.public_key["challenge"],
+            "origin": "http://localhost:3000",
+        }
+    ).encode("utf-8")
+
+    registered_pk = ps.verify_and_store_passkey_registration(
+        admin1_sess,
+        PasskeyRegistrationVerifyPayload(
+            challenge_id=reg_opts.challenge_id,
+            credential_id=cred_id_b64,
+            client_data_json=_b64url(reg_client_data),
+            attestation_object=_b64url(att_obj),
+            device_name="Admin Laptop Touch ID",
+            transports=["internal"],
+        ),
+    )
+    assert registered_pk.device_name == "Admin Laptop Touch ID"
+    assert registered_pk.sign_count == 1
+    assert len(ps.list_user_passkeys(admin1_sess.user.id)) == 1
+
+    # Replaying the same registration challenge must fail 401
+    _expect_status(
+        lambda: ps.verify_and_store_passkey_registration(
+            admin1_sess,
+            PasskeyRegistrationVerifyPayload(
+                challenge_id=reg_opts.challenge_id,
+                credential_id=cred_id_b64,
+                client_data_json=_b64url(reg_client_data),
+                attestation_object=_b64url(att_obj),
+            ),
+        ),
+        401,
+        "passkey registration challenge replay",
+    )
+
+    # Disallowed origin must fail 403
+    bad_origin_opts = ps.create_passkey_login_options(email="dolapo.johnson@paybridge.ng")
+    bad_client_data = json.dumps(
+        {
+            "type": "webauthn.get",
+            "challenge": bad_origin_opts.public_key["challenge"],
+            "origin": "https://evil.example",
+        }
+    ).encode("utf-8")
+    bad_auth_data = rp_id_hash + bytes([0x01]) + struct.pack(">I", 2)
+    bad_sig = priv_key.sign(
+        bad_auth_data + hashlib.sha256(bad_client_data).digest(),
+        ec.ECDSA(hashes.SHA256()),
+    )
+    _expect_status(
+        lambda: ps.verify_passkey_login(
+            PasskeyLoginVerifyPayload(
+                challenge_id=bad_origin_opts.challenge_id,
+                credential_id=cred_id_b64,
+                client_data_json=_b64url(bad_client_data),
+                authenticator_data=_b64url(bad_auth_data),
+                signature=_b64url(bad_sig),
+            )
+        ),
+        403,
+        "passkey login disallowed origin",
+    )
+
+    # Valid ES256 passwordless login -> issues strict 12h Admin session with auth_provider=PASSKEY
+    login_opts = ps.create_passkey_login_options(email="dolapo.johnson@paybridge.ng")
+    assert any(c["id"] == cred_id_b64 for c in login_opts.public_key["allowCredentials"])
+    login_client_data = json.dumps(
+        {
+            "type": "webauthn.get",
+            "challenge": login_opts.public_key["challenge"],
+            "origin": "http://localhost:3000",
+        }
+    ).encode("utf-8")
+    login_auth_data = rp_id_hash + bytes([0x01]) + struct.pack(">I", 2)
+    login_sig = priv_key.sign(
+        login_auth_data + hashlib.sha256(login_client_data).digest(),
+        ec.ECDSA(hashes.SHA256()),
+    )
+    _, pk_sess = ps.verify_passkey_login(
+        PasskeyLoginVerifyPayload(
+            challenge_id=login_opts.challenge_id,
+            credential_id=cred_id_b64,
+            client_data_json=_b64url(login_client_data),
+            authenticator_data=_b64url(login_auth_data),
+            signature=_b64url(login_sig),
+        )
+    )
+    assert pk_sess.auth_provider == "PASSKEY"
+    assert pk_sess.ttl_policy_hours == 12 and pk_sess.remaining_seconds <= 12 * 3600
+
+    # Cloned authenticator counter (sign_count=2 <= stored 2) must fail 403
+    clone_opts = ps.create_passkey_login_options(email="dolapo.johnson@paybridge.ng")
+    clone_client_data = json.dumps(
+        {
+            "type": "webauthn.get",
+            "challenge": clone_opts.public_key["challenge"],
+            "origin": "http://localhost:3000",
+        }
+    ).encode("utf-8")
+    clone_sig = priv_key.sign(
+        login_auth_data + hashlib.sha256(clone_client_data).digest(),
+        ec.ECDSA(hashes.SHA256()),
+    )
+    _expect_status(
+        lambda: ps.verify_passkey_login(
+            PasskeyLoginVerifyPayload(
+                challenge_id=clone_opts.challenge_id,
+                credential_id=cred_id_b64,
+                client_data_json=_b64url(clone_client_data),
+                authenticator_data=_b64url(login_auth_data),
+                signature=_b64url(clone_sig),
+            )
+        ),
+        403,
+        "passkey sign_count clone detection",
+    )
+
+    # Cross-user passkey deletion must fail 403; owner self-deletion succeeds
+    _expect_status(
+        lambda: ps.delete_user_passkey(refreshed_after_opt_out, registered_pk.id),
+        403,
+        "cross-user passkey deletion",
+    )
+    ps.delete_user_passkey(admin1_sess, registered_pk.id)
+    assert len(ps.list_user_passkeys(admin1_sess.user.id)) == 0
+
+    gov = ss.get_governance_status()
+    assert gov.passkey_webauthn_enabled is True and gov.webauthn_rp_id == "localhost"
+    print("PASS [9/10]: FIDO2/WebAuthn Passkey registration, ES256 login, replay & clone guards verified", flush=True)
+
+    # 10. Mandatory post-signup passkey enrollment, multi-device revocation & OTP device recovery
+    assert admin1_sess.user.requires_passkey_enrollment is False, "Pre-seeded personas stay exempt"
+    new_tok, new_sess = ss.create_user_session("fresh.analyst@paybridge.ng", "EMAIL_OTP")
+    assert new_sess.auth_event == "sign_up"
+    assert new_sess.user.requires_passkey_enrollment is True, (
+        "New self-registered user must require passkey enrollment"
+    )
+
+    def _enroll_device(sess_info, cred_bytes: bytes, label: str):
+        opts = ps.create_passkey_registration_options(sess_info)
+        k = ec.generate_private_key(ec.SECP256R1())
+        pn = k.public_key().public_numbers()
+        cose = _cbor_encode(
+            {
+                1: 2,
+                3: -7,
+                -1: 1,
+                -2: pn.x.to_bytes(32, "big"),
+                -3: pn.y.to_bytes(32, "big"),
+            }
+        )
+        ad = (
+            rp_id_hash
+            + bytes([0x41])
+            + struct.pack(">I", 1)
+            + (b"\x00" * 16)
+            + struct.pack(">H", len(cred_bytes))
+            + cred_bytes
+            + cose
+        )
+        att = _cbor_encode({"fmt": "none", "attStmt": {}, "authData": ad})
+        cd = json.dumps(
+            {
+                "type": "webauthn.create",
+                "challenge": opts.public_key["challenge"],
+                "origin": "http://localhost:3000",
+            }
+        ).encode("utf-8")
+        return ps.verify_and_store_passkey_registration(
+            sess_info,
+            PasskeyRegistrationVerifyPayload(
+                challenge_id=opts.challenge_id,
+                credential_id=_b64url(cred_bytes),
+                client_data_json=_b64url(cd),
+                attestation_object=_b64url(att),
+                device_name=label,
+                transports=["internal"],
+            ),
+        )
+
+    pk_laptop = _enroll_device(new_sess, b"fresh-laptop-cred-001", "Work Laptop Touch ID")
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is False
+    assert any(e["action"] == "PASSKEY_ENROLLED" for e in ss._memory_store.audit_events)
+    enroll_mail = _run_coro(
+        ss.dispatch_passkey_security_email(
+            new_sess, event="enrolled", device_name=pk_laptop.device_name
+        )
+    )
+    assert enroll_mail in ("sent", "queued_sandbox")
+
+    # Enroll second named device (multi-device: laptop + phone)
+    pk_phone = _enroll_device(new_sess, b"fresh-phone-cred-002", "Work iPhone Passkey")
+    assert ps.count_user_passkeys(new_sess.user.id) == 2
+
+    # Returning OTP recovery sign-in while passkeys exist -> OTP_DEVICE_RECOVERY_LOGIN + alert
+    ss.update_account_settings(
+        new_sess.user.id,
+        AccountSettingsUpdatePayload(email_login_alerts=False),
+    )
+    _, rec_sess = ss.create_user_session("fresh.analyst@paybridge.ng", "EMAIL_OTP")
+    assert rec_sess.auth_event == "sign_in" and ps.count_user_passkeys(rec_sess.user.id) == 2
+    rec_mail = _run_coro(ss.dispatch_auth_activity_email(rec_sess, recovery_mode=True))
+    assert rec_mail in ("sent", "queued_sandbox")
+    assert any(e["action"] == "OTP_DEVICE_RECOVERY_LOGIN" for e in ss._memory_store.audit_events)
+
+    # Revoke device #1 -> still 1 passkey left, enrollment stays satisfied
+    del_res1 = ps.delete_user_passkey(new_sess, pk_laptop.id)
+    assert del_res1["remaining_passkeys"] == 1
+    assert del_res1["requires_passkey_enrollment"] is False
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is False
+    assert any(e["action"] == "PASSKEY_REVOKED" for e in ss._memory_store.audit_events)
+
+    # Revoke final device #2 -> 0 passkeys left, enrollment prompt re-enabled!
+    del_res2 = ps.delete_user_passkey(new_sess, pk_phone.id)
+    assert del_res2["remaining_passkeys"] == 0
+    assert del_res2["requires_passkey_enrollment"] is True
+    assert ss.validate_session_token(new_tok).user.requires_passkey_enrollment is True
+    print("PASS [10/10]: Mandatory post-signup passkey enrollment, multi-device revocation & OTP recovery verified", flush=True)
+    print("ALL ACCOUNT, PASSKEY, RECOVERY, PRESENCE, WORK-TIME, SLA, ATTENDANCE & CALENDAR CHECKS PASSED", flush=True)
 
 
 if __name__ == "__main__":

@@ -2,22 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Literal
-from urllib.parse import urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.core.config import get_settings
 from app.schemas.grc import (
     AccountSettingsUpdatePayload,
     AdminWorkTimeResponse,
     LogoutResponse,
-    OAuthInitResponse,
     OtpRequestPayload,
     OtpRequestResponse,
     OtpVerifyPayload,
+    PasskeyCredentialRead,
+    PasskeyLoginOptionsRequest,
+    PasskeyLoginOptionsResponse,
+    PasskeyLoginVerifyPayload,
+    PasskeyRegistrationOptionsRequest,
+    PasskeyRegistrationOptionsResponse,
+    PasskeyRegistrationVerifyPayload,
     PresenceHeartbeatPayload,
     PresenceHeartbeatResponse,
     ResumeSessionPayload,
@@ -25,14 +28,21 @@ from app.schemas.grc import (
     UserRole,
     UserSessionSummaryRead,
 )
+from app.services.passkey_service import (
+    count_user_passkeys,
+    create_passkey_login_options,
+    create_passkey_registration_options,
+    delete_user_passkey,
+    list_user_passkeys,
+    verify_and_store_passkey_registration,
+    verify_passkey_login,
+)
 from app.services.session_service import (
-    OAUTH_STATE_COOKIE_NAME,
-    build_oauth_authorization_redirect,
     clear_session_cookie,
     create_otp_challenge,
     create_user_session,
     dispatch_auth_activity_email,
-    exchange_oauth_callback,
+    dispatch_passkey_security_email,
     get_admin_work_time,
     list_user_sessions,
     record_presence_heartbeat,
@@ -58,24 +68,6 @@ def _extract_client_ip(request: Request) -> str:
     if forwarded_for and forwarded_for.strip():
         return forwarded_for.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
-
-
-def _validated_app_origin(app_url: str, environment: str) -> str:
-    """Validate public frontend origin before post-OAuth redirect (prevents open redirects)."""
-    cleaned = (app_url or "").strip().rstrip("/")
-    parsed = urlparse(cleaned)
-    is_https = parsed.scheme == "https" and bool(parsed.netloc)
-    is_loopback_http = (
-        parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1")
-    )
-    if is_https or is_loopback_http:
-        return cleaned
-    if environment.strip().lower() == "development":
-        return "http://localhost:3000"
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="NEXT_PUBLIC_APP_URL must be a valid HTTPS or loopback origin.",
-    )
 
 
 def _extract_session_token(request: Request) -> str | None:
@@ -149,6 +141,105 @@ async def verify_otp(
         client_ip=client_ip,
         user_agent=user_agent,
     )
+    is_otp_recovery = (
+        session_info.auth_event == "sign_in"
+        and count_user_passkeys(session_info.user.id) > 0
+    )
+    email_status = await dispatch_auth_activity_email(
+        session_info,
+        client_ip=client_ip,
+        user_agent=user_agent,
+        recovery_mode=is_otp_recovery,
+    )
+    session_info = session_info.model_copy(
+        update={
+            "auth_email_status": email_status,
+            "is_otp_recovery": is_otp_recovery,
+        }
+    )
+    set_session_cookie(response, raw_token, session_info.remaining_seconds)
+    return session_info
+
+
+@router.get("/passkeys", response_model=list[PasskeyCredentialRead])
+def read_my_passkeys(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> list[PasskeyCredentialRead]:
+    """List FIDO2/WebAuthn passkeys registered exclusively to the caller."""
+    return list_user_passkeys(session.user.id)
+
+
+@router.post("/passkey/register/options", response_model=PasskeyRegistrationOptionsResponse)
+def request_passkey_registration_options(
+    payload: PasskeyRegistrationOptionsRequest | None = None,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> PasskeyRegistrationOptionsResponse:
+    """Issue a single-use WebAuthn registration challenge for the authenticated user."""
+    _ = payload
+    return create_passkey_registration_options(session)
+
+
+@router.post("/passkey/register/verify", response_model=PasskeyCredentialRead)
+async def verify_passkey_registration(
+    payload: PasskeyRegistrationVerifyPayload,
+    request: Request,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> PasskeyCredentialRead:
+    """Verify WebAuthn attestationObject, bind passkey, and dispatch security email alert."""
+    created = verify_and_store_passkey_registration(session, payload)
+    await dispatch_passkey_security_email(
+        session,
+        event="enrolled",
+        device_name=created.device_name,
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
+    return created
+
+
+@router.delete("/passkeys/{passkey_id}")
+async def remove_my_passkey(
+    passkey_id: UUID,
+    request: Request,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> dict[str, object]:
+    """Delete one of the caller's own passkeys (403 Forbidden on peer passkeys)."""
+    result = delete_user_passkey(session, passkey_id)
+    await dispatch_passkey_security_email(
+        session,
+        event="revoked",
+        device_name=str(result.get("device_name") or "Security Passkey"),
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
+    return result
+
+
+@router.post("/passkey/login/options", response_model=PasskeyLoginOptionsResponse)
+async def request_passkey_login_options(
+    payload: PasskeyLoginOptionsRequest,
+    request: Request,
+) -> PasskeyLoginOptionsResponse:
+    """Verify Cloudflare Turnstile and issue a WebAuthn passwordless sign-in challenge."""
+    client_ip = _extract_client_ip(request)
+    await verify_turnstile_token(payload.turnstile_token, client_ip=client_ip)
+    return create_passkey_login_options(email=payload.email)
+
+
+@router.post("/passkey/login/verify", response_model=SessionInfoResponse)
+async def complete_passkey_login(
+    payload: PasskeyLoginVerifyPayload,
+    request: Request,
+    response: Response,
+) -> SessionInfoResponse:
+    """Verify FIDO2 assertion, issue strict 24h/12h non-sliding session, and email alert."""
+    client_ip = _extract_client_ip(request)
+    user_agent = _extract_user_agent(request)
+    raw_token, session_info = verify_passkey_login(
+        payload,
+        client_ip=client_ip,
+        user_agent=user_agent,
+    )
     email_status = await dispatch_auth_activity_email(
         session_info,
         client_ip=client_ip,
@@ -157,94 +248,6 @@ async def verify_otp(
     session_info = session_info.model_copy(update={"auth_email_status": email_status})
     set_session_cookie(response, raw_token, session_info.remaining_seconds)
     return session_info
-
-
-@router.get("/oauth/{provider}", response_model=OAuthInitResponse)
-async def oauth_authorize(
-    provider: str,
-    request: Request,
-    turnstile_token: str = Query(..., min_length=1),
-    mode: Literal["redirect", "json"] = Query(default="redirect"),
-) -> Response:
-    """Verify Cloudflare Turnstile and initiate Google or Microsoft OAuth 2.0 PKCE flow."""
-    normalized_provider = provider.strip().lower()
-    if normalized_provider not in ("google", "microsoft"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported OAuth provider. Choose 'google' or 'microsoft'.",
-        )
-
-    client_ip = _extract_client_ip(request)
-    await verify_turnstile_token(turnstile_token, client_ip=client_ip)
-
-    oauth_init = build_oauth_authorization_redirect(normalized_provider)  # type: ignore[arg-type]
-    settings = get_settings()
-    is_secure = settings.ENVIRONMENT.strip().lower() != "development"
-
-    if mode == "json":
-        res: Response = JSONResponse(content=oauth_init.model_dump())
-    else:
-        res = RedirectResponse(url=oauth_init.authorization_url, status_code=status.HTTP_302_FOUND)
-
-    res.set_cookie(
-        key=OAUTH_STATE_COOKIE_NAME,
-        value=oauth_init.state,
-        max_age=600,
-        httponly=True,
-        secure=is_secure,
-        samesite="lax",
-        path="/",
-    )
-    return res
-
-
-@router.get("/oauth/{provider}/callback")
-async def oauth_callback(
-    provider: str,
-    request: Request,
-    code: str = Query(..., min_length=1),
-    state: str = Query(..., min_length=1),
-) -> RedirectResponse:
-    """Complete Google or Microsoft OAuth PKCE callback and set HttpOnly session cookie."""
-    normalized_provider = provider.strip().lower()
-    if normalized_provider not in ("google", "microsoft"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported OAuth provider.",
-        )
-
-    cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME)
-    client_ip = _extract_client_ip(request)
-    user_agent = _extract_user_agent(request)
-    raw_token, session_info = await exchange_oauth_callback(
-        provider=normalized_provider,  # type: ignore[arg-type]
-        code=code,
-        state=state,
-        cookie_state=cookie_state,
-        client_ip=client_ip,
-        user_agent=user_agent,
-    )
-    await dispatch_auth_activity_email(
-        session_info,
-        client_ip=client_ip,
-        user_agent=user_agent,
-    )
-
-    settings = get_settings()
-    app_url = _validated_app_origin(settings.NEXT_PUBLIC_APP_URL, settings.ENVIRONMENT)
-    redirect = RedirectResponse(
-        url=f"{app_url}/dashboard?auth_event={session_info.auth_event}",
-        status_code=status.HTTP_302_FOUND,
-    )
-    set_session_cookie(redirect, raw_token, session_info.remaining_seconds)
-    redirect.delete_cookie(
-        key=OAUTH_STATE_COOKIE_NAME,
-        httponly=True,
-        secure=settings.ENVIRONMENT.strip().lower() != "development",
-        samesite="lax",
-        path="/",
-    )
-    return redirect
 
 
 @router.get("/session", response_model=SessionInfoResponse)

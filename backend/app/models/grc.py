@@ -24,6 +24,7 @@ class User(Base):
     email_login_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     email_task_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     admin_presence_banners: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    requires_passkey_enrollment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -69,6 +70,26 @@ class OtpToken(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class UserPasskey(Base):
+    """FIDO2 / WebAuthn public-key credential bound to a user account."""
+
+    __tablename__ = "user_passkeys"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    credential_id: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+    public_key_cose: Mapped[str] = mapped_column(Text, nullable=False)
+    sign_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    device_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Security Passkey")
+    transports: Mapped[str | None] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Control(Base):

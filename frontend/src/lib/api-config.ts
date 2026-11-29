@@ -1,9 +1,17 @@
 /**
- * Resolve FastAPI backend base URL with loopback hostname alignment so
- * HttpOnly SameSite=Lax cookies stick cleanly whether accessed via localhost or 127.0.0.1.
+ * Resolve FastAPI backend base URL from NEXT_PUBLIC_API_BASE_URL or NEXT_PUBLIC_API_URL.
+ * Aligns localhost/127.0.0.1 in development so HttpOnly SameSite=Lax cookies stick cleanly,
+ * and never falls back to a hardcoded localhost URL in production builds.
  */
 export function getApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
+  const configured = (
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
   if (typeof window !== "undefined") {
     const activeHost = window.location.hostname;
     if (activeHost === "localhost" || activeHost === "127.0.0.1") {
@@ -21,5 +29,9 @@ export function getApiBaseUrl(): string {
       }
     }
   }
-  return configured || "http://localhost:8000";
+
+  if (configured) {
+    return configured;
+  }
+  return process.env.NODE_ENV === "production" ? "" : "http://localhost:8000";
 }
