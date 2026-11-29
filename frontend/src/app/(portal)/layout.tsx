@@ -19,11 +19,14 @@ import {
   Settings2,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { RhqLogo } from "@/components/brand/RhqLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisclaimerFooter";
+import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
+import { AdminPresenceCornerBanner } from "@/components/presence/AdminPresenceCornerBanner";
 import {
   PortalSessionProvider,
   usePortalSession,
@@ -58,6 +61,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: ShieldCheck,
     roles: ["SUPER_ADMIN"],
   },
+  { href: "/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
 const PAYBRIDGE_ACCOUNTS = [
@@ -90,6 +94,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
     lockRemainingSeconds,
     absoluteRemainingSeconds,
     isSessionLocked,
+    adminPresence,
     refreshSession,
     resumeSession,
     signOut,
@@ -268,8 +273,33 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              {session &&
+                !isSessionLocked &&
+                (session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN") &&
+                adminPresence && (
+                  <Link
+                    href={session.user.role === "SUPER_ADMIN" ? "/super-admin" : "/admin"}
+                    className="hidden sm:inline-flex"
+                    title="View live Admin & Super-Admin presence board"
+                  >
+                    <AdminPresenceBadge
+                      status={adminPresence.online_count > 0 ? "online" : "offline"}
+                      compact
+                      label={`${adminPresence.online_count}/${adminPresence.total_admins} Online`}
+                    />
+                  </Link>
+                )}
+
               {session && (
-                <div className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] md:inline-flex dark:border-slate-700 dark:bg-obsidian-900">
+                <Link
+                  href="/settings"
+                  title="Account & Session Settings"
+                  className="hidden items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1 text-[11px] transition hover:border-emerald-500/40 md:inline-flex dark:border-slate-700 dark:bg-obsidian-900"
+                >
+                  {!isSessionLocked &&
+                    (session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN") && (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                    )}
                   <Clock className={`h-3.5 w-3.5 ${lockColorClass}`} />
                   <span className="max-w-[130px] truncate font-medium text-slate-800 xl:max-w-[200px] dark:text-slate-100">
                     {session.user.full_name}
@@ -283,7 +313,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                   <span className="hidden font-mono text-[10px] text-slate-500 xl:inline dark:text-slate-400">
                     · {formatAbsoluteTtl(absoluteRemainingSeconds)}
                   </span>
-                </div>
+                </Link>
               )}
 
               <ThemeToggle />
@@ -400,6 +430,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
         </main>
 
         <AssuranceDisclaimerFooter />
+        <AdminPresenceCornerBanner />
       </div>
     </div>
   );

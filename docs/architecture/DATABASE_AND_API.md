@@ -5,8 +5,8 @@
 
 ## 1. Core Relational Schema (9 Tables)
 
-1. **`users`** — Accounts (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), `domain_specialty`, `is_active`.
-2. **`user_sessions`** — Non-sliding `expires_at` (`+24h` standard vs. `+12h` privileged), `token_hash` (`SHA-256`), `auth_provider`, `revoked_at`.
+1. **`users`** — Accounts (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), `domain_specialty`, `is_active`, and self-service preference booleans (`sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners`).
+2. **`user_sessions`** — Non-sliding `expires_at` (`+24h` standard vs. `+12h` privileged), Turnstile checkpoint `verified_at` (`20m` User / `30m` Admin lock window), `token_hash` (`SHA-256`), `auth_provider`, `revoked_at`, and telemetry (`last_seen_at`, `current_route`, `current_activity`, `worked_seconds`, `client_ip`, `user_agent`). Pre-existing PostgreSQL/SQLite tables receive missing columns idempotently via `schema.sql` (`ADD COLUMN IF NOT EXISTS`) and `_ensure_session_lock_column()` on startup.
 3. **`otp_tokens`** — 6-digit OTPs stored as `HMAC-SHA256(pepper, email:otp)` with `10m` TTL, `attempts` (3-strike lockout), and `used_at` single-use guard.
 4. **`controls`** — Controls (`CTL-01`..`CTL-15+`) with NIST CSF 2.0 codes, regulatory references, and decoupled `evidence_status` & `effectiveness_status`.
 5. **`evidence_items`** — Requests & submissions across `Requested`, `Submitted`, `Under Review`, `Accepted`, `Rejected`, `Expired` plus `due_date`, `expiry_date`, `current_version`.
@@ -43,17 +43,23 @@
 
 * **Base Dev Origin:** `http://127.0.0.1:8000` (Swagger OpenAPI docs in development at `/docs`; disabled outside `development`).
 * **Public Endpoints:** `GET /api/health` reports non-sensitive platform & tenant status.
-* **Protected Endpoints:** Every `/api/grc/*` endpoint enforces an active non-sliding `rhq_session` cookie or Bearer token (`401 Unauthorized` when missing/expired/revoked).
+* **Protected Endpoints:** Every `/api/grc/*` endpoint enforces an active non-sliding `rhq_session` cookie or Bearer token (`401 Unauthorized` when missing/expired/revoked) and a non-locked Turnstile window (`423 Locked` when `20m` User / `30m` Admin check has elapsed).
 
-### Authentication & Session Endpoints (`/api/auth/*` & `/auth/*`)
+### Authentication, Account Settings, Session Tracker & Telemetry (`/api/auth/*` & `/auth/*`)
 | Method & Path | Access | Behavior & Guarantees |
 | :--- | :--- | :--- |
 | `POST /api/auth/otp/request` | Public + Turnstile | Verifies `turnstile_token`, enforces `5/15m` IP & email rate limit (`429`), generates 6-digit OTP (`10m` TTL), dispatches via Resend/SMTP. |
-| `POST /api/auth/otp/verify` | Public | Constant-time hash verification, `3`-strike lockout (`403`), single-use invalidation (`401`), sets `24h` User / `12h` Admin `HttpOnly; SameSite=Lax` cookie (`Secure` in non-dev). |
+| `POST /api/auth/otp/verify` | Public | Constant-time hash verification, `3`-strike lockout (`403`), single-use invalidation (`401`), records IP/device, triggers sign-up/sign-in email, sets `24h` User / `12h` Admin `HttpOnly; SameSite=Lax` cookie (`Secure` in non-dev), returns `auth_event` & `auth_email_status`. |
 | `GET /api/auth/oauth/{provider}` | Public + Turnstile | `google` or `microsoft`: generates PKCE `S256` challenge & `rhq_oauth_state` cookie (`503` if unconfigured/placeholder). |
-| `GET /api/auth/oauth/{provider}/callback` | Public | Validates `state` vs. cookie (`403` on mismatch), validates redirect origin, provisions new self-signups as `CONTROL_OWNER`, sets session cookie. |
-| `GET /api/auth/session` | Authenticated | Returns active `SessionInfoResponse` (`user`, `ttl_policy_hours`, `remaining_seconds`, `is_non_sliding=true`). |
-| `POST /api/auth/logout` | Authenticated | Revokes server session immediately (`revoked_at`) and expires `rhq_session` cookie (`Max-Age=0`). |
+| `GET /api/auth/oauth/{provider}/callback` | Public | Validates `state` vs. cookie (`403` on mismatch), validates redirect origin, provisions new self-signups as `CONTROL_OWNER`, dispatches auth email, sets session cookie, redirects to `/dashboard?auth_event=sign_in\|sign_up`. |
+| `GET /api/auth/session` | Authenticated | Returns active `SessionInfoResponse` (`user`, `ttl_policy_hours`, `remaining_seconds`, `lock_policy_minutes`, `lock_remaining_seconds`, `is_locked`, `is_non_sliding=true`). |
+| `POST /api/auth/session/resume` | Authenticated (incl. Locked) | Validates fresh `turnstile_token` and resets `verified_at = now` for this session without extending `expires_at` (`401` on expired/revoked). |
+| `POST /api/auth/logout` | Authenticated | Credits final bounded admin work delta, revokes server session (`revoked_at`), logs `AUTH_SESSION_LOGOUT`, and expires `rhq_session` cookie (`Max-Age=0`). |
+| `PATCH /api/auth/me` | Authenticated | Self-service update of sanitized `full_name`, `sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners` (`extra="forbid"`, role/email immutable), writes `ACCOUNT_SETTINGS_UPDATED` audit entry. |
+| `GET /api/auth/sessions` | Authenticated | Returns caller's own active, locked, and revoked login sessions (`UserSessionSummaryRead`, device summary, IP, route, TTL, lock window). |
+| `DELETE /api/auth/sessions/{session_id}` | Authenticated | Revokes one of the caller's own sessions (`403 Forbidden` on other users' sessions; clears cookie if revoking current session). |
+| `POST /api/auth/presence/heartbeat` | Authenticated | Updates `last_seen_at`, sanitized `current_route` & `current_activity`, and applies activity-responsive work-time accounting for `ADMIN`/`SUPER_ADMIN` sessions (`active_input` = `0s` reset, `static_tick` <= `90s`, `away_flush`/`tab_close` <= `300s`, server wall-clock clamped). |
+| `GET /api/auth/account/work-time` | `ADMIN` / `SUPER_ADMIN` | Returns caller's private work-time metrics (`current_session_seconds`, `today_hours`, `last_7_days_hours`, `total_hours`, `daily_hours`); strictly isolated to `session.user.id` (`403` for standard roles). |
 
 ### Compliance Workflow & Governance Endpoints (`/api/grc/*`)
 * **Dashboard & Directory:** `GET /api/grc/dashboard` (filters `owner_id`, `assessment_period`, `status`; returns KPIs, pinned **"Newest Assigned Task & Deadline"**, filtered records, notifications, audit log slice); `GET /api/grc/users`.
@@ -69,3 +75,7 @@
   * `GET /api/grc/reports/export?type=evidence_index|assurance_report&format=csv|pdf` (CWE-1236-safe CSV or `%PDF-1.4` matching live filtered dashboard totals + non-certification disclaimer).
   * `GET /api/grc/audit-logs`, `GET /api/grc/notifications`, `POST /api/grc/admin/users` (standard roles only; `403` on Admin/Super-Admin targets).
   * `PATCH /api/grc/super-admin/users/{id}/role` (`SUPER_ADMIN` only; revokes prior 24h sessions), `GET/DELETE /api/grc/super-admin/sessions/{id}`, `GET /api/grc/super-admin/governance`.
+* **Admin Collaboration, Attendance & Calendar (`ADMIN` / `SUPER_ADMIN` -> `403` for Standard Users):**
+  * `GET /api/grc/admin/presence`: Online/locked/offline presence badges, active module routes, 70-cell activity heatmap, live movement flow, and 15m login/logout banner feed (strictly excludes private work hours).
+  * `GET /api/grc/admin/attendance`: Private login/logout attendance ledger, session worked duration, device summary, and key actions executed per session for `session.user.id` only.
+  * `GET /api/grc/admin/calendar?year=YYYY&month=M`: Monthly Work & Deadline Calendar combining caller's own work-hour days with live evidence due/expiry dates, CAPA due dates, and assurance milestones.

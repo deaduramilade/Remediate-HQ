@@ -16,9 +16,9 @@
    * Deploy on Vercel or Node container with `NODE_ENV=production`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`.
    * Set `NEXT_PUBLIC_API_BASE_URL` to the HTTPS FastAPI origin (`Secure` session cookies require HTTPS origins).
 3. **Backend (`backend/` — FastAPI + SQLAlchemy):**
-   * Deploy non-root via Python `uvicorn app.main:app --host 0.0.0.0 --port 8000` with `ENVIRONMENT=production` (disables dev OTP previews, enforces `Secure` cookie flag, disables Turnstile dev fallback, fails closed on missing secrets/DB).
+   * Deploy non-root via Python `uvicorn app.main:app --host 0.0.0.0 --port 8000` with `ENVIRONMENT=production` (disables dev OTP previews, enforces `Secure` cookie flag, disables Turnstile dev fallback, fails closed on missing secrets/DB) and configure `USER_SESSION_LOCK_MINUTES=20` / `ADMIN_SESSION_LOCK_MINUTES=30`.
 4. **Database (`PostgreSQL 15+`):**
-   * Initialize schema with [backend/app/db/schema.sql](../../backend/app/db/schema.sql), seed PayBridge NG baseline cleanly (`PYTHONPATH=backend python -m app.db.seed --strict`), and run `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;` to enforce DB-level audit immutability.
+   * Initialize schema with [backend/app/db/schema.sql](../../backend/app/db/schema.sql) (includes idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements for Turnstile `verified_at`, `users` preference flags, and `user_sessions` presence/work-time telemetry), seed PayBridge NG baseline cleanly (`PYTHONPATH=backend python -m app.db.seed --strict`), and run `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;` to enforce DB-level audit immutability.
 5. **Private Storage (`Cloudflare R2` / `AWS S3`):**
    * Provision private bucket (`Block All Public Access`), set `STORAGE_BUCKET_NAME`, `STORAGE_ENDPOINT_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `SIGNED_URL_TTL_SECONDS=300`, and `MAX_UPLOAD_SIZE_MB=10`.
 6. **Transactional Email & OAuth:**

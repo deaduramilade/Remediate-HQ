@@ -1,11 +1,16 @@
 import { getApiBaseUrl } from "@/lib/api-config";
 import type {
+  AccountSettingsUpdatePayload,
+  AdminWorkTimeResponse,
   OAuthInitResponse,
   OtpRequestPayload,
   OtpRequestResponse,
   OtpVerifyPayload,
+  PresenceEventType,
+  PresenceHeartbeatResponse,
   ResumeSessionPayload,
   SessionInfoResponse,
+  UserSessionSummaryRead,
 } from "@/types/grc";
 
 export class AuthApiError extends Error {
@@ -141,4 +146,123 @@ export async function resumeLockedSession(
     throw new AuthApiError(await parseErrorDetail(response), response.status);
   }
   return (await response.json()) as SessionInfoResponse;
+}
+
+export async function updateAccountSettings(
+  payload: AccountSettingsUpdatePayload
+): Promise<SessionInfoResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/me`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as SessionInfoResponse;
+}
+
+export async function fetchMyLoginSessions(): Promise<UserSessionSummaryRead[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/sessions`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as UserSessionSummaryRead[];
+}
+
+export async function revokeMyLoginSession(
+  sessionId: string
+): Promise<UserSessionSummaryRead> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/sessions/${sessionId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as UserSessionSummaryRead;
+}
+
+export async function sendPresenceHeartbeat(
+  currentRoute: string,
+  currentActivity?: string,
+  options?: {
+    eventType?: PresenceEventType;
+    clientElapsedSeconds?: number;
+    keepalive?: boolean;
+  }
+): Promise<PresenceHeartbeatResponse> {
+  const payload: Record<string, unknown> = {
+    current_route: currentRoute,
+    current_activity: currentActivity,
+    event_type: options?.eventType ?? "heartbeat",
+  };
+  if (typeof options?.clientElapsedSeconds === "number" && Number.isFinite(options.clientElapsedSeconds)) {
+    payload.client_elapsed_seconds = Math.max(
+      0,
+      Math.min(300, Math.floor(options.clientElapsedSeconds))
+    );
+  }
+
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/presence/heartbeat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    keepalive: Boolean(options?.keepalive),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as PresenceHeartbeatResponse;
+}
+
+export function flushPresenceKeepalive(payload: {
+  currentRoute: string;
+  currentActivity?: string;
+  eventType: "away_flush" | "tab_close";
+  clientElapsedSeconds: number;
+}): void {
+  const boundedSeconds = Math.max(
+    0,
+    Math.min(300, Math.floor(payload.clientElapsedSeconds))
+  );
+  const body = JSON.stringify({
+    current_route: payload.currentRoute,
+    current_activity: payload.currentActivity,
+    event_type: payload.eventType,
+    client_elapsed_seconds: boundedSeconds,
+  });
+
+  try {
+    void fetch(`${getApiBaseUrl()}/api/auth/presence/heartbeat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      keepalive: true,
+      body,
+    }).catch(() => {});
+  } catch {
+    // Ignore unload transport failures cleanly
+  }
+}
+
+export async function fetchAdminWorkTime(): Promise<AdminWorkTimeResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/account/work-time`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as AdminWorkTimeResponse;
 }

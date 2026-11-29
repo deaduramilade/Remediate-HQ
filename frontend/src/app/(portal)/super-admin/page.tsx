@@ -10,6 +10,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
+import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
+import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
+import { useTheme } from "@/components/theme/ThemeProvider";
+import { PresenceCards } from "@/components/ui/presence-cards";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   fetchDirectoryUsers,
@@ -35,7 +40,8 @@ const ALL_ROLES: UserRole[] = [
 ];
 
 export default function SuperAdminPage() {
-  const { session } = usePortalSession();
+  const { session, adminPresence, refreshAdminPresence } = usePortalSession();
+  const { theme } = useTheme();
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [sessions, setSessions] = useState<ActiveSessionRead[]>([]);
   const [governance, setGovernance] = useState<GovernanceStatusResponse | null>(null);
@@ -46,6 +52,9 @@ export default function SuperAdminPage() {
   const [error, setError] = useState<string | null>(null);
 
   const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
+  const presenceByUserId = new Map(
+    (adminPresence?.admins ?? []).map((member) => [member.user_id, member])
+  );
 
   const loadData = useCallback(async () => {
     if (!session || !isSuperAdmin) {
@@ -199,6 +208,14 @@ export default function SuperAdminPage() {
             </section>
           )}
 
+          {/* Native PinUI Presence Cards for Live Admin & Super-Admin Work Flow */}
+          <PresenceCards
+            theme={theme}
+            presence={adminPresence}
+            loading={loading}
+            onRefresh={() => void refreshAdminPresence()}
+          />
+
           {/* Admin Privilege Promotion / Revocation */}
           <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
             <div className="border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
@@ -216,51 +233,61 @@ export default function SuperAdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-3 py-3 sm:px-5">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">
-                        {u.full_name}
-                      </div>
-                      <div className="break-all font-mono text-[11px] text-slate-500">{u.email}</div>
-                      <div className="mt-1 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
-                        {u.role} · {u.domain_specialty || "General"}
-                      </div>
-                    </td>
-                    <td className="hidden px-3 py-3 font-mono font-semibold md:table-cell sm:px-5">{u.role}</td>
-                    <td className="hidden px-3 py-3 text-slate-600 md:table-cell sm:px-5 dark:text-slate-400">
-                      {u.domain_specialty || "—"}
-                    </td>
-                    <td className="px-3 py-3 sm:px-5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          value={roleDrafts[u.id] || u.role}
-                          onChange={(e) =>
-                            setRoleDrafts((prev) => ({
-                              ...prev,
-                              [u.id]: e.target.value as UserRole,
-                            }))
-                          }
-                          className="min-w-0 w-full max-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono sm:w-auto dark:border-slate-700 dark:bg-obsidian-950"
-                        >
-                          {ALL_ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleRoleChange(u)}
-                          className="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950"
-                        >
-                          Apply
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  const presenceMember = presenceByUserId.get(u.id);
+                  return (
+                    <tr key={u.id}>
+                      <td className="px-3 py-3 sm:px-5">
+                        <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+                          <span>{u.full_name}</span>
+                          {presenceMember && (
+                            <AdminPresenceBadge
+                              status={presenceMember.status}
+                              route={presenceMember.current_route}
+                              compact
+                            />
+                          )}
+                        </div>
+                        <div className="break-all font-mono text-[11px] text-slate-500">{u.email}</div>
+                        <div className="mt-1 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
+                          {u.role} · {u.domain_specialty || "General"}
+                        </div>
+                      </td>
+                      <td className="hidden px-3 py-3 font-mono font-semibold md:table-cell sm:px-5">{u.role}</td>
+                      <td className="hidden px-3 py-3 text-slate-600 md:table-cell sm:px-5 dark:text-slate-400">
+                        {u.domain_specialty || "—"}
+                      </td>
+                      <td className="px-3 py-3 sm:px-5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={roleDrafts[u.id] || u.role}
+                            onChange={(e) =>
+                              setRoleDrafts((prev) => ({
+                                ...prev,
+                                [u.id]: e.target.value as UserRole,
+                              }))
+                            }
+                            className="min-w-0 w-full max-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono sm:w-auto dark:border-slate-700 dark:bg-obsidian-950"
+                          >
+                            {ALL_ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => void handleRoleChange(u)}
+                            className="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950"
+                          >
+                            Apply
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
@@ -283,12 +310,21 @@ export default function SuperAdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
-                {sessions.map((s) => (
-                  <tr key={s.session_id}>
-                    <td className="px-3 py-3 sm:px-5">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">
-                        {s.user_name}
-                      </div>
+                {sessions.map((s) => {
+                  const presenceMember = presenceByUserId.get(s.user_id);
+                  return (
+                    <tr key={s.session_id}>
+                      <td className="px-3 py-3 sm:px-5">
+                        <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+                          <span>{s.user_name}</span>
+                          {!s.is_revoked && presenceMember && (
+                            <AdminPresenceBadge
+                              status={presenceMember.status}
+                              route={presenceMember.current_route}
+                              compact
+                            />
+                          )}
+                        </div>
                       <div className="break-all font-mono text-[11px] text-slate-500">
                         {s.user_email} · {s.user_role}
                       </div>
@@ -340,10 +376,14 @@ export default function SuperAdminPage() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </section>
+
+          <AdminWorkCalendar />
+          <AdminAttendanceLogCard />
         </div>
       )}
     </div>

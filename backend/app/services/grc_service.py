@@ -37,6 +37,8 @@ from app.models.grc import (
     User,
 )
 from app.schemas.grc import (
+    AdminCalendarEventRead,
+    AdminCalendarResponse,
     AttachmentDownloadResponse,
     AuditLogRead,
     AuthenticatedUserRead,
@@ -72,7 +74,9 @@ from app.schemas.grc import (
     UserSummary,
 )
 from app.services.session_service import (
+    WAT_TZ,
     _memory_store,
+    get_admin_work_time,
     list_directory_users,
     send_transactional_email,
 )
@@ -196,7 +200,49 @@ class _AuditRecord:
 
 
 def _today_wat() -> date:
-    return (datetime.now(timezone.utc) + timedelta(hours=1)).date()
+    return datetime.now(WAT_TZ).date()
+
+
+def compute_capa_sla_snapshot(
+    due_date: date,
+    status: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[datetime, int, int, bool, str]:
+    """Compute exact WAT (UTC+1) end-of-day CAPA SLA countdown without UTC/12h shifts."""
+    sla_due_at = datetime(due_date.year, due_date.month, due_date.day, 23, 59, 59, tzinfo=WAT_TZ)
+    if status == "Closed":
+        return sla_due_at, 0, 0, False, "Closed"
+
+    if now is None:
+        now_utc = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now_utc = now.replace(tzinfo=timezone.utc)
+    else:
+        now_utc = now.astimezone(timezone.utc)
+
+    delta_seconds = int((sla_due_at.astimezone(timezone.utc) - now_utc).total_seconds())
+    if delta_seconds < 0:
+        overdue_sec = abs(delta_seconds)
+        if overdue_sec >= 86400:
+            label = f"Overdue · {overdue_sec // 86400}d past"
+        else:
+            label = f"Overdue · {max(1, overdue_sec // 3600)}h past"
+        return sla_due_at, 0, 0, True, label
+
+    remaining_seconds = delta_seconds
+    remaining_hours = delta_seconds // 3600
+    if delta_seconds < 3600:
+        label = f"{max(1, delta_seconds // 60)}m left"
+    elif delta_seconds < 48 * 3600:
+        hrs = delta_seconds // 3600
+        mins = (delta_seconds % 3600) // 60
+        label = f"{hrs}h {mins}m left" if mins > 0 else f"{hrs}h left"
+    else:
+        days = delta_seconds // 86400
+        rem_h = (delta_seconds % 86400) // 3600
+        label = f"{days}d {rem_h}h left" if rem_h > 0 else f"{days}d left"
+    return sla_due_at, remaining_seconds, remaining_hours, False, label
 
 
 class _GrcStore:
@@ -1039,7 +1085,9 @@ def _serialize_finding(
     raiser = users_by_id.get(rec.raised_by)
     owner = users_by_id.get(rec.owner_id)
     verifier = users_by_id.get(rec.verified_by) if rec.verified_by else None
-    is_overdue = rec.status != "Closed" and rec.due_date < today
+    sla_due_at, sla_rem_sec, sla_rem_hrs, is_overdue, sla_label = compute_capa_sla_snapshot(
+        rec.due_date, rec.status
+    )
     return FindingRead(
         id=rec.id,
         control_id=rec.control_id,
@@ -1058,6 +1106,10 @@ def _serialize_finding(
         due_date=rec.due_date,
         status=rec.status,
         is_overdue=is_overdue,
+        sla_due_at=sla_due_at,
+        sla_remaining_seconds=sla_rem_sec,
+        sla_remaining_hours=sla_rem_hrs,
+        sla_label=sla_label,
         remediation_notes=rec.remediation_notes,
         remediation_storage_key=rec.remediation_storage_key,
         remediation_link=rec.remediation_link,
@@ -3079,4 +3131,138 @@ def export_compliance_report(
         _build_simple_pdf(pdf_lines),
         "application/pdf",
         f"remediatehq_{report_type}_{file_stamp}.pdf",
+    )
+
+
+def get_admin_calendar(
+    session: SessionInfoResponse,
+    year: int | None = None,
+    month: int | None = None,
+) -> AdminCalendarResponse:
+    """Build monthly Work & Deadline Calendar for Admins (private work days + live deadlines)."""
+    if session.user.role not in PRIVILEGED_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Work & Deadline Calendar is restricted to ADMIN and SUPER_ADMIN.",
+        )
+
+    import calendar
+
+    today = _today_wat()
+    target_year = year if year is not None else today.year
+    target_month = month if month is not None else today.month
+    if target_year < 2020 or target_year > 2100 or target_month < 1 or target_month > 12:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid calendar year or month.",
+        )
+
+    month_prefix = f"{target_year:04d}-{target_month:02d}-"
+    month_label = f"{calendar.month_name[target_month]} {target_year}"
+    events: list[AdminCalendarEventRead] = []
+
+    work_summary = get_admin_work_time(session)
+    for bucket in work_summary.daily_hours:
+        if bucket.date.startswith(month_prefix):
+            events.append(
+                AdminCalendarEventRead(
+                    id=f"work-{bucket.date}",
+                    date=bucket.date,
+                    category="work_session",
+                    title="My Admin Work Session",
+                    subtitle=f"{bucket.session_count} session(s) logged · View hours in Profile",
+                    status="Tracked",
+                    href="/settings",
+                    hours_worked=None,
+                )
+            )
+
+    evidence_items = list_evidence_items()
+    for ev in evidence_items:
+        due_str = ev.due_date.isoformat()
+        if due_str.startswith(month_prefix):
+            events.append(
+                AdminCalendarEventRead(
+                    id=f"ev-due-{ev.id}",
+                    date=due_str,
+                    category="evidence_due",
+                    title=f"{ev.id}: {ev.title}",
+                    subtitle=f"{ev.control_id} · {ev.owner_name}",
+                    status=ev.status,
+                    href=f"/evidence?highlight={ev.id}",
+                )
+            )
+        if ev.expiry_date is not None:
+            exp_str = ev.expiry_date.isoformat()
+            if exp_str.startswith(month_prefix):
+                events.append(
+                    AdminCalendarEventRead(
+                        id=f"ev-exp-{ev.id}",
+                        date=exp_str,
+                        category="evidence_expiry",
+                        title=f"Expiry: {ev.id} {ev.title}",
+                        subtitle=f"{ev.control_id} · Renewal checkpoint",
+                        status=ev.status,
+                        href=f"/evidence?highlight={ev.id}",
+                    )
+                )
+
+    findings_list = list_findings()
+    for fnd in findings_list:
+        due_str = fnd.due_date.isoformat()
+        if due_str.startswith(month_prefix):
+            events.append(
+                AdminCalendarEventRead(
+                    id=f"capa-due-{fnd.id}",
+                    date=due_str,
+                    category="capa_due",
+                    title=f"CAPA {fnd.id}: {fnd.title}",
+                    subtitle=f"{fnd.control_id} · {fnd.owner_name}",
+                    status="Overdue" if fnd.is_overdue else fnd.status,
+                    severity=fnd.severity,
+                    href=f"/findings?highlight={fnd.id}",
+                )
+            )
+
+    # Monthly governance milestones tailored to PayBridge NG & NIST CSF 2.0 assurance cadence
+    last_day = calendar.monthrange(target_year, target_month)[1]
+    milestones: list[tuple[date, str, str, str]] = [
+        (
+            date(target_year, target_month, 5),
+            "Monthly Access & Session Hygiene Review",
+            "Audit Admin session TTL enforcement and RBAC roster",
+            "/super-admin" if session.user.role == "SUPER_ADMIN" else "/audit-log",
+        ),
+        (
+            date(target_year, target_month, 15),
+            "Mid-Month Evidence & Control Check-In",
+            "Follow up requested and expiring PayBridge NG artifacts",
+            "/evidence",
+        ),
+        (
+            date(target_year, target_month, last_day),
+            "Quarterly Assurance Pack Export" if target_month in (3, 6, 9, 12) else "Monthly Assurance Digest Export",
+            "Verify decoupled Effectiveness vs. Evidence totals before export",
+            "/reports",
+        ),
+    ]
+    for m_date, m_title, m_sub, m_href in milestones:
+        events.append(
+            AdminCalendarEventRead(
+                id=f"milestone-{m_date.isoformat()}",
+                date=m_date.isoformat(),
+                category="milestone",
+                title=m_title,
+                subtitle=m_sub,
+                status="Scheduled",
+                href=m_href,
+            )
+        )
+
+    events.sort(key=lambda item: (item.date, item.category, item.title))
+    return AdminCalendarResponse(
+        year=target_year,
+        month=target_month,
+        month_label=month_label,
+        events=events,
     )

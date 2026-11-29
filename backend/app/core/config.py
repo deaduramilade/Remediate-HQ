@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     SIGNED_URL_TTL_SECONDS: int = Field(default=300, ge=60, le=900)
     MAX_UPLOAD_SIZE_MB: int = Field(default=10, ge=1, le=25)
 
+    # Optional Error Monitoring (Sentry)
+    SENTRY_DSN: str | None = Field(default=None)
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins from environment."""

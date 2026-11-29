@@ -1,6 +1,9 @@
 import { getApiBaseUrl } from "@/lib/api-config";
 import type {
   ActiveSessionRead,
+  AdminAttendanceResponse,
+  AdminCalendarResponse,
+  AdminPresenceOverviewResponse,
   AttachmentDownloadResponse,
   AuditLogRead,
   ControlDetail,
@@ -389,4 +392,23 @@ export function revokeSessionKillSwitch(sessionId: string): Promise<ActiveSessio
 
 export function fetchSuperAdminGovernance(): Promise<GovernanceStatusResponse> {
   return requestJson<GovernanceStatusResponse>("/api/grc/super-admin/governance");
+}
+
+export function fetchAdminPresence(): Promise<AdminPresenceOverviewResponse> {
+  return requestJson<AdminPresenceOverviewResponse>("/api/grc/admin/presence");
+}
+
+export function fetchAdminAttendance(): Promise<AdminAttendanceResponse> {
+  return requestJson<AdminAttendanceResponse>("/api/grc/admin/attendance");
+}
+
+export function fetchAdminCalendar(params?: {
+  year?: number;
+  month?: number;
+}): Promise<AdminCalendarResponse> {
+  const query = new URLSearchParams();
+  if (params?.year !== undefined) query.set("year", String(params.year));
+  if (params?.month !== undefined) query.set("month", String(params.month));
+  const qs = query.toString();
+  return requestJson<AdminCalendarResponse>(`/api/grc/admin/calendar${qs ? `?${qs}` : ""}`);
 }

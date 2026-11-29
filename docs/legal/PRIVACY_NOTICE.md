@@ -1,7 +1,7 @@
 # RemediateHQ Privacy Notice
 
-**Effective:** 2026-11-20  
-**Version:** 1.0  
+**Effective:** 2026-11-24  
+**Version:** 1.1  
 **Platform:** RemediateHQ (`GRC208 Capstone — Group 2`)  
 **Tenant Scope:** Fictitious Nigerian FinTech Evaluation Organization (**PayBridge NG**)  
 **Status:** Capstone Assurance & Development Baseline — Not Approved for Real PII Without Production Governance
@@ -20,10 +20,10 @@ Before operating RemediateHQ as a live enterprise service, the deploying organiz
 
 When users authenticate and interact with the compliance workspace, RemediateHQ processes:
 
-- **Identity & Role Metadata:** Corporate email address, full name, assigned RBAC tier (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), control domain specialty, and authentication provider (`EMAIL_OTP`, `GOOGLE`, `MICROSOFT`).
-- **Session & Edge Verification Artifacts:** Cryptographically hashed 6-digit Email OTP digests (`SHA-256` with server pepper), opaque `rhq_session` token digests stored in `user_sessions`, Cloudflare Turnstile verification results, and non-sliding creation/expiration timestamps (`24h` User / `12h` Admin).
+- **Identity, Account Preferences & Role Metadata:** Corporate email address, editable display name (`full_name` via `/settings`), assigned RBAC tier (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), control domain specialty, user audio/email/banner preferences, and authentication provider (`EMAIL_OTP`, `GOOGLE`, `MICROSOFT`).
+- **Session, Telemetry & Edge Verification Artifacts:** Cryptographically hashed 6-digit Email OTP digests (`SHA-256` with server pepper), opaque `rhq_session` token digests stored in `user_sessions`, Cloudflare Turnstile `verified_at` timestamps (`20m` User / `30m` Admin lock checks), device/browser summary, IP address, active portal route heartbeats, non-sliding creation/expiration timestamps (`24h` User / `12h` Admin), and — strictly for `ADMIN`/`SUPER_ADMIN` own profiles — cumulative active worked duration and attendance logs.
 - **Compliance & Evidence Records:** Security control definitions mapped to NIST CSF 2.0 (`ID`, `PR`, `DE`, `RS`, `GV`), evidence requests, assessment periods, written evidence notes, sanitized file attachments in private storage, validated `https://` external reference links, reviewer rejection comments, independent test procedures, and CAPA remediation proof.
-- **Notifications & Immutable Audit Trails:** Transactional email delivery logs (`NEW_CASE_ASSIGNED`, `TASK_DESIGNATED_TO_OWNER`, `EVIDENCE_REJECTED`, `FINDING_REOPENED`, `CASE_COMPLETED_WITH_SOLUTION`) and append-only `audit_logs` capturing actor attribution, action type (including `ATTACHMENT_ACCESS_DENIED`), target entity IDs, and WAT timestamps.
+- **Notifications & Immutable Audit Trails:** Transactional email delivery logs (`AUTH_SIGN_UP_EMAIL_DISPATCHED`, `AUTH_SIGN_IN_EMAIL_DISPATCHED`, `NEW_CASE_ASSIGNED`, `TASK_DESIGNATED_TO_OWNER`, `EVIDENCE_REJECTED`, `FINDING_REOPENED`, `CASE_COMPLETED_WITH_SOLUTION`) and append-only `audit_logs` capturing actor attribution, action type (including `ATTACHMENT_ACCESS_DENIED`), target entity IDs, and WAT timestamps.
 
 ---
 
@@ -42,7 +42,7 @@ RemediateHQ does **not** sell user data, display third-party advertisements, or 
 
 ## 4. Storage, Retention & Security Safeguards
 
-- **Minimal Profile Footprint & Zero Tracking SDKs:** Only work email, full name, RBAC role, domain specialty, and GRC artifacts are stored; RemediateHQ makes zero calls to advertising brokers, third-party analytics SDKs, or external consumer trackers.
+- **Minimal Profile Footprint & Zero Tracking SDKs:** Only work email, editable display name, RBAC role, domain specialty, preference flags, session/telemetry metadata, and GRC artifacts are stored; RemediateHQ makes zero calls to advertising brokers, third-party analytics SDKs, or external consumer trackers. Private admin work-time hours are never visible to other accounts.
 - **Cryptographic Credential Minimization:** Passwordless Email OTP codes are salted with `OTP_PEPPER_SECRET` via `HMAC-SHA256` and invalidated after single use; `POST /api/auth/otp/request` returns masked email strings (`ad***r@paybridge.ng`); and `rhq_session` cookies hold opaque SHA-256-indexed identifiers.
 - **Private Attachment Isolation:** Uploaded evidence attachments are sanitized against path traversal, validated for safe extensions/MIME types and size limits, and stored outside public web roots (`PRIVATE_STORAGE_DIR` or private S3/Cloudflare R2 buckets) accessible only via RBAC-verified signed URLs (`SIGNED_URL_TTL_SECONDS`).
 - **Immutable History:** Prior evidence versions, rejection reasons, and `audit_logs` rows are retained monotonically to preserve audit integrity. Production operators must establish formal NDPA retention schedules and legal-hold rules in [DATA_GOVERNANCE.md](../security-and-compliance/DATA_GOVERNANCE.md) and follow [BREACH_AND_DSAR_POLICY.md](./BREACH_AND_DSAR_POLICY.md) & [SUBPROCESSORS_AND_DPA.md](./SUBPROCESSORS_AND_DPA.md).
@@ -52,7 +52,7 @@ RemediateHQ does **not** sell user data, display third-party advertisements, or 
 
 ## 5. Individual Rights, Breach Reporting & Inquiries
 
-Under the NDPA 2023 (or equivalent applicable frameworks), authorized individuals in a live deployment retain rights of access, rectification of inaccurate profile records (while preserving immutable audit logs via pseudonymization as defined in [BREACH_AND_DSAR_POLICY.md](./BREACH_AND_DSAR_POLICY.md)), restriction, objection, and supervisory complaint via the Nigeria Data Protection Commission (NDPC).
+Under the NDPA 2023 (or equivalent applicable frameworks), authorized individuals in a live deployment retain rights of access, rectification of inaccurate profile records (display names can be edited directly under `/settings`, while immutable audit logs preserve historical integrity via pseudonymization as defined in [BREACH_AND_DSAR_POLICY.md](./BREACH_AND_DSAR_POLICY.md)), restriction, objection, and supervisory complaint via the Nigeria Data Protection Commission (NDPC).
 
 - **Capstone Evaluation Inquiries:** Directed to the Group 2 project maintainers and Course Sponsor listed in [charter.md](../../charter.md) or [README.md](../../README.md).
 - **Production Deployment Contact (Required Before Go-Live):** Deploying organizations must replace `privacy@<your-production-domain>` and appoint a named Data Protection Officer (DPO) before processing real personal data.

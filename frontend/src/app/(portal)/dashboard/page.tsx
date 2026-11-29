@@ -16,18 +16,13 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { StatusPill } from "@/components/ui/StatusPill";
 import TaskCard, { type TaskCardSubtask } from "@/components/ui/task-card";
 import { fetchDashboardSummary, GrcApiError } from "@/lib/grc-client";
+import { computeWatDaysUntilDue } from "@/lib/sla-timer";
 import type {
   ControlDetail,
   DashboardSummaryResponse,
   EvidenceItemRead,
   FindingRead,
 } from "@/types/grc";
-
-function computeDaysUntilDue(dueDate: string): number {
-  const parsed = Date.parse(`${dueDate}T23:59:59Z`);
-  if (Number.isNaN(parsed)) return 0;
-  return Math.ceil((parsed - Date.now()) / 86_400_000);
-}
 
 function mapStatusToCardStatus(status: string): string {
   if (status === "Accepted" || status === "Closed") return "Done";
@@ -120,7 +115,7 @@ function buildPriorityQueue(
   for (const f of findings) {
     if (f.status === "Closed" || f.id === pinnedTaskId) continue;
     const ctl = controlMap.get(f.control_id);
-    const days = computeDaysUntilDue(f.due_date);
+    const days = computeWatDaysUntilDue(f.due_date);
     const effectiveness = ctl?.effectiveness_status ?? "Ineffective";
     const evidenceStat = ctl?.evidence_status ?? "Under Review";
     const weight =
@@ -154,7 +149,7 @@ function buildPriorityQueue(
   for (const ev of evidenceItems) {
     if (ev.status === "Accepted" || ev.id === pinnedTaskId) continue;
     const ctl = controlMap.get(ev.control_id);
-    const days = computeDaysUntilDue(ev.due_date);
+    const days = computeWatDaysUntilDue(ev.due_date);
     const effectiveness = ctl?.effectiveness_status ?? "Not Assessed";
     const weight =
       (ev.status === "Expired" || ev.is_expired ? 90 : 0) +
