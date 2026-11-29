@@ -20,7 +20,7 @@ import {
   EmailOtpForm,
   PAYBRIDGE_QUICK_PERSONAS,
 } from "@/components/auth/EmailOtpForm";
-import { OAuthProviderButtons } from "@/components/auth/OAuthProviderButtons";
+import { PasskeyAuthPanel } from "@/components/auth/PasskeyAuthPanel";
 import { SessionRetentionCard } from "@/components/auth/SessionRetentionCard";
 import {
   AuthApiError,
@@ -44,7 +44,7 @@ function formatLoginLockCountdown(seconds: number): string {
 }
 
 export default function LoginPage() {
-  const [authTab, setAuthTab] = useState<"otp" | "sso">("otp");
+  const [authTab, setAuthTab] = useState<"otp" | "passkey">("otp");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [activeSession, setActiveSession] = useState<SessionInfoResponse | null>(null);
@@ -63,8 +63,8 @@ export default function LoginPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "sso") {
-        setAuthTab("sso");
+      if (tabParam === "passkey") {
+        setAuthTab("passkey");
       }
       const personaEmail = (params.get("persona") ?? "").trim().toLowerCase();
       if (personaEmail) {
@@ -326,7 +326,7 @@ export default function LoginPage() {
                     Sign in to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Email OTP or Google / Microsoft SSO for{" "}
+                    Passwordless Email OTP or FIDO2 Passkey for{" "}
                     <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
                       PayBridge NG
                     </span>
@@ -356,15 +356,15 @@ export default function LoginPage() {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={authTab === "sso"}
-                    onClick={() => setAuthTab("sso")}
+                    aria-selected={authTab === "passkey"}
+                    onClick={() => setAuthTab("passkey")}
                     className={`min-h-10 rounded-lg px-3 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm ${
-                      authTab === "sso"
+                      authTab === "passkey"
                         ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 dark:bg-obsidian-850 dark:text-slate-50 dark:ring-slate-700/80"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Google &amp; Microsoft SSO
+                    Passkey (FIDO2)
                   </button>
                 </div>
 
@@ -403,15 +403,36 @@ export default function LoginPage() {
                       initialFullName={presetName}
                     />
                   ) : (
-                    <OAuthProviderButtons turnstileToken={turnstileToken} />
+                    <PasskeyAuthPanel
+                      turnstileToken={turnstileToken}
+                      initialEmail={presetEmail}
+                      onRequireTurnstileReset={() =>
+                        setTurnstileResetSignal((prev) => prev + 1)
+                      }
+                      onAuthenticated={(session) => {
+                        if (typeof session.user.sound_enabled === "boolean") {
+                          setSoundEnabled(session.user.sound_enabled);
+                        }
+                        if (session.auth_event === "sign_up") {
+                          playSignUpCue();
+                        } else {
+                          playSignInCue();
+                        }
+                        setActiveSession(session);
+                        setSessionSyncedAtMs(Date.now());
+                        setLiveLockSeconds(
+                          session.is_locked ? 0 : Math.max(0, session.lock_remaining_seconds)
+                        );
+                        setLiveAbsSeconds(Math.max(0, session.remaining_seconds));
+                      }}
+                    />
                   )}
                 </div>
 
                 {/* Strictly Necessary Cookie & Legal Disclosure */}
                 <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   Strictly necessary cookies only (
-                  <span className="font-mono">rhq_session</span>,{" "}
-                  <span className="font-mono">rhq_oauth_state</span>, Turnstile). No real PII,
+                  <span className="font-mono">rhq_session</span>, Turnstile). No real PII,
                   BVN, or NIN. See{" "}
                   <Link
                     href="/privacy"

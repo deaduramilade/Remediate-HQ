@@ -25,13 +25,18 @@
   - Refined `PortalSessionProvider.tsx`, `auth-client.ts`, `settings/page.tsx`, and `session_service.py` so rapid mouse/keyboard interaction resets the timer (`0s` credit) while static/away/hidden/tab-close transitions flush bounded intervals (`<= 90s` tick / `<= 300s` away/close cap), with a live timer-state pill shown exclusively inside `/settings` -> Account.
   - Added timezone-exact WAT (`UTC+1`, `23:59:59+01:00`) CAPA SLA calculations (`compute_capa_sla_snapshot` in `grc_service.py` + [sla-timer.ts](../../frontend/src/lib/sla-timer.ts)) with integer-floor hours so remaining hours (e.g. `11h left` / `11h 30m left`) render accurately without off-by-12h or UTC-drift errors across `/findings` and `/dashboard`.
 
-### Latest Verified Checks (`2026-11-24`)
-- `python -m py_compile` across every module under `backend/app/` (`20` files, `exit code 0`).
+- **Step 8 — Passwordless Email OTP + FIDO2/WebAuthn Passkeys (Google & Microsoft SSO Removed) & Railway Production Configs:**
+  - Removed Google & Microsoft OAuth routes (`/api/auth/oauth/*`), service helpers, env placeholders, and `OAuthProviderButtons.tsx`.
+  - Implemented full FIDO2/WebAuthn passkeys ([passkey_service.py](../../backend/app/services/passkey_service.py), `user_passkeys` table/ORM, `/api/auth/passkey/*` & `/api/auth/passkeys`, [webauthn-client.ts](../../frontend/src/lib/webauthn-client.ts), [PasskeyAuthPanel.tsx](../../frontend/src/components/auth/PasskeyAuthPanel.tsx), and Passkey enrollment/removal in `/settings`) with ES256/RS256 verification, single-use challenges, env-driven `WEBAUTHN_RP_ID`/`WEBAUTHN_ALLOWED_ORIGINS`, clone detection, and `24h`/`12h` non-sliding session issuance.
+  - Hardened Railway deployment configs (`cryptography` in `requirements.txt`, `CORS_ORIGINS` + `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL` + `NEXT_PUBLIC_API_BASE_URL` with zero hardcoded localhost fallback in production mode).
+
+### Latest Verified Checks (`2026-11-29`)
+- `python -m py_compile` across every module under `backend/app/` (`21` files, `exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
 - **Backend Regression Suites (executed against local in-memory store):**
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
-  - `backend/tests/verify_account_presence_worktime.py` (`8/8` PASS — includes activity-responsive timer, profile-only calendar privacy, and WAT `"11h"` vs `"23h"` CAPA SLA checks)
+  - `backend/tests/verify_account_presence_worktime.py` (`9/9` PASS — includes activity-responsive timer, profile-only calendar privacy, WAT `"11h"` vs `"23h"` CAPA SLA, and FIDO2/WebAuthn passkey registration/login/replay/clone checks)
 - **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`18/18` static/app routes compiled cleanly, `exit code 0`).
 
 ---

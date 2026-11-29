@@ -2,10 +2,11 @@ import { getApiBaseUrl } from "@/lib/api-config";
 import type {
   AccountSettingsUpdatePayload,
   AdminWorkTimeResponse,
-  OAuthInitResponse,
   OtpRequestPayload,
   OtpRequestResponse,
   OtpVerifyPayload,
+  PasskeyCredentialRead,
+  PasskeyOptionsResponse,
   PresenceEventType,
   PresenceHeartbeatResponse,
   ResumeSessionPayload,
@@ -74,30 +75,96 @@ export async function verifyEmailOtp(
   return (await response.json()) as SessionInfoResponse;
 }
 
-export function getOAuthStartUrl(
-  provider: "google" | "microsoft",
-  turnstileToken: string
-): string {
-  return `${getApiBaseUrl()}/api/auth/oauth/${provider}?turnstile_token=${encodeURIComponent(
-    turnstileToken
-  )}`;
-}
-
-export async function initiateOAuthFlow(
-  provider: "google" | "microsoft",
-  turnstileToken: string
-): Promise<OAuthInitResponse> {
-  const url = `${getOAuthStartUrl(provider, turnstileToken)}&mode=json`;
-  const response = await fetch(url, {
+export async function fetchMyPasskeys(): Promise<PasskeyCredentialRead[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkeys`, {
     method: "GET",
-    headers: { Accept: "application/json" },
     credentials: "include",
   });
-
   if (!response.ok) {
     throw new AuthApiError(await parseErrorDetail(response), response.status);
   }
-  return (await response.json()) as OAuthInitResponse;
+  return (await response.json()) as PasskeyCredentialRead[];
+}
+
+export async function requestPasskeyRegistrationOptions(
+  deviceName?: string
+): Promise<PasskeyOptionsResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkey/register/options`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ device_name: deviceName }),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as PasskeyOptionsResponse;
+}
+
+export async function verifyPasskeyRegistration(payload: {
+  challenge_id: string;
+  credential_id: string;
+  client_data_json: string;
+  attestation_object: string;
+  device_name?: string;
+  transports?: string[];
+}): Promise<PasskeyCredentialRead> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkey/register/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as PasskeyCredentialRead;
+}
+
+export async function deleteMyPasskey(passkeyId: string): Promise<void> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkeys/${passkeyId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+}
+
+export async function requestPasskeyLoginOptions(payload: {
+  turnstile_token: string;
+  email?: string;
+}): Promise<PasskeyOptionsResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkey/login/options`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as PasskeyOptionsResponse;
+}
+
+export async function verifyPasskeyLogin(payload: {
+  challenge_id: string;
+  credential_id: string;
+  client_data_json: string;
+  authenticator_data: string;
+  signature: string;
+  user_handle?: string;
+}): Promise<SessionInfoResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/passkey/login/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as SessionInfoResponse;
 }
 
 export async function fetchCurrentSession(): Promise<SessionInfoResponse | null> {

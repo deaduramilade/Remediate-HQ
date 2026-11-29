@@ -50,8 +50,12 @@
 | :--- | :--- | :--- |
 | `POST /api/auth/otp/request` | Public + Turnstile | Verifies `turnstile_token`, enforces `5/15m` IP & email rate limit (`429`), generates 6-digit OTP (`10m` TTL), dispatches via Resend/SMTP. |
 | `POST /api/auth/otp/verify` | Public | Constant-time hash verification, `3`-strike lockout (`403`), single-use invalidation (`401`), records IP/device, triggers sign-up/sign-in email, sets `24h` User / `12h` Admin `HttpOnly; SameSite=Lax` cookie (`Secure` in non-dev), returns `auth_event` & `auth_email_status`. |
-| `GET /api/auth/oauth/{provider}` | Public + Turnstile | `google` or `microsoft`: generates PKCE `S256` challenge & `rhq_oauth_state` cookie (`503` if unconfigured/placeholder). |
-| `GET /api/auth/oauth/{provider}/callback` | Public | Validates `state` vs. cookie (`403` on mismatch), validates redirect origin, provisions new self-signups as `CONTROL_OWNER`, dispatches auth email, sets session cookie, redirects to `/dashboard?auth_event=sign_in\|sign_up`. |
+| `GET /api/auth/passkeys` | Authenticated | Lists FIDO2/WebAuthn passkeys registered exclusively to `session.user.id`. |
+| `POST /api/auth/passkey/register/options` | Authenticated | Issues a single-use 5m WebAuthn registration challenge (`WEBAUTHN_RP_ID`, ES256/RS256). |
+| `POST /api/auth/passkey/register/verify` | Authenticated | Validates `clientDataJSON`, allowed origin, RP ID hash, and CBOR `attestationObject`, binds COSE public key to `session.user.id`, and logs `AUTH_PASSKEY_REGISTERED`. |
+| `DELETE /api/auth/passkeys/{passkey_id}` | Authenticated | Removes one of the caller's own passkeys (`403 Forbidden` on peer passkeys) and logs `AUTH_PASSKEY_DELETED`. |
+| `POST /api/auth/passkey/login/options` | Public + Turnstile | Verifies `turnstile_token` and returns a single-use WebAuthn assertion challenge (supports optional email scoping or discoverable passkeys). |
+| `POST /api/auth/passkey/login/verify` | Public | Verifies ES256/RS256 assertion signature, RP ID hash, origin, and monotonic `sign_count` (`403` on clone anomaly), issues strict `24h`/`12h` non-sliding `HttpOnly` cookie, and dispatches sign-in email. |
 | `GET /api/auth/session` | Authenticated | Returns active `SessionInfoResponse` (`user`, `ttl_policy_hours`, `remaining_seconds`, `lock_policy_minutes`, `lock_remaining_seconds`, `is_locked`, `is_non_sliding=true`). |
 | `POST /api/auth/session/resume` | Authenticated (incl. Locked) | Validates fresh `turnstile_token` and resets `verified_at = now` for this session without extending `expires_at` (`401` on expired/revoked). |
 | `POST /api/auth/logout` | Authenticated | Credits final bounded admin work delta, revokes server session (`revoked_at`), logs `AUTH_SESSION_LOGOUT`, and expires `rhq_session` cookie (`Max-Age=0`). |

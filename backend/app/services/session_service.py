@@ -17,7 +17,7 @@ from email.message import EmailMessage
 from threading import Lock
 from typing import Any, Literal
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request as UrlRequest, urlopen
 from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
 
@@ -54,7 +54,6 @@ from app.schemas.grc import (
     AuthProvider,
     DailyWorkHoursRead,
     GovernanceStatusResponse,
-    OAuthInitResponse,
     OtpRequestResponse,
     PresenceEventType,
     PresenceHeartbeatResponse,
@@ -69,7 +68,6 @@ logger = logging.getLogger("remediatehq.auth")
 OTP_RATE_LIMIT_MAX_REQUESTS = 5
 OTP_RATE_LIMIT_WINDOW_SECONDS = 900  # 15 minutes
 OTP_MAX_FAILED_ATTEMPTS = 3
-OAUTH_STATE_COOKIE_NAME = "rhq_oauth_state"
 
 _DEV_EPHEMERAL_PEPPER = secrets.token_bytes(32)
 
@@ -118,14 +116,6 @@ class _MemorySession:
     user_agent: str | None = None
 
 
-@dataclass
-class _OAuthStateRecord:
-    state: str
-    provider: Literal["google", "microsoft"]
-    code_verifier: str
-    expires_at: datetime
-
-
 PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
     ("adaeze.okafor@paybridge.ng", "Adaeze Okafor", "CONTROL_OWNER", "Access Management"),
     ("funke.adeyemi@paybridge.ng", "Funke Adeyemi", "CONTROL_OWNER", "Asset Management"),
@@ -148,7 +138,6 @@ class _InMemoryAuthStore:
         self.users_by_id: dict[UUID, _MemoryUser] = {}
         self.otp_tokens: dict[str, list[_MemoryOtp]] = defaultdict(list)
         self.sessions_by_hash: dict[str, _MemorySession] = {}
-        self.oauth_states: dict[str, _OAuthStateRecord] = {}
         self.rate_hits_ip: dict[str, deque[datetime]] = defaultdict(deque)
         self.rate_hits_email: dict[str, deque[datetime]] = defaultdict(deque)
         self.pending_full_names: dict[str, str] = {}
@@ -177,7 +166,6 @@ class _InMemoryAuthStore:
             self.users_by_id.clear()
             self.otp_tokens.clear()
             self.sessions_by_hash.clear()
-            self.oauth_states.clear()
             self.rate_hits_ip.clear()
             self.rate_hits_email.clear()
             self.pending_full_names.clear()
@@ -245,28 +233,18 @@ def _has_real_turnstile_secret(settings: Settings) -> bool:
     return not _is_placeholder_secret(settings.CLOUDFLARE_TURNSTILE_SECRET_KEY)
 
 
-def _oauth_secret_ok(secret: str | None, *, require_present: bool) -> bool:
-    if secret is None:
-        return not require_present
-    return not _is_placeholder_secret(secret)
-
-
-def _is_google_oauth_configured(settings: Settings, *, require_secret: bool = True) -> bool:
-    return (
-        not _is_placeholder_secret(settings.GOOGLE_CLIENT_ID, extra_prefixes=("your-google-",))
-        and _oauth_secret_ok(settings.GOOGLE_CLIENT_SECRET, require_present=require_secret)
-        and bool(settings.GOOGLE_REDIRECT_URI and settings.GOOGLE_REDIRECT_URI.strip())
-    )
-
-
-def _is_microsoft_oauth_configured(settings: Settings, *, require_secret: bool = True) -> bool:
-    return (
-        not _is_placeholder_secret(
-            settings.MICROSOFT_CLIENT_ID,
-            extra_prefixes=("00000000-0000-0000-0000-000000000000",),
-        )
-        and _oauth_secret_ok(settings.MICROSOFT_CLIENT_SECRET, require_present=require_secret)
-        and bool(settings.MICROSOFT_REDIRECT_URI and settings.MICROSOFT_REDIRECT_URI.strip())
+def resolve_webauthn_rp_id(settings: Settings) -> str:
+    """Resolve WebAuthn RP ID from WEBAUTHN_RP_ID or NEXT_PUBLIC_APP_URL hostname."""
+    if settings.WEBAUTHN_RP_ID and settings.WEBAUTHN_RP_ID.strip():
+        return settings.WEBAUTHN_RP_ID.strip().lower()
+    parsed = urlparse((settings.NEXT_PUBLIC_APP_URL or "").strip())
+    if parsed.hostname:
+        return parsed.hostname.lower()
+    if _is_dev_environment(settings):
+        return "localhost"
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="WEBAUTHN_RP_ID or NEXT_PUBLIC_APP_URL must be configured in production.",
     )
 
 
@@ -1632,197 +1610,6 @@ def clear_session_cookie(response: Response) -> None:
     )
 
 
-def build_oauth_authorization_redirect(
-    provider: Literal["google", "microsoft"],
-) -> OAuthInitResponse:
-    """Generate Authorization Code + PKCE S256 URL for Google or Microsoft Entra ID."""
-    settings = get_settings()
-    code_verifier = secrets.token_urlsafe(64)
-    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
-    code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-    state = secrets.token_urlsafe(32)
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
-
-    if provider == "google":
-        if not _is_google_oauth_configured(settings, require_secret=not _is_dev_environment(settings)):
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Google OAuth is not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI.",
-            )
-        auth_base = "https://accounts.google.com/o/oauth2/v2/auth"
-        params = {
-            "client_id": settings.GOOGLE_CLIENT_ID or "",
-            "redirect_uri": settings.GOOGLE_REDIRECT_URI or "",
-            "response_type": "code",
-            "scope": "openid email profile",
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-            "access_type": "online",
-            "prompt": "select_account",
-        }
-    else:
-        if not _is_microsoft_oauth_configured(settings, require_secret=not _is_dev_environment(settings)):
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Microsoft Entra ID OAuth is not configured. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, and MICROSOFT_REDIRECT_URI.",
-            )
-        tenant = settings.MICROSOFT_TENANT_ID or "common"
-        auth_base = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
-        params = {
-            "client_id": settings.MICROSOFT_CLIENT_ID or "",
-            "redirect_uri": settings.MICROSOFT_REDIRECT_URI or "",
-            "response_type": "code",
-            "scope": "openid email profile User.Read",
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-            "response_mode": "query",
-        }
-
-    with _memory_store.lock:
-        _memory_store.oauth_states[state] = _OAuthStateRecord(
-            state=state,
-            provider=provider,
-            code_verifier=code_verifier,
-            expires_at=expires_at,
-        )
-
-    return OAuthInitResponse(
-        provider=provider,
-        authorization_url=f"{auth_base}?{urlencode(params)}",
-        state=state,
-        code_challenge_method="S256",
-    )
-
-
-async def exchange_oauth_callback(
-    provider: Literal["google", "microsoft"],
-    code: str,
-    state: str,
-    cookie_state: str | None,
-    *,
-    client_ip: str | None = None,
-    user_agent: str | None = None,
-) -> tuple[str, SessionInfoResponse]:
-    """Validate PKCE state, exchange OAuth code for verified email, and issue session."""
-    settings = get_settings()
-    if not state or not cookie_state or not hmac.compare_digest(state, cookie_state):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="OAuth state validation failed.",
-        )
-
-    with _memory_store.lock:
-        record = _memory_store.oauth_states.pop(state, None)
-
-    now = datetime.now(timezone.utc)
-    if record is None or record.provider != provider or now >= record.expires_at:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="OAuth state is invalid or expired.",
-        )
-
-    if provider == "google":
-        if not _is_google_oauth_configured(settings):
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Google OAuth credentials are incomplete or use placeholders.",
-            )
-        token_status, token_body = await _http_request_json(
-            "POST",
-            "https://oauth2.googleapis.com/token",
-            form_data={
-                "client_id": settings.GOOGLE_CLIENT_ID,
-                "client_secret": settings.GOOGLE_CLIENT_SECRET,
-                "code": code,
-                "code_verifier": record.code_verifier,
-                "redirect_uri": settings.GOOGLE_REDIRECT_URI,
-                "grant_type": "authorization_code",
-            },
-        )
-        if token_status >= 400:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Google OAuth token exchange failed.",
-            )
-        access_token = token_body.get("access_token")
-        profile_status, profile = await _http_request_json(
-            "GET",
-            "https://openidconnect.googleapis.com/v1/userinfo",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-        if profile_status >= 400:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Failed to retrieve verified Google profile.",
-            )
-        email = profile.get("email")
-        if not email or not profile.get("email_verified", False):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Google account email is missing or unverified.",
-            )
-        full_name = profile.get("name")
-        return create_user_session(
-            email=email,
-            auth_provider="GOOGLE",
-            full_name=full_name,
-            client_ip=client_ip,
-            user_agent=user_agent,
-        )
-
-    # Microsoft Entra ID
-    if not _is_microsoft_oauth_configured(settings):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Microsoft Entra ID OAuth credentials are incomplete or use placeholders.",
-        )
-    tenant = settings.MICROSOFT_TENANT_ID or "common"
-    token_status, token_body = await _http_request_json(
-        "POST",
-        f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
-        form_data={
-            "client_id": settings.MICROSOFT_CLIENT_ID,
-            "client_secret": settings.MICROSOFT_CLIENT_SECRET,
-            "code": code,
-            "code_verifier": record.code_verifier,
-            "redirect_uri": settings.MICROSOFT_REDIRECT_URI,
-            "grant_type": "authorization_code",
-        },
-    )
-    if token_status >= 400:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Microsoft Entra ID token exchange failed.",
-        )
-    access_token = token_body.get("access_token")
-    profile_status, profile = await _http_request_json(
-        "GET",
-        "https://graph.microsoft.com/v1.0/me",
-        headers={"Authorization": f"Bearer {access_token}"},
-    )
-    if profile_status >= 400:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Failed to retrieve Microsoft Entra ID profile.",
-        )
-    email = profile.get("mail") or profile.get("userPrincipalName")
-    if not email:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Microsoft account did not return an email address.",
-        )
-    full_name = profile.get("displayName")
-    return create_user_session(
-        email=email,
-        auth_provider="MICROSOFT",
-        full_name=full_name,
-        client_ip=client_ip,
-        user_agent=user_agent,
-    )
-
-
 def invite_or_update_standard_user(
     email: str,
     full_name: str,
@@ -2163,7 +1950,7 @@ def revoke_session_by_id(session_id: UUID) -> ActiveSessionRead:
 
 
 def get_governance_status() -> GovernanceStatusResponse:
-    """Return non-secret Turnstile, OAuth, OTP, and session retention posture."""
+    """Return non-secret Turnstile, Passkey/WebAuthn, OTP, and session retention posture."""
     settings = get_settings()
     if _has_real_turnstile_secret(settings):
         turnstile_mode: Literal["live_cloudflare", "dev_sandbox", "disabled_missing_key"] = "live_cloudflare"
@@ -2172,8 +1959,12 @@ def get_governance_status() -> GovernanceStatusResponse:
     else:
         turnstile_mode = "disabled_missing_key"
 
-    google_ready = _is_google_oauth_configured(settings)
-    microsoft_ready = _is_microsoft_oauth_configured(settings)
+    try:
+        rp_id = resolve_webauthn_rp_id(settings)
+        passkey_enabled = True
+    except HTTPException:
+        rp_id = "unconfigured"
+        passkey_enabled = False
     active_count = sum(1 for s in list_all_sessions() if not s.is_revoked)
     secure_flag = "Secure; " if not _is_dev_environment(settings) else ""
     return GovernanceStatusResponse(
@@ -2181,8 +1972,8 @@ def get_governance_status() -> GovernanceStatusResponse:
         email_otp_ttl_minutes=settings.OTP_TTL_MINUTES,
         email_otp_rate_limit=f"{OTP_RATE_LIMIT_MAX_REQUESTS} requests / 15m per IP & email",
         email_otp_lockout_attempts=OTP_MAX_FAILED_ATTEMPTS,
-        google_oauth_configured=google_ready,
-        microsoft_oauth_configured=microsoft_ready,
+        passkey_webauthn_enabled=passkey_enabled,
+        webauthn_rp_id=rp_id,
         standard_user_session_ttl_hours=settings.USER_SESSION_TTL_HOURS,
         admin_session_ttl_hours=settings.ADMIN_SESSION_TTL_HOURS,
         standard_user_session_lock_minutes=settings.USER_SESSION_LOCK_MINUTES,

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash VARCHAR(255) UNIQUE NOT NULL,
-  auth_provider VARCHAR(30) NOT NULL CHECK (auth_provider IN ('EMAIL_OTP', 'GOOGLE', 'MICROSOFT')),
+  auth_provider VARCHAR(30) NOT NULL CHECK (auth_provider IN ('EMAIL_OTP', 'PASSKEY')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
   revoked_at TIMESTAMPTZ,
@@ -62,6 +62,19 @@ CREATE TABLE IF NOT EXISTS otp_tokens (
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3B. PASSWORDLESS FIDO2 / WEBAUTHN PASSKEYS
+CREATE TABLE IF NOT EXISTS user_passkeys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  credential_id VARCHAR(512) UNIQUE NOT NULL,
+  public_key_cose TEXT NOT NULL,
+  sign_count INT NOT NULL DEFAULT 0,
+  device_name VARCHAR(120) NOT NULL DEFAULT 'Security Passkey',
+  transports VARCHAR(160),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ
 );
 
 -- 4. SECURITY CONTROLS CATALOGUE (Min 15 Controls)

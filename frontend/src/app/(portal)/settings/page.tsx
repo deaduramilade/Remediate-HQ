@@ -7,6 +7,8 @@ import {
   Bell,
   CheckCircle2,
   Clock,
+  Fingerprint,
+  KeyRound,
   Laptop,
   Loader2,
   Moon,
@@ -16,6 +18,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sun,
+  Trash2,
   User,
   Volume2,
   VolumeX,
@@ -25,11 +28,18 @@ import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLog
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
   AuthApiError,
+  deleteMyPasskey,
   fetchAdminWorkTime,
   fetchMyLoginSessions,
+  fetchMyPasskeys,
   revokeMyLoginSession,
   updateAccountSettings,
 } from "@/lib/auth-client";
+import {
+  formatWebAuthnError,
+  isWebAuthnSupported,
+  registerBrowserPasskey,
+} from "@/lib/webauthn-client";
 import {
   playSignInCue,
   playSignOutCue,
@@ -38,6 +48,7 @@ import {
 } from "@/lib/sound-cues";
 import type {
   AdminWorkTimeResponse,
+  PasskeyCredentialRead,
   UserSessionSummaryRead,
 } from "@/types/grc";
 
@@ -92,6 +103,14 @@ export default function SettingsPage() {
   const [workTime, setWorkTime] = useState<AdminWorkTimeResponse | null>(null);
   const [workTimeLoading, setWorkTimeLoading] = useState(false);
 
+  // FIDO2 / WebAuthn Passkeys state (owner-only)
+  const [passkeys, setPasskeys] = useState<PasskeyCredentialRead[]>([]);
+  const [passkeysLoading, setPasskeysLoading] = useState(true);
+  const [passkeyDeviceName, setPasskeyDeviceName] = useState("");
+  const [registeringPasskey, setRegisteringPasskey] = useState(false);
+  const [deletingPasskeyId, setDeletingPasskeyId] = useState<string | null>(null);
+  const [passkeySupported, setPasskeySupported] = useState(true);
+
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,10 +156,60 @@ export default function SettingsPage() {
     }
   }, [session?.session_id, isPrivileged]);
 
+  const loadPasskeys = useCallback(async () => {
+    if (!session) return;
+    setPasskeysLoading(true);
+    try {
+      const list = await fetchMyPasskeys();
+      setPasskeys(list);
+    } catch {
+      // Quietly omit if session locked/expired
+    } finally {
+      setPasskeysLoading(false);
+    }
+  }, [session?.session_id]);
+
+  useEffect(() => {
+    setPasskeySupported(isWebAuthnSupported());
+  }, []);
+
   useEffect(() => {
     void loadSessions();
     void loadWorkTime();
-  }, [loadSessions, loadWorkTime]);
+    void loadPasskeys();
+  }, [loadSessions, loadWorkTime, loadPasskeys]);
+
+  async function handleRegisterPasskey(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    setRegisteringPasskey(true);
+    try {
+      const created = await registerBrowserPasskey(passkeyDeviceName.trim() || undefined);
+      setPasskeyDeviceName("");
+      setFeedback(`Passkey "${created.device_name}" registered. You can now sign in passwordlessly.`);
+      await loadPasskeys();
+    } catch (err) {
+      setError(formatWebAuthnError(err));
+    } finally {
+      setRegisteringPasskey(false);
+    }
+  }
+
+  async function handleDeletePasskey(item: PasskeyCredentialRead) {
+    setError(null);
+    setFeedback(null);
+    setDeletingPasskeyId(item.id);
+    try {
+      await deleteMyPasskey(item.id);
+      setFeedback(`Passkey "${item.device_name}" removed from your account.`);
+      await loadPasskeys();
+    } catch (err) {
+      setError(err instanceof AuthApiError ? err.message : "Failed to remove passkey.");
+    } finally {
+      setDeletingPasskeyId(null);
+    }
+  }
 
   async function handleSaveAccountName(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -374,6 +443,102 @@ export default function SettingsPage() {
               </div>
             </section>
           </div>
+
+          {/* FIDO2 / WebAuthn Passkeys Management Card */}
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-900">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  <Fingerprint className="h-3.5 w-3.5" />
+                  Passwordless FIDO2 / WebAuthn
+                </div>
+                <h2 className="mt-0.5 text-sm font-semibold text-slate-900 sm:text-base dark:text-slate-100">
+                  Registered Passkeys ({passkeys.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                  Enroll Touch ID, Windows Hello, or a FIDO2 key to sign in without waiting for an Email OTP.
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleRegisterPasskey}
+              className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center"
+            >
+              <input
+                type="text"
+                maxLength={120}
+                value={passkeyDeviceName}
+                onChange={(e) => setPasskeyDeviceName(e.target.value)}
+                placeholder="Device label (e.g., Work Laptop Touch ID, YubiKey)"
+                className="h-10 flex-1 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                disabled={registeringPasskey || !passkeySupported}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+              >
+                {registeringPasskey ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" />
+                )}
+                Register Passkey
+              </button>
+            </form>
+
+            {!passkeySupported && (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                This browser does not expose WebAuthn passkey APIs. Email OTP remains available.
+              </p>
+            )}
+
+            <div className="mt-4 space-y-2">
+              {passkeysLoading ? (
+                <div className="flex items-center gap-2 py-2 text-xs text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-500" />
+                  Loading registered passkeys...
+                </div>
+              ) : passkeys.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#E5E7EB] p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  No passkeys enrolled yet. Click <strong>Register Passkey</strong> above to enable one-tap FIDO2 sign-in.
+                </p>
+              ) : (
+                passkeys.map((pk) => (
+                  <div
+                    key={pk.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-obsidian-950"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        {pk.device_name}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        Added {new Date(pk.created_at).toLocaleDateString()}
+                        {pk.last_used_at
+                          ? ` · Last used ${new Date(pk.last_used_at).toLocaleString()}`
+                          : " · Never used"}
+                        {pk.transports.length > 0 ? ` · ${pk.transports.join(", ")}` : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={deletingPasskeyId === pk.id}
+                      onClick={() => void handleDeletePasskey(pk)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                    >
+                      {deletingPasskeyId === pk.id ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3 w-3" />
+                      )}
+                      Remove
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
 
           {/* Private Admin Work-Time Tracker — strictly visible inside own Admin/Super-Admin profile */}
           {isPrivileged && (

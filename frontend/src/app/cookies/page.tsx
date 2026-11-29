@@ -42,17 +42,6 @@ export default function CookiesPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                  rhq_oauth_state
-                </td>
-                <td className="px-4 py-3">
-                  Anti-CSRF state during Google / Microsoft OAuth PKCE sign-in.
-                </td>
-                <td className="px-4 py-3 font-mono text-[11px]">
-                  HttpOnly, SameSite=Lax, 10m handshake TTL (cleared on callback).
-                </td>
-              </tr>
-              <tr>
-                <td className="px-4 py-3 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   Cloudflare (__cf_bm / cf_clearance)
                 </td>
                 <td className="px-4 py-3">

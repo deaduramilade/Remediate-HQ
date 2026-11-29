@@ -4,6 +4,13 @@
 
 All notable engineering milestones for **RemediateHQ** (`GRC208 Capstone Group 2 — PayBridge NG`) are recorded below.
 
+## [0.8.0] — 2026-11-29 (Passwordless Email OTP + FIDO2/WebAuthn Passkeys, OAuth Removal & Railway Production Hardening)
+### Added / Changed
+- **Removed Google & Microsoft OAuth:** Removed `/api/auth/oauth/*` endpoints, OAuth PKCE helpers, `OAuthProviderButtons.tsx`, and Google/Microsoft env placeholders from `.env.example` and `config.py`.
+- **Added FIDO2 / WebAuthn Passkeys:** Built [passkey_service.py](../../backend/app/services/passkey_service.py), `user_passkeys` table/ORM, `/api/auth/passkeys` & `/api/auth/passkey/{register,login}/{options,verify}`, [webauthn-client.ts](../../frontend/src/lib/webauthn-client.ts), [PasskeyAuthPanel.tsx](../../frontend/src/components/auth/PasskeyAuthPanel.tsx) on `/login`, and passkey enrollment/removal controls on `/settings`.
+- **Railway Deployment Hardening:** Added `cryptography` to `backend/requirements.txt`, merged `CORS_ORIGINS` + `CORS_ALLOWED_ORIGINS` in `config.py`, and updated `api-config.ts` to support `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_API_BASE_URL` without falling back to `localhost` in production builds.
+- **Verification:** Expanded `backend/tests/verify_account_presence_worktime.py` to `9/9` PASS with full cryptographic ES256 passkey registration, login, challenge replay, origin, sign_count clone, and cross-user `403` tests.
+
 ## [0.7.1] — 2026-11-24 (Activity-Responsive Admin Work Timer & WAT CAPA SLA Countdown)
 ### Added / Changed
 - **Activity-Responsive Work Timer:** Upgraded `PortalSessionProvider.tsx`, `auth-client.ts`, `settings/page.tsx`, and `session_service.py` (`PresenceHeartbeatPayload.event_type` + `client_elapsed_seconds`) so active input (`mousemove`, `keydown`, `pointerdown`, `scroll`, `wheel`, `touchstart`) resets the timer (`0s` credit) while static idle (`> 10s`, `<= 90s`/tick) and away/hidden/blur/tab-close (`visibilitychange`, `blur`, `pagehide`, `beforeunload`, `<= 300s` cap) account bounded intervals without runaway clocks. Stripped numeric hours from `get_admin_calendar` work-session subtitles so work hours render strictly inside `/settings` -> Account.

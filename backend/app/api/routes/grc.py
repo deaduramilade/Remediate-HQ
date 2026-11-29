@@ -405,7 +405,7 @@ def super_admin_revoke_session(
 def super_admin_governance_status(
     _session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
 ) -> GovernanceStatusResponse:
-    """Return non-secret Turnstile, OTP, OAuth, and 12h/24h session retention posture."""
+    """Return non-secret Turnstile, OTP, Passkey/WebAuthn, and 12h/24h session retention posture."""
     return get_governance_status()
 
 

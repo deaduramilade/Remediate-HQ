@@ -45,7 +45,7 @@ const TAILORED_FAQS: readonly FaqEntry[] = [
     tag: "Auth & Storage",
     question: "What cookies and login protections are used?",
     answer:
-      "Cloudflare Turnstile guards 6-digit Email OTP and Google/Microsoft PKCE SSO. Only strictly necessary security cookies run—zero ads or analytics trackers.",
+      "Cloudflare Turnstile guards 6-digit Email OTP and FIDO2/WebAuthn Passkey sign-in. Only strictly necessary security cookies run—zero ads or analytics trackers.",
   },
   {
     id: "automated-notifications",

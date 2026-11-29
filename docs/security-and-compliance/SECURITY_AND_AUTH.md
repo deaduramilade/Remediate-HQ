@@ -7,7 +7,7 @@
 
 1. **Reverse Proxy & WAF:** In staging and production, all ingress routes through Cloudflare proxy with OWASP Managed Rules and strict HTTPS TLS termination.
 2. **Cloudflare Turnstile Gate (`TurnstileGate.tsx` & `verify_turnstile_token`):**
-   * The `/login` route embeds the Cloudflare Turnstile widget (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) before triggering Passwordless Email OTP requests or Google/Microsoft OAuth redirects.
+   * The `/login` route embeds the Cloudflare Turnstile widget (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`) before triggering Passwordless Email OTP requests or FIDO2/WebAuthn Passkey sign-in challenges.
    * In local development (`ENVIRONMENT=development`), a non-secret dev sandbox banner activates only when real Turnstile keys are unconfigured; non-development deployments fail closed (`400`/`503`) unless live Turnstile verification passes.
 3. **Brute-Force & OTP Rate Limiting:**
    * `POST /api/auth/otp/request`: Max **5 requests per 15 minutes** per IP address and per normalized target email (`429 Too Many Requests`).
@@ -15,11 +15,11 @@
 
 ---
 
-## 2. Passwordless Email OTP & Google / Microsoft OAuth 2.0 (PKCE)
+## 2. Passwordless Email OTP & FIDO2 / WebAuthn Passkeys
 
 * **Passwordless Email OTP:** Generates a cryptographically random 6-digit passcode via Python `secrets`, hashes it as `HMAC-SHA256(OTP_PEPPER_SECRET, email:otp)`, dispatches it via Resend API or SMTP, and clears it upon first successful verification.
-* **Google Cloud OAuth & Microsoft Entra ID OAuth 2.0:** Implements Authorization Code Flow with **PKCE (`S256`)** and cryptographic `rhq_oauth_state` cookie binding (`403` on state mismatch). First-time self-service OAuth sign-ups provision at the lowest privilege (`CONTROL_OWNER`); privileged roles require Super-Admin assignment.
-* **Sign-In / Sign-Up Activity Emails:** OTP verify and OAuth callback flows detect first-time `sign_up` vs. returning `sign_in` (`dispatch_auth_activity_email`), dispatch welcome/login security emails (respecting `email_login_alerts` for returning sign-ins), and log `AUTH_SIGN_UP_EMAIL_DISPATCHED` / `AUTH_SIGN_IN_EMAIL_DISPATCHED`.
+* **FIDO2 / WebAuthn Passkeys (`passkey_service.py`):** Supports hardware and platform authenticators (Touch ID, Windows Hello, security keys) with ES256 (P-256) and RS256 public-key verification via Python `cryptography`. Enforces single-use 5-minute challenges, environment-driven `WEBAUTHN_RP_ID` and `WEBAUTHN_ALLOWED_ORIGINS` validation (no wildcard or localhost in production), `UP`/`AT` flags, monotonic `sign_count` clone detection (`403`), and owner-only passkey management (`403` on peer passkey deletion). Google & Microsoft OAuth flows have been removed.
+* **Sign-In / Sign-Up Activity Emails:** OTP verify and Passkey sign-in flows detect first-time `sign_up` vs. returning `sign_in` (`dispatch_auth_activity_email`), dispatch welcome/login security emails (respecting `email_login_alerts` for returning sign-ins), and log `AUTH_SIGN_UP_EMAIL_DISPATCHED` / `AUTH_SIGN_IN_EMAIL_DISPATCHED`.
 
 ---
 
