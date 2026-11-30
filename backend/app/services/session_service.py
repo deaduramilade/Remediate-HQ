@@ -68,8 +68,19 @@ logger = logging.getLogger("remediatehq.auth")
 OTP_RATE_LIMIT_MAX_REQUESTS = 5
 OTP_RATE_LIMIT_WINDOW_SECONDS = 900  # 15 minutes
 OTP_MAX_FAILED_ATTEMPTS = 3
+RESTRICTED_RECOVERY_TTL_HOURS = 2
+RECOVERY_MAX_FAILED_ATTEMPTS = 5
 
 _DEV_EPHEMERAL_PEPPER = secrets.token_bytes(32)
+
+
+@dataclass
+class _MemoryRecoveryCode:
+    id: UUID
+    user_id: UUID
+    code_hash: str
+    used_at: datetime | None
+    created_at: datetime
 
 
 @dataclass
@@ -86,6 +97,12 @@ class _MemoryUser:
     email_task_alerts: bool = True
     admin_presence_banners: bool = True
     requires_passkey_enrollment: bool = False
+    compromise_locked: bool = False
+    compromise_locked_at: datetime | None = None
+    compromise_lock_reason: str | None = None
+    recovery_breakglass_code_hash: str | None = None
+    recovery_breakglass_expires_at: datetime | None = None
+    recovery_breakglass_approved_by: UUID | None = None
 
 
 @dataclass
@@ -115,6 +132,9 @@ class _MemorySession:
     worked_seconds: int = 0
     client_ip: str | None = None
     user_agent: str | None = None
+    is_restricted_recovery: bool = False
+    recovery_step_up_verified: bool = True
+    recovery_failed_attempts: int = 0
 
 
 PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
@@ -144,6 +164,7 @@ class _InMemoryAuthStore:
         self.rate_hits_email: dict[str, deque[datetime]] = defaultdict(deque)
         self.pending_full_names: dict[str, str] = {}
         self.audit_events: list[dict[str, str]] = []
+        self.recovery_codes_by_user: dict[UUID, list[_MemoryRecoveryCode]] = {}
         self._seed_paybridge_accounts_locked()
 
     def _seed_paybridge_accounts_locked(self) -> None:
@@ -172,6 +193,7 @@ class _InMemoryAuthStore:
             self.rate_hits_email.clear()
             self.pending_full_names.clear()
             self.audit_events.clear()
+            self.recovery_codes_by_user.clear()
             self._seed_paybridge_accounts_locked()
 
 
@@ -425,15 +447,25 @@ def _ensure_session_lock_column(engine: Any) -> None:
             ("worked_seconds", "INTEGER NOT NULL DEFAULT 0"),
             ("client_ip", "VARCHAR(64)"),
             ("user_agent", "VARCHAR(255)"),
+            ("is_restricted_recovery", bool_false),
+            ("recovery_step_up_verified", bool_true),
+            ("recovery_failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
         ]
 
         user_cols = {col["name"] for col in inspector.get_columns("users")}
+        uuid_type = "UUID" if is_pg else "CHAR(36)"
         user_additions: list[tuple[str, str]] = [
             ("sound_enabled", bool_true),
             ("email_login_alerts", bool_true),
             ("email_task_alerts", bool_true),
             ("admin_presence_banners", bool_true),
             ("requires_passkey_enrollment", bool_false),
+            ("compromise_locked", bool_false),
+            ("compromise_locked_at", ts_type),
+            ("compromise_lock_reason", "VARCHAR(255)"),
+            ("recovery_breakglass_code_hash", "VARCHAR(255)"),
+            ("recovery_breakglass_expires_at", ts_type),
+            ("recovery_breakglass_approved_by", uuid_type),
         ]
 
         with engine.begin() as conn:
@@ -947,6 +979,9 @@ def _mem_user_to_read(mem_user: _MemoryUser) -> AuthenticatedUserRead:
         email_task_alerts=mem_user.email_task_alerts,
         admin_presence_banners=mem_user.admin_presence_banners,
         requires_passkey_enrollment=mem_user.requires_passkey_enrollment,
+        compromise_locked=mem_user.compromise_locked,
+        compromise_locked_at=mem_user.compromise_locked_at,
+        compromise_lock_reason=mem_user.compromise_lock_reason,
     )
 
 
@@ -1056,18 +1091,35 @@ def create_user_session(
     client_ip: str | None = None,
     user_agent: str | None = None,
     initial_route: str = "/dashboard",
+    is_restricted_recovery: bool = False,
 ) -> tuple[str, SessionInfoResponse]:
-    """Create a strict non-sliding session (24h Standard User vs. 12h Admin/Super-Admin)."""
+    """Create a strict non-sliding session (24h Standard, 12h Admin, or 2h Restricted Recovery)."""
     settings = get_settings()
     _require_non_dev_session_secret(settings)
     user, is_new_user = _resolve_or_provision_user(email=email, full_name=full_name)
+    if user.compromise_locked:
+        raise HTTPException(
+            status_code=status.HTTP_423_LOCKED,
+            detail=(
+                "Account locked under automatic compromise protection. "
+                "An independent Super-Admin must review and unlock this account."
+            ),
+            headers={"X-RHQ-Session-State": "compromise_locked"},
+        )
     now = datetime.now(timezone.utc)
-    expires_at = compute_session_expiry(user.role, now)
-    ttl_policy_hours = (
-        settings.ADMIN_SESSION_TTL_HOURS
-        if user.role in PRIVILEGED_ROLES
-        else settings.USER_SESSION_TTL_HOURS
-    )
+    base_expires_at = compute_session_expiry(user.role, now)
+    if is_restricted_recovery:
+        expires_at = min(base_expires_at, now + timedelta(hours=RESTRICTED_RECOVERY_TTL_HOURS))
+        ttl_policy_hours = RESTRICTED_RECOVERY_TTL_HOURS
+        recovery_step_up_verified = False
+    else:
+        expires_at = base_expires_at
+        ttl_policy_hours = (
+            settings.ADMIN_SESSION_TTL_HOURS
+            if user.role in PRIVILEGED_ROLES
+            else settings.USER_SESSION_TTL_HOURS
+        )
+        recovery_step_up_verified = True
     route_clean, activity_clean = sanitize_route_and_activity(initial_route)
     clean_ip = (client_ip or "").strip()[:64] or None
     clean_ua = (user_agent or "").strip()[:255] or None
@@ -1094,6 +1146,9 @@ def create_user_session(
                 worked_seconds=0,
                 client_ip=clean_ip,
                 user_agent=clean_ua,
+                is_restricted_recovery=is_restricted_recovery,
+                recovery_step_up_verified=recovery_step_up_verified,
+                recovery_failed_attempts=0,
             )
             db.add(db_session)
             db.commit()
@@ -1101,12 +1156,12 @@ def create_user_session(
                 db=db,
                 actor_id=user.id,
                 actor_role=user.role,
-                action="AUTH_SESSION_CREATED",
+                action="RESTRICTED_RECOVERY_SESSION_STARTED" if is_restricted_recovery else "AUTH_SESSION_CREATED",
                 target_type="user_session",
                 target_id=str(session_id)[:40],
                 summary=(
                     f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider} "
-                    f"({auth_event})."
+                    f"({'restricted passkey recovery' if is_restricted_recovery else auth_event})."
                 ),
             )
         except SQLAlchemyError as exc:
@@ -1139,17 +1194,20 @@ def create_user_session(
                 worked_seconds=0,
                 client_ip=clean_ip,
                 user_agent=clean_ua,
+                is_restricted_recovery=is_restricted_recovery,
+                recovery_step_up_verified=recovery_step_up_verified,
+                recovery_failed_attempts=0,
             )
         _record_audit_log(
             db=None,
             actor_id=user.id,
             actor_role=user.role,
-            action="AUTH_SESSION_CREATED",
+            action="RESTRICTED_RECOVERY_SESSION_STARTED" if is_restricted_recovery else "AUTH_SESSION_CREATED",
             target_type="user_session",
             target_id=str(session_id)[:40],
             summary=(
                 f"Issued non-sliding {ttl_policy_hours}h session via {auth_provider} "
-                f"({auth_event})."
+                f"({'restricted passkey recovery' if is_restricted_recovery else auth_event})."
             ),
         )
 
@@ -1169,6 +1227,12 @@ def create_user_session(
         lock_remaining_seconds=max(0, int((lock_at - now).total_seconds())),
         is_locked=False,
         auth_event=auth_event,
+        is_otp_recovery=is_restricted_recovery,
+        is_restricted_recovery=is_restricted_recovery,
+        recovery_step_up_verified=recovery_step_up_verified,
+        requires_recovery_step_up=is_restricted_recovery and not recovery_step_up_verified,
+        recovery_failed_attempts=0,
+        recovery_max_attempts=RECOVERY_MAX_FAILED_ATTEMPTS,
     )
 
 
@@ -1205,16 +1269,18 @@ async def dispatch_auth_activity_email(
         )
         audit_action = "AUTH_SIGN_UP_EMAIL_DISPATCHED"
     elif recovery_mode:
-        subject = "RemediateHQ Security Alert — Email OTP Device Recovery Sign-In"
+        subject = "RemediateHQ Security Alert — Restricted Passkey Recovery Sign-In (2h Cap)"
         body = (
             f"Hello {session_info.user.full_name},\n\n"
-            f"Your account signed in via Email OTP recovery even though passkeys are enrolled.\n"
+            f"SECURITY ALERT: Your passkey-protected account ({session_info.user.email}, role: {session_info.user.role}) "
+            f"signed in via Email OTP recovery.\n"
             f"- Time: {wat_stamp}\n"
             f"- Device: {device_label} ({ip_label})\n"
-            f"- Session Policy: {policy_summary}\n\n"
-            "If this is a new trusted device, enroll a passkey in /settings. "
-            "If you are on a borrowed/shared computer, continue with temporary single-session access "
-            "without binding a passkey. If this wasn't you, revoke the session immediately in /settings."
+            f"- Session Policy: RESTRICTED_RECOVERY (2h strict cap, step-up verification required)\n\n"
+            "This session is under active compromise monitoring and requires a single-use recovery code "
+            "(or independent Super-Admin break-glass approval) before portal access is granted. "
+            "Any role-tampering attempt will immediately lock the account. "
+            "If this wasn't you, contact a Super-Admin to revoke the session immediately."
         )
         audit_action = "OTP_DEVICE_RECOVERY_LOGIN"
     else:
@@ -1231,9 +1297,14 @@ async def dispatch_auth_activity_email(
         audit_action = "AUTH_SIGN_IN_EMAIL_DISPATCHED"
 
     status_result: Literal["sent", "queued_sandbox", "failed"] = "queued_sandbox"
+    recipients = [session_info.user.email]
+    if recovery_mode:
+        for directory_user in list_directory_users():
+            if directory_user.role == "SUPER_ADMIN" and directory_user.email not in recipients:
+                recipients.append(directory_user.email)
     try:
         delivered = await send_transactional_email(
-            [session_info.user.email],
+            recipients,
             subject,
             body,
             settings=settings,
@@ -1346,23 +1417,29 @@ def _effective_session_expiry(
     expires_at: datetime,
     role: str,
     settings: Settings,
+    *,
+    is_restricted_recovery: bool = False,
 ) -> datetime:
     """Return the strict non-sliding expiry for a session under the user's CURRENT role.
 
     A session's stored `expires_at` is stamped at sign-in. If the user's role later
     becomes privileged (ADMIN / SUPER_ADMIN) without the session being revoked, the
     stored 24h expiry would let that session outlive the 12h strict policy and the
-    UI would show e.g. "23h left" beside a "12h policy" badge. Clamp to
-    `created_at + role TTL` so remaining time can never exceed the role's policy.
+    UI would show e.g. "23h left" beside a "12h policy" badge. Restricted passkey
+    recovery sessions are strictly clamped to 2 hours max.
     """
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=timezone.utc)
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     ttl_hours = (
-        settings.ADMIN_SESSION_TTL_HOURS
-        if role in PRIVILEGED_ROLES
-        else settings.USER_SESSION_TTL_HOURS
+        RESTRICTED_RECOVERY_TTL_HOURS
+        if is_restricted_recovery
+        else (
+            settings.ADMIN_SESSION_TTL_HOURS
+            if role in PRIVILEGED_ROLES
+            else settings.USER_SESSION_TTL_HOURS
+        )
     )
     return min(expires_at, created_at + timedelta(hours=ttl_hours))
 
@@ -1371,11 +1448,12 @@ def validate_session_token(
     raw_token: str | None,
     *,
     allow_locked: bool = False,
+    allow_unverified_recovery: bool = False,
 ) -> SessionInfoResponse:
     """Validate an active non-sliding session without extending `expires_at`.
 
-    Raises 401 when missing/revoked/expired and 423 when the Turnstile lock window has
-    elapsed (unless `allow_locked=True`, used by session read, resume, and logout).
+    Raises 401 when missing/revoked/expired and 423 when compromise-locked, when
+    restricted recovery step-up is pending, or when the Turnstile lock window elapsed.
     """
     if not raw_token or not raw_token.strip():
         raise HTTPException(
@@ -1410,8 +1488,26 @@ def validate_session_token(
                     detail="Session has been revoked. Please sign in again.",
                 )
 
+            if getattr(user, "compromise_locked", False):
+                raise HTTPException(
+                    status_code=status.HTTP_423_LOCKED,
+                    detail=(
+                        "Account locked under automatic compromise protection. "
+                        "An independent Super-Admin must review and unlock this account."
+                    ),
+                    headers={"X-RHQ-Session-State": "compromise_locked"},
+                )
+
+            is_restricted = bool(getattr(sess, "is_restricted_recovery", False))
+            step_up_ok = bool(getattr(sess, "recovery_step_up_verified", True))
+            failed_attempts = int(getattr(sess, "recovery_failed_attempts", 0) or 0)
+
             expires_at = _effective_session_expiry(
-                sess.created_at, sess.expires_at, user.role, settings
+                sess.created_at,
+                sess.expires_at,
+                user.role,
+                settings,
+                is_restricted_recovery=is_restricted,
             )
 
             if now >= expires_at:
@@ -1426,10 +1522,24 @@ def validate_session_token(
                     detail="User account is disabled.",
                 )
 
+            if is_restricted and not step_up_ok and not allow_unverified_recovery:
+                raise HTTPException(
+                    status_code=status.HTTP_423_LOCKED,
+                    detail=(
+                        "Secondary recovery verification required: enter a single-use recovery code "
+                        "or independent Super-Admin break-glass voucher."
+                    ),
+                    headers={"X-RHQ-Session-State": "recovery_step_up_required"},
+                )
+
             ttl_policy_hours = (
-                settings.ADMIN_SESSION_TTL_HOURS
-                if user.role in PRIVILEGED_ROLES
-                else settings.USER_SESSION_TTL_HOURS
+                RESTRICTED_RECOVERY_TTL_HOURS
+                if is_restricted
+                else (
+                    settings.ADMIN_SESSION_TTL_HOURS
+                    if user.role in PRIVILEGED_ROLES
+                    else settings.USER_SESSION_TTL_HOURS
+                )
             )
             remaining_seconds = max(0, int((expires_at - now).total_seconds()))
             info = SessionInfoResponse(
@@ -1441,6 +1551,12 @@ def validate_session_token(
                 ttl_policy_hours=ttl_policy_hours,
                 remaining_seconds=remaining_seconds,
                 is_non_sliding=True,
+                is_otp_recovery=is_restricted,
+                is_restricted_recovery=is_restricted,
+                recovery_step_up_verified=step_up_ok,
+                requires_recovery_step_up=is_restricted and not step_up_ok,
+                recovery_failed_attempts=failed_attempts,
+                recovery_max_attempts=RECOVERY_MAX_FAILED_ATTEMPTS,
             )
             return _apply_session_lock(info, sess.verified_at, now, allow_locked=allow_locked)
         except SQLAlchemyError as exc:
@@ -1470,19 +1586,47 @@ def validate_session_token(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User account is inactive or unavailable.",
             )
+        if mem_user.compromise_locked:
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=(
+                    "Account locked under automatic compromise protection. "
+                    "An independent Super-Admin must review and unlock this account."
+                ),
+                headers={"X-RHQ-Session-State": "compromise_locked"},
+            )
+        is_restricted = mem_sess.is_restricted_recovery
+        step_up_ok = mem_sess.recovery_step_up_verified
         effective_expires_at = _effective_session_expiry(
-            mem_sess.created_at, mem_sess.expires_at, mem_user.role, settings
+            mem_sess.created_at,
+            mem_sess.expires_at,
+            mem_user.role,
+            settings,
+            is_restricted_recovery=is_restricted,
         )
         if now >= effective_expires_at:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session Expired (non-sliding TTL reached). Please sign in again.",
             )
+        if is_restricted and not step_up_ok and not allow_unverified_recovery:
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=(
+                    "Secondary recovery verification required: enter a single-use recovery code "
+                    "or independent Super-Admin break-glass voucher."
+                ),
+                headers={"X-RHQ-Session-State": "recovery_step_up_required"},
+            )
 
         ttl_policy_hours = (
-            settings.ADMIN_SESSION_TTL_HOURS
-            if mem_user.role in PRIVILEGED_ROLES
-            else settings.USER_SESSION_TTL_HOURS
+            RESTRICTED_RECOVERY_TTL_HOURS
+            if is_restricted
+            else (
+                settings.ADMIN_SESSION_TTL_HOURS
+                if mem_user.role in PRIVILEGED_ROLES
+                else settings.USER_SESSION_TTL_HOURS
+            )
         )
         remaining_seconds = max(0, int((effective_expires_at - now).total_seconds()))
         mem_info = SessionInfoResponse(
@@ -1494,6 +1638,12 @@ def validate_session_token(
             ttl_policy_hours=ttl_policy_hours,
             remaining_seconds=remaining_seconds,
             is_non_sliding=True,
+            is_otp_recovery=is_restricted,
+            is_restricted_recovery=is_restricted,
+            recovery_step_up_verified=step_up_ok,
+            requires_recovery_step_up=is_restricted and not step_up_ok,
+            recovery_failed_attempts=mem_sess.recovery_failed_attempts,
+            recovery_max_attempts=RECOVERY_MAX_FAILED_ATTEMPTS,
         )
         mem_verified_at = mem_sess.verified_at
     return _apply_session_lock(mem_info, mem_verified_at, now, allow_locked=allow_locked)
@@ -1862,13 +2012,23 @@ def list_all_sessions() -> list[ActiveSessionRead]:
             ).all()
             result: list[ActiveSessionRead] = []
             for sess, user in rows:
+                is_restricted = bool(getattr(sess, "is_restricted_recovery", False))
+                step_up_ok = bool(getattr(sess, "recovery_step_up_verified", True))
                 effective_exp = _effective_session_expiry(
-                    sess.created_at, sess.expires_at, user.role, settings
+                    sess.created_at,
+                    sess.expires_at,
+                    user.role,
+                    settings,
+                    is_restricted_recovery=is_restricted,
                 )
                 ttl_hours = (
-                    settings.ADMIN_SESSION_TTL_HOURS
-                    if user.role in PRIVILEGED_ROLES
-                    else settings.USER_SESSION_TTL_HOURS
+                    RESTRICTED_RECOVERY_TTL_HOURS
+                    if is_restricted
+                    else (
+                        settings.ADMIN_SESSION_TTL_HOURS
+                        if user.role in PRIVILEGED_ROLES
+                        else settings.USER_SESSION_TTL_HOURS
+                    )
                 )
                 is_inactive = sess.revoked_at is not None or now >= effective_exp
                 rem = 0 if is_inactive else max(0, int((effective_exp - now).total_seconds()))
@@ -1894,6 +2054,8 @@ def list_all_sessions() -> list[ActiveSessionRead]:
                         lock_policy_minutes=session_lock_minutes(user.role),
                         lock_remaining_seconds=lock_rem,
                         is_locked=is_locked,
+                        is_restricted_recovery=is_restricted,
+                        recovery_step_up_verified=step_up_ok,
                     )
                 )
             return result
@@ -1908,13 +2070,23 @@ def list_all_sessions() -> list[ActiveSessionRead]:
             user = _memory_store.users_by_id.get(sess.user_id)
             if user is None:
                 continue
+            is_restricted = sess.is_restricted_recovery
+            step_up_ok = sess.recovery_step_up_verified
             effective_exp = _effective_session_expiry(
-                sess.created_at, sess.expires_at, user.role, settings
+                sess.created_at,
+                sess.expires_at,
+                user.role,
+                settings,
+                is_restricted_recovery=is_restricted,
             )
             ttl_hours = (
-                settings.ADMIN_SESSION_TTL_HOURS
-                if user.role in PRIVILEGED_ROLES
-                else settings.USER_SESSION_TTL_HOURS
+                RESTRICTED_RECOVERY_TTL_HOURS
+                if is_restricted
+                else (
+                    settings.ADMIN_SESSION_TTL_HOURS
+                    if user.role in PRIVILEGED_ROLES
+                    else settings.USER_SESSION_TTL_HOURS
+                )
             )
             is_inactive = sess.revoked_at is not None or now >= effective_exp
             rem = 0 if is_inactive else max(0, int((effective_exp - now).total_seconds()))
@@ -1940,6 +2112,8 @@ def list_all_sessions() -> list[ActiveSessionRead]:
                     lock_policy_minutes=session_lock_minutes(user.role),
                     lock_remaining_seconds=lock_rem,
                     is_locked=is_locked,
+                    is_restricted_recovery=is_restricted,
+                    recovery_step_up_verified=step_up_ok,
                 )
             )
         return items

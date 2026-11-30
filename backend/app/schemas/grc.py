@@ -119,6 +119,9 @@ class AuthenticatedUserRead(BaseModel):
     email_task_alerts: bool = True
     admin_presence_banners: bool = True
     requires_passkey_enrollment: bool = False
+    compromise_locked: bool = False
+    compromise_locked_at: datetime | None = None
+    compromise_lock_reason: str | None = None
 
 
 class UserSummary(BaseModel):
@@ -149,6 +152,11 @@ class SessionInfoResponse(BaseModel):
     auth_event: Literal["sign_in", "sign_up"] = "sign_in"
     auth_email_status: Literal["sent", "queued_sandbox", "skipped_by_preference", "failed"] | None = None
     is_otp_recovery: bool = False
+    is_restricted_recovery: bool = False
+    recovery_step_up_verified: bool = True
+    requires_recovery_step_up: bool = False
+    recovery_failed_attempts: int = 0
+    recovery_max_attempts: int = 5
 
 
 class AccountSettingsUpdatePayload(BaseModel):
@@ -196,6 +204,8 @@ class UserSessionSummaryRead(BaseModel):
     lock_policy_minutes: int = 0
     lock_remaining_seconds: int = 0
     is_locked: bool = False
+    is_restricted_recovery: bool = False
+    recovery_step_up_verified: bool = True
     is_revoked: bool = False
     revoked_at: datetime | None = None
     is_current: bool = False
@@ -401,6 +411,7 @@ class PasskeyCredentialRead(BaseModel):
     sign_count: int = 0
     created_at: datetime
     last_used_at: datetime | None = None
+    recovery_codes: list[str] | None = None
 
 
 class PasskeyLoginOptionsRequest(BaseModel):
@@ -840,6 +851,8 @@ class ActiveSessionRead(BaseModel):
     lock_policy_minutes: int = 0
     lock_remaining_seconds: int = 0
     is_locked: bool = False
+    is_restricted_recovery: bool = False
+    recovery_step_up_verified: bool = True
 
 
 class GovernanceStatusResponse(BaseModel):
@@ -870,3 +883,70 @@ class AttachmentDownloadResponse(BaseModel):
     expires_in_seconds: int
     authorized_role: UserRole
     sha256_digest: str | None = None
+
+
+class RecoveryCodeStatusResponse(BaseModel):
+    """Non-secret recovery code posture for the authenticated user."""
+
+    remaining_codes_count: int
+    total_codes_count: int
+    has_active_breakglass: bool = False
+    breakglass_expires_at: datetime | None = None
+    compromise_locked: bool = False
+    compromise_lock_reason: str | None = None
+
+
+class RecoveryCodesGeneratedResponse(BaseModel):
+    """One-time plaintext display of newly minted single-use recovery codes."""
+
+    recovery_codes: list[str]
+    generated_at: datetime
+    message: str
+
+
+class RecoveryStepUpVerifyPayload(BaseModel):
+    """Second-layer verification payload for lost-passkey OTP recovery sessions."""
+
+    recovery_code: str = Field(..., min_length=6, max_length=64)
+    turnstile_token: str | None = Field(default=None, max_length=4096)
+
+
+class BreakglassVoucherResponse(BaseModel):
+    """Short-lived 15-minute single-use break-glass voucher issued by an independent Super-Admin."""
+
+    target_user_id: UUID
+    target_user_email: str
+    target_user_name: str
+    voucher_code: str
+    expires_at: datetime
+    approved_by_email: str
+    message: str
+
+
+class CompromiseLockedAccountRead(BaseModel):
+    """Account locked under automatic compromise protection awaiting independent Super-Admin unlock."""
+
+    user_id: UUID
+    email: str
+    full_name: str
+    role: UserRole
+    compromise_locked_at: datetime | None = None
+    compromise_lock_reason: str | None = None
+
+
+class CompromiseMonitoringOverviewResponse(BaseModel):
+    """Super-Admin live compromise monitoring board for restricted recovery sessions & locked accounts."""
+
+    monitored_recovery_sessions: list[ActiveSessionRead]
+    locked_accounts: list[CompromiseLockedAccountRead]
+
+
+class CompromiseUnlockResponse(BaseModel):
+    """Result of an independent Super-Admin unlocking a compromise-locked account."""
+
+    user_id: UUID
+    email: str
+    full_name: str
+    unlocked_by_email: str
+    unlocked_at: datetime
+    message: str

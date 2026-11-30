@@ -6,6 +6,9 @@ import type {
   AdminPresenceOverviewResponse,
   AttachmentDownloadResponse,
   AuditLogRead,
+  BreakglassVoucherResponse,
+  CompromiseMonitoringOverviewResponse,
+  CompromiseUnlockResponse,
   ControlDetail,
   ControlDomain,
   ControlTestRead,
@@ -392,6 +395,26 @@ export function revokeSessionKillSwitch(sessionId: string): Promise<ActiveSessio
 
 export function fetchSuperAdminGovernance(): Promise<GovernanceStatusResponse> {
   return requestJson<GovernanceStatusResponse>("/api/grc/super-admin/governance");
+}
+
+export function fetchCompromiseMonitoring(): Promise<CompromiseMonitoringOverviewResponse> {
+  return requestJson<CompromiseMonitoringOverviewResponse>(
+    "/api/grc/super-admin/compromise-monitoring"
+  );
+}
+
+export function issueSuperAdminBreakglass(userId: string): Promise<BreakglassVoucherResponse> {
+  return requestJson<BreakglassVoucherResponse>(
+    `/api/grc/super-admin/users/${userId}/recovery-breakglass`,
+    { method: "POST" }
+  );
+}
+
+export function unlockCompromiseAccount(userId: string): Promise<CompromiseUnlockResponse> {
+  return requestJson<CompromiseUnlockResponse>(
+    `/api/grc/super-admin/users/${userId}/unlock-compromise`,
+    { method: "POST" }
+  );
 }
 
 export function fetchAdminPresence(): Promise<AdminPresenceOverviewResponse> {

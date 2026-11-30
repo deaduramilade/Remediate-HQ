@@ -31,6 +31,7 @@ import {
   PortalSessionProvider,
   usePortalSession,
 } from "@/components/auth/PortalSessionProvider";
+import { RecoveryStepUpGate } from "@/components/auth/RecoveryStepUpGate";
 import { SessionLockedGate } from "@/components/auth/SessionLockedGate";
 import type { UserRole } from "@/types/grc";
 
@@ -96,6 +97,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
     isSessionLocked,
     adminPresence,
     refreshSession,
+    updateSessionSnapshot,
     resumeSession,
     signOut,
   } = usePortalSession();
@@ -427,6 +429,15 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                   </Link>
                 </div>
               </div>
+            ) : session.requires_recovery_step_up ? (
+              <RecoveryStepUpGate
+                session={session}
+                onVerified={(updated) => {
+                  updateSessionSnapshot(updated);
+                }}
+                onCompromiseLocked={() => refreshSession({ silent: true })}
+                onSignOut={handleSignOut}
+              />
             ) : isSessionLocked ? (
               <SessionLockedGate
                 session={session}
@@ -436,7 +447,26 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                 onSignOut={handleSignOut}
               />
             ) : (
-              children
+              <>
+                {session.is_restricted_recovery && (
+                  <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+                        RESTRICTED RECOVERY MODE (2h MAX CAP) · ACTIVE COMPROMISE MONITORING
+                      </span>
+                      <span className="font-mono text-[11px]">
+                        Super-Admins Alerted
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed">
+                      You signed in via Email OTP on a passkey-protected account. Role-management
+                      controls are disabled in this session; any unauthorized role-tampering
+                      attempt will immediately lock this account and terminate all sessions.
+                    </p>
+                  </div>
+                )}
+                {children}
+              </>
             )}
           </div>
         </main>

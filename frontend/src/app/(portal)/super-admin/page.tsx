@@ -4,10 +4,13 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  KeyRound,
   Loader2,
   Lock,
   PowerOff,
+  ShieldAlert,
   ShieldCheck,
+  Unlock,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
@@ -17,15 +20,20 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { PresenceCards } from "@/components/ui/presence-cards";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
+  fetchCompromiseMonitoring,
   fetchDirectoryUsers,
   fetchSuperAdminGovernance,
   fetchSuperAdminSessions,
   GrcApiError,
+  issueSuperAdminBreakglass,
   revokeSessionKillSwitch,
+  unlockCompromiseAccount,
   updateUserRoleSuperAdmin,
 } from "@/lib/grc-client";
 import type {
   ActiveSessionRead,
+  BreakglassVoucherResponse,
+  CompromiseMonitoringOverviewResponse,
   GovernanceStatusResponse,
   UserRole,
   UserSummary,
@@ -45,6 +53,8 @@ export default function SuperAdminPage() {
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [sessions, setSessions] = useState<ActiveSessionRead[]>([]);
   const [governance, setGovernance] = useState<GovernanceStatusResponse | null>(null);
+  const [monitoring, setMonitoring] = useState<CompromiseMonitoringOverviewResponse | null>(null);
+  const [issuedVoucher, setIssuedVoucher] = useState<BreakglassVoucherResponse | null>(null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -52,6 +62,7 @@ export default function SuperAdminPage() {
   const [error, setError] = useState<string | null>(null);
 
   const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
+  const isRestrictedRecovery = Boolean(session?.is_restricted_recovery);
   const presenceByUserId = new Map(
     (adminPresence?.admins ?? []).map((member) => [member.user_id, member])
   );
@@ -64,14 +75,16 @@ export default function SuperAdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const [userList, sessList, govStatus] = await Promise.all([
+      const [userList, sessList, govStatus, monitorData] = await Promise.all([
         fetchDirectoryUsers(),
         fetchSuperAdminSessions(),
         fetchSuperAdminGovernance(),
+        fetchCompromiseMonitoring(),
       ]);
       setUsers(userList);
       setSessions(sessList);
       setGovernance(govStatus);
+      setMonitoring(monitorData);
     } catch (err) {
       setError(
         err instanceof GrcApiError ? err.message : "Failed to load Super-Admin console."
@@ -136,6 +149,39 @@ export default function SuperAdminPage() {
     }
   }
 
+  async function handleIssueBreakglass(userId: string) {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const voucher = await issueSuperAdminBreakglass(userId);
+      setIssuedVoucher(voucher);
+      setFeedback(
+        `Issued 15-minute single-use break-glass voucher for ${voucher.target_user_email}.`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to issue break-glass voucher.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUnlockCompromise(userId: string) {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await unlockCompromiseAccount(userId);
+      setFeedback(res.message);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to unlock account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
@@ -172,6 +218,134 @@ export default function SuperAdminPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {/* Live Compromise Monitoring & Passkey Recovery Alerts */}
+          {monitoring && (
+            <section className="rounded-xl border border-amber-500/35 bg-white p-4 sm:p-5 dark:border-amber-500/25 dark:bg-obsidian-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    Compromise Monitoring &amp; Dual-Control Break-Glass
+                  </div>
+                  <h2 className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Active Passkey-Recovery Sessions ({monitoring.monitored_recovery_sessions.length}) &amp; Locked Accounts ({monitoring.locked_accounts.length})
+                  </h2>
+                </div>
+              </div>
+
+              {issuedVoucher && (
+                <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-50 p-3 text-xs text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+                  <div className="font-mono text-[11px] font-semibold uppercase">
+                    15-Minute Single-Use Break-Glass Voucher for {issuedVoucher.target_user_email}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <code className="rounded bg-white px-2.5 py-1 font-mono text-sm font-bold text-slate-900 dark:bg-obsidian-950 dark:text-emerald-300">
+                      {issuedVoucher.voucher_code}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard.writeText(issuedVoucher.voucher_code)}
+                      className="rounded border border-emerald-500/40 px-2 py-1 font-mono text-[11px] font-semibold hover:bg-emerald-500/15"
+                    >
+                      Copy Voucher
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px]">{issuedVoucher.message}</p>
+                </div>
+              )}
+
+              {monitoring.monitored_recovery_sessions.length === 0 &&
+              monitoring.locked_accounts.length === 0 ? (
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                  No accounts are currently under Restricted Passkey Recovery monitoring or Compromise Lockdown.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {monitoring.monitored_recovery_sessions.map((ms) => {
+                    const isSelf = session?.user.id === ms.user_id;
+                    return (
+                      <div
+                        key={ms.session_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-50/60 px-3.5 py-2.5 text-xs dark:bg-amber-500/10"
+                      >
+                        <div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">
+                            {ms.user_name}{" "}
+                            <span className="font-mono text-[11px] text-amber-800 dark:text-amber-300">
+                              ({ms.user_role}) · RESTRICTED_RECOVERY (2h Cap)
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                            {ms.user_email} · Step-Up:{" "}
+                            {ms.recovery_step_up_verified ? "Verified (Monitored)" : "Awaiting Layer 2"}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={submitting || isSelf || isRestrictedRecovery}
+                            title={
+                              isSelf
+                                ? "Segregation of Duties: cannot issue break-glass voucher for yourself"
+                                : "Issue 15-minute single-use break-glass voucher"
+                            }
+                            onClick={() => void handleIssueBreakglass(ms.user_id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-600/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-950 dark:text-amber-300"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            Issue 15m Break-Glass
+                          </button>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => void handleKillSession(ms.session_id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300"
+                          >
+                            <PowerOff className="h-3 w-3" />
+                            Kill Session
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {monitoring.locked_accounts.map((la) => {
+                    const isSelf = session?.user.id === la.user_id;
+                    return (
+                      <div
+                        key={la.user_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-50 px-3.5 py-2.5 text-xs dark:bg-rose-500/10"
+                      >
+                        <div>
+                          <div className="font-semibold text-rose-900 dark:text-rose-200">
+                            LOCKED · {la.full_name} ({la.role})
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-rose-800/80 dark:text-rose-300">
+                            {la.email} · {la.compromise_lock_reason || "Compromise lockdown"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={submitting || isSelf || isRestrictedRecovery}
+                          title={
+                            isSelf
+                              ? "Segregation of Duties: independent Super-Admin required to unlock"
+                              : "Unlock account after compromise review"
+                          }
+                          onClick={() => void handleUnlockCompromise(la.user_id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                        >
+                          <Unlock className="h-3 w-3" />
+                          Independent Unlock
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Governance Policy Posture */}
           {governance && (
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -260,32 +434,39 @@ export default function SuperAdminPage() {
                         {u.domain_specialty || "—"}
                       </td>
                       <td className="px-3 py-3 sm:px-5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            value={roleDrafts[u.id] || u.role}
-                            onChange={(e) =>
-                              setRoleDrafts((prev) => ({
-                                ...prev,
-                                [u.id]: e.target.value as UserRole,
-                              }))
-                            }
-                            className="min-w-0 w-full max-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono sm:w-auto dark:border-slate-700 dark:bg-obsidian-950"
-                          >
-                            {ALL_ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => void handleRoleChange(u)}
-                            className="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950"
-                          >
-                            Apply
-                          </button>
-                        </div>
+                        {isRestrictedRecovery ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            <Lock className="h-3 w-3" />
+                            Disabled in Recovery Mode
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={roleDrafts[u.id] || u.role}
+                              onChange={(e) =>
+                                setRoleDrafts((prev) => ({
+                                  ...prev,
+                                  [u.id]: e.target.value as UserRole,
+                                }))
+                              }
+                              className="min-w-0 w-full max-w-[180px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono sm:w-auto dark:border-slate-700 dark:bg-obsidian-950"
+                            >
+                              {ALL_ROLES.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => void handleRoleChange(u)}
+                              className="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950"
+                            >
+                              Apply
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

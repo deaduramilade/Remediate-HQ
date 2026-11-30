@@ -49,6 +49,9 @@ export interface AuthenticatedUser {
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
   requires_passkey_enrollment?: boolean;
+  compromise_locked?: boolean;
+  compromise_locked_at?: string | null;
+  compromise_lock_reason?: string | null;
 }
 
 export interface UserSummary {
@@ -95,6 +98,11 @@ export interface SessionInfoResponse {
   auth_event?: "sign_in" | "sign_up";
   auth_email_status?: "sent" | "queued_sandbox" | "skipped_by_preference" | "failed" | null;
   is_otp_recovery?: boolean;
+  is_restricted_recovery?: boolean;
+  recovery_step_up_verified?: boolean;
+  requires_recovery_step_up?: boolean;
+  recovery_failed_attempts?: number;
+  recovery_max_attempts?: number;
 }
 
 export interface AccountSettingsUpdatePayload {
@@ -104,6 +112,9 @@ export interface AccountSettingsUpdatePayload {
   email_task_alerts?: boolean;
   admin_presence_banners?: boolean;
   requires_passkey_enrollment?: boolean;
+  compromise_locked?: boolean;
+  compromise_locked_at?: string | null;
+  compromise_lock_reason?: string | null;
 }
 
 export interface UserSessionSummaryRead {
@@ -272,6 +283,7 @@ export interface PasskeyCredentialRead {
   sign_count: number;
   created_at: string;
   last_used_at: string | null;
+  recovery_codes?: string[] | null;
 }
 
 export interface PasskeyOptionsResponse {
@@ -471,6 +483,8 @@ export interface ActiveSessionRead {
   lock_policy_minutes?: number;
   lock_remaining_seconds?: number;
   is_locked?: boolean;
+  is_restricted_recovery?: boolean;
+  recovery_step_up_verified?: boolean;
 }
 
 export interface GovernanceStatusResponse {
@@ -501,4 +515,52 @@ export interface AttachmentDownloadResponse {
 export interface RoleElevationResult {
   user: UserSummary;
   revoked_sessions_count: number;
+}
+
+export interface RecoveryCodeStatusResponse {
+  remaining_codes_count: number;
+  total_codes_count: number;
+  has_active_breakglass: boolean;
+  breakglass_expires_at: string | null;
+  compromise_locked: boolean;
+  compromise_lock_reason: string | null;
+}
+
+export interface RecoveryCodesGeneratedResponse {
+  recovery_codes: string[];
+  generated_at: string;
+  message: string;
+}
+
+export interface BreakglassVoucherResponse {
+  target_user_id: string;
+  target_user_email: string;
+  target_user_name: string;
+  voucher_code: string;
+  expires_at: string;
+  approved_by_email: string;
+  message: string;
+}
+
+export interface CompromiseLockedAccountRead {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  compromise_locked_at: string | null;
+  compromise_lock_reason: string | null;
+}
+
+export interface CompromiseMonitoringOverviewResponse {
+  monitored_recovery_sessions: ActiveSessionRead[];
+  locked_accounts: CompromiseLockedAccountRead[];
+}
+
+export interface CompromiseUnlockResponse {
+  user_id: string;
+  email: string;
+  full_name: string;
+  unlocked_by_email: string;
+  unlocked_at: string;
+  message: string;
 }

@@ -23,6 +23,9 @@ from app.schemas.grc import (
     PasskeyRegistrationVerifyPayload,
     PresenceHeartbeatPayload,
     PresenceHeartbeatResponse,
+    RecoveryCodesGeneratedResponse,
+    RecoveryCodeStatusResponse,
+    RecoveryStepUpVerifyPayload,
     ResumeSessionPayload,
     SessionInfoResponse,
     UserRole,
@@ -37,6 +40,13 @@ from app.services.passkey_service import (
     verify_and_store_passkey_registration,
     verify_passkey_login,
 )
+from app.services.recovery_service import (
+    generate_recovery_codes_for_user,
+    get_recovery_code_status,
+    has_any_recovery_codes,
+    request_breakglass_recovery,
+    verify_recovery_step_up,
+)
 from app.services.session_service import (
     clear_session_cookie,
     create_otp_challenge,
@@ -44,6 +54,7 @@ from app.services.session_service import (
     dispatch_auth_activity_email,
     dispatch_passkey_security_email,
     get_admin_work_time,
+    list_directory_users,
     list_user_sessions,
     record_presence_heartbeat,
     resume_locked_session,
@@ -131,19 +142,21 @@ async def verify_otp(
     request: Request,
     response: Response,
 ) -> SessionInfoResponse:
-    """Verify 6-digit OTP, issue strict session cookie, and trigger sign-in/up email."""
+    """Verify 6-digit OTP, issue strict session cookie, and trigger sign-in/up or recovery alert."""
     verify_otp_challenge(email=payload.email, otp_code=payload.otp_code)
     client_ip = _extract_client_ip(request)
     user_agent = _extract_user_agent(request)
+    existing_user = next(
+        (u for u in list_directory_users() if u.email.lower() == payload.email.lower()),
+        None,
+    )
+    is_otp_recovery = existing_user is not None and count_user_passkeys(existing_user.id) > 0
     raw_token, session_info = create_user_session(
         email=payload.email,
         auth_provider="EMAIL_OTP",
         client_ip=client_ip,
         user_agent=user_agent,
-    )
-    is_otp_recovery = (
-        session_info.auth_event == "sign_in"
-        and count_user_passkeys(session_info.user.id) > 0
+        is_restricted_recovery=is_otp_recovery,
     )
     email_status = await dispatch_auth_activity_email(
         session_info,
@@ -185,8 +198,15 @@ async def verify_passkey_registration(
     request: Request,
     session: SessionInfoResponse = Depends(get_current_session),
 ) -> PasskeyCredentialRead:
-    """Verify WebAuthn attestationObject, bind passkey, and dispatch security email alert."""
+    """Verify WebAuthn attestationObject, bind passkey, mint initial recovery codes, and email alert."""
     created = verify_and_store_passkey_registration(session, payload)
+    if not has_any_recovery_codes(session.user.id):
+        generated = generate_recovery_codes_for_user(
+            session.user.id,
+            session.user.role,
+            reason="initial_passkey_enrollment",
+        )
+        created = created.model_copy(update={"recovery_codes": generated.recovery_codes})
     await dispatch_passkey_security_email(
         session,
         event="enrolled",
@@ -252,12 +272,76 @@ async def complete_passkey_login(
 
 @router.get("/session", response_model=SessionInfoResponse)
 def read_current_session(request: Request) -> SessionInfoResponse:
-    """Return non-sliding session state (incl. `is_locked`) or 401 Unauthorized.
+    """Return non-sliding session state (incl. `is_locked` and `requires_recovery_step_up`) or 401."""
+    return validate_session_token(
+        _extract_session_token(request),
+        allow_locked=True,
+        allow_unverified_recovery=True,
+    )
 
-    A locked session is still reported here (with `is_locked=true`) so the portal can
-    show the Cloudflare Turnstile resume screen; every protected GRC API returns 423.
-    """
-    return validate_session_token(_extract_session_token(request), allow_locked=True)
+
+@router.get("/recovery-codes/status", response_model=RecoveryCodeStatusResponse)
+def read_recovery_code_status(request: Request) -> RecoveryCodeStatusResponse:
+    """Return remaining recovery codes & break-glass status for the caller (allowed at recovery gate)."""
+    session = validate_session_token(
+        _extract_session_token(request),
+        allow_locked=True,
+        allow_unverified_recovery=True,
+    )
+    return get_recovery_code_status(session.user.id)
+
+
+@router.post("/recovery-codes/regenerate", response_model=RecoveryCodesGeneratedResponse)
+def regenerate_recovery_codes(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> RecoveryCodesGeneratedResponse:
+    """Mint 8 fresh single-use cryptographic recovery codes (blocked during Restricted Recovery Mode)."""
+    if session.is_restricted_recovery:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot regenerate recovery codes during Restricted Recovery Mode. Sign in with a Passkey first.",
+        )
+    return generate_recovery_codes_for_user(
+        session.user.id,
+        session.user.role,
+        reason="user_regenerated",
+    )
+
+
+@router.post("/recovery/verify-code", response_model=SessionInfoResponse)
+async def verify_recovery_code(
+    payload: RecoveryStepUpVerifyPayload,
+    request: Request,
+    response: Response,
+) -> SessionInfoResponse:
+    """Complete mandatory second-layer verification for lost-passkey OTP recovery sessions."""
+    try:
+        return await verify_recovery_step_up(
+            _extract_session_token(request),
+            recovery_code=payload.recovery_code,
+            turnstile_token=payload.turnstile_token,
+            client_ip=_extract_client_ip(request),
+            user_agent=_extract_user_agent(request),
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_423_LOCKED:
+            clear_session_cookie(response)
+        raise
+
+
+@router.post("/recovery/request-breakglass")
+async def request_recovery_breakglass(request: Request) -> dict[str, object]:
+    """Alert independent Super-Admins to issue a 15-minute dual-control break-glass recovery voucher."""
+    session = validate_session_token(
+        _extract_session_token(request),
+        allow_locked=True,
+        allow_unverified_recovery=True,
+    )
+    return await request_breakglass_recovery(
+        session,
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
 
 
 @router.post("/session/resume", response_model=SessionInfoResponse)

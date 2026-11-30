@@ -25,6 +25,12 @@ class User(Base):
     email_task_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     admin_presence_banners: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     requires_passkey_enrollment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    compromise_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    compromise_locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    compromise_lock_reason: Mapped[str | None] = mapped_column(String(255))
+    recovery_breakglass_code_hash: Mapped[str | None] = mapped_column(String(255))
+    recovery_breakglass_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recovery_breakglass_approved_by: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -54,6 +60,9 @@ class UserSession(Base):
     worked_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     client_ip: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(255))
+    is_restricted_recovery: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    recovery_step_up_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    recovery_failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class OtpToken(Base):
@@ -90,6 +99,22 @@ class UserPasskey(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class UserRecoveryCode(Base):
+    """Hashed single-use high-entropy cryptographic recovery code for lost-passkey step-up."""
+
+    __tablename__ = "user_recovery_codes"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class Control(Base):

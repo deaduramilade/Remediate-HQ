@@ -32,6 +32,8 @@ import {
   fetchAdminWorkTime,
   fetchMyLoginSessions,
   fetchMyPasskeys,
+  fetchRecoveryCodeStatus,
+  regenerateRecoveryCodes,
   revokeMyLoginSession,
   updateAccountSettings,
 } from "@/lib/auth-client";
@@ -49,6 +51,7 @@ import {
 import type {
   AdminWorkTimeResponse,
   PasskeyCredentialRead,
+  RecoveryCodeStatusResponse,
   UserSessionSummaryRead,
 } from "@/types/grc";
 
@@ -111,6 +114,9 @@ export default function SettingsPage() {
   const [registeringPasskey, setRegisteringPasskey] = useState(false);
   const [deletingPasskeyId, setDeletingPasskeyId] = useState<string | null>(null);
   const [passkeySupported, setPasskeySupported] = useState(true);
+  const [recoveryStatus, setRecoveryStatus] = useState<RecoveryCodeStatusResponse | null>(null);
+  const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
+  const [regeneratingCodes, setRegeneratingCodes] = useState(false);
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,8 +167,12 @@ export default function SettingsPage() {
     if (!session) return;
     setPasskeysLoading(true);
     try {
-      const list = await fetchMyPasskeys();
+      const [list, recStatus] = await Promise.all([
+        fetchMyPasskeys(),
+        fetchRecoveryCodeStatus().catch(() => null),
+      ]);
       setPasskeys(list);
+      if (recStatus) setRecoveryStatus(recStatus);
     } catch {
       // Quietly omit if session locked/expired
     } finally {
@@ -188,12 +198,33 @@ export default function SettingsPage() {
     try {
       const created = await registerBrowserPasskey(passkeyDeviceName.trim() || undefined);
       setPasskeyDeviceName("");
+      if (created.recovery_codes && created.recovery_codes.length > 0) {
+        setFreshRecoveryCodes(created.recovery_codes);
+      }
       setFeedback(`Passkey "${created.device_name}" enrolled. Security alert dispatched and passwordless sign-in enabled.`);
       await Promise.all([loadPasskeys(), refreshSession({ silent: true })]);
     } catch (err) {
       setError(formatWebAuthnError(err));
     } finally {
       setRegisteringPasskey(false);
+    }
+  }
+
+  async function handleRegenerateRecoveryCodes() {
+    setError(null);
+    setFeedback(null);
+    setRegeneratingCodes(true);
+    try {
+      const res = await regenerateRecoveryCodes();
+      setFreshRecoveryCodes(res.recovery_codes);
+      setFeedback(res.message);
+      await loadPasskeys();
+    } catch (err) {
+      setError(
+        err instanceof AuthApiError ? err.message : "Failed to regenerate recovery codes."
+      );
+    } finally {
+      setRegeneratingCodes(false);
     }
   }
 
@@ -554,6 +585,78 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 ))
+              )}
+            </div>
+
+            {/* Single-Use Cryptographic Recovery Codes Vault */}
+            <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-50/50 p-4 dark:border-amber-500/25 dark:bg-amber-500/5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Single-Use Cryptographic Recovery Codes
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    Required as Layer-2 verification if you ever lose your Passkey device and sign
+                    in via Email OTP. Stored hashed; each code burns permanently on use.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {recoveryStatus && (
+                    <span className="rounded-full border border-amber-500/35 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:bg-obsidian-950 dark:text-amber-300">
+                      {recoveryStatus.remaining_codes_count}/{recoveryStatus.total_codes_count || 8} left
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={regeneratingCodes || Boolean(session?.is_restricted_recovery)}
+                    title={
+                      session?.is_restricted_recovery
+                        ? "Sign in with a Passkey to regenerate recovery codes"
+                        : "Mint 8 fresh single-use recovery codes"
+                    }
+                    onClick={() => void handleRegenerateRecoveryCodes()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-600/40 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-950 dark:text-amber-300"
+                  >
+                    {regeneratingCodes ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {recoveryStatus && recoveryStatus.total_codes_count > 0
+                      ? "Regenerate 8 Codes"
+                      : "Generate 8 Codes"}
+                  </button>
+                </div>
+              </div>
+
+              {freshRecoveryCodes && freshRecoveryCodes.length > 0 && (
+                <div className="mt-3 rounded-lg border border-emerald-500/35 bg-white p-3.5 dark:bg-obsidian-950">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-400">
+                      Save Offline Now — Shown Only Once
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void navigator.clipboard.writeText(freshRecoveryCodes.join("\n"))
+                      }
+                      className="rounded border border-emerald-500/40 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                    >
+                      Copy All 8 Codes
+                    </button>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {freshRecoveryCodes.map((code) => (
+                      <code
+                        key={code}
+                        className="rounded border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-obsidian-900 dark:text-emerald-300"
+                      >
+                        {code}
+                      </code>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </section>

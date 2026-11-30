@@ -9,6 +9,8 @@ import type {
   PasskeyOptionsResponse,
   PresenceEventType,
   PresenceHeartbeatResponse,
+  RecoveryCodesGeneratedResponse,
+  RecoveryCodeStatusResponse,
   ResumeSessionPayload,
   SessionInfoResponse,
   UserSessionSummaryRead,
@@ -332,4 +334,64 @@ export async function fetchAdminWorkTime(): Promise<AdminWorkTimeResponse> {
     throw new AuthApiError(await parseErrorDetail(response), response.status);
   }
   return (await response.json()) as AdminWorkTimeResponse;
+}
+
+export async function fetchRecoveryCodeStatus(): Promise<RecoveryCodeStatusResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/recovery-codes/status`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as RecoveryCodeStatusResponse;
+}
+
+export async function regenerateRecoveryCodes(): Promise<RecoveryCodesGeneratedResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/recovery-codes/regenerate`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as RecoveryCodesGeneratedResponse;
+}
+
+export async function verifyRecoveryStepUpCode(
+  recoveryCode: string,
+  turnstileToken?: string
+): Promise<SessionInfoResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/recovery/verify-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      recovery_code: recoveryCode,
+      turnstile_token: turnstileToken || undefined,
+    }),
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as SessionInfoResponse;
+}
+
+export async function requestRecoveryBreakglass(): Promise<{
+  status: string;
+  notified_super_admins: number;
+  message: string;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/recovery/request-breakglass`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new AuthApiError(await parseErrorDetail(response), response.status);
+  }
+  return (await response.json()) as {
+    status: string;
+    notified_super_admins: number;
+    message: string;
+  };
 }

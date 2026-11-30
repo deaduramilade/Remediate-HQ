@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
-from app.api.routes.auth import get_current_session, require_roles
+from app.api.routes.auth import _extract_client_ip, _extract_user_agent, get_current_session, require_roles
 from app.schemas.grc import (
     ActiveSessionRead,
     AdminAttendanceResponse,
@@ -17,6 +17,9 @@ from app.schemas.grc import (
     AdminUserInviteRequest,
     AttachmentDownloadResponse,
     AuditLogRead,
+    BreakglassVoucherResponse,
+    CompromiseMonitoringOverviewResponse,
+    CompromiseUnlockResponse,
     ControlCreate,
     ControlDetail,
     ControlTestExecuteRequest,
@@ -40,7 +43,14 @@ from app.schemas.grc import (
     UserSummary,
 )
 from app.services import grc_service
+from app.services.recovery_service import (
+    get_compromise_monitoring_overview,
+    issue_super_admin_breakglass_voucher,
+    trigger_compromise_lockdown,
+    unlock_compromise_locked_account,
+)
 from app.services.session_service import (
+    clear_session_cookie,
     get_admin_attendance_log,
     get_governance_status,
     invite_or_update_standard_user,
@@ -352,12 +362,40 @@ class RoleElevationResult(BaseModel):
 
 
 @router.patch("/super-admin/users/{user_id}/role", response_model=RoleElevationResult)
-def super_admin_update_role(
+async def super_admin_update_role(
     user_id: UUID,
     payload: SuperAdminRoleUpdateRequest,
-    session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+    request: Request,
+    response: Response,
+    session: SessionInfoResponse = Depends(get_current_session),
 ) -> RoleElevationResult:
-    """Promote/demote any role and terminate prior sessions immediately."""
+    """Promote/demote any role; triggers immediate Compromise Lockdown if attempted during Restricted Recovery Mode."""
+    if session.is_restricted_recovery:
+        await trigger_compromise_lockdown(
+            session,
+            reason=(
+                f"Role-tampering attempt (requested role={payload.role} on user {user_id}) "
+                f"during monitored passkey recovery session"
+            ),
+            audit_action="COMPROMISE_LOCKDOWN_ROLE_TAMPER",
+            client_ip=_extract_client_ip(request),
+            user_agent=_extract_user_agent(request),
+        )
+        clear_session_cookie(response)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Compromise lockdown triggered: role modification attempted during Restricted Recovery Mode. "
+                "Account locked, all sessions terminated, and independent Super-Admins alerted."
+            ),
+        )
+
+    if session.user.role != "SUPER_ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Required role: SUPER_ADMIN.",
+        )
+
     updated, revoked_count = update_user_role_super_admin(
         target_user_id=user_id,
         new_role=payload.role,
@@ -374,6 +412,38 @@ def super_admin_update_role(
         ),
     )
     return RoleElevationResult(user=updated, revoked_sessions_count=revoked_count)
+
+
+@router.get("/super-admin/compromise-monitoring", response_model=CompromiseMonitoringOverviewResponse)
+def super_admin_compromise_monitoring(
+    _session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+) -> CompromiseMonitoringOverviewResponse:
+    """Live Super-Admin Command Center board for active RESTRICTED_RECOVERY sessions & locked accounts."""
+    return get_compromise_monitoring_overview()
+
+
+@router.post(
+    "/super-admin/users/{user_id}/recovery-breakglass",
+    response_model=BreakglassVoucherResponse,
+)
+def super_admin_issue_breakglass(
+    user_id: UUID,
+    session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+) -> BreakglassVoucherResponse:
+    """Dual-control Super-Admin approval: issue a 15-minute single-use break-glass recovery voucher (SoD enforced)."""
+    return issue_super_admin_breakglass_voucher(session, user_id)
+
+
+@router.post(
+    "/super-admin/users/{user_id}/unlock-compromise",
+    response_model=CompromiseUnlockResponse,
+)
+async def super_admin_unlock_compromise(
+    user_id: UUID,
+    session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+) -> CompromiseUnlockResponse:
+    """Independent Super-Admin unlock for a compromise-locked account (SoD enforced)."""
+    return await unlock_compromise_locked_account(session, user_id)
 
 
 @router.get("/super-admin/sessions", response_model=list[ActiveSessionRead])
