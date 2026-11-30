@@ -65,14 +65,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
-const PAYBRIDGE_ACCOUNTS = [
-  { email: "adaeze.okafor@paybridge.ng", role: "CONTROL_OWNER (20m lock · 24h max)" },
-  { email: "tunde.bakare@paybridge.ng", role: "EVIDENCE_REVIEWER (20m lock · 24h max)" },
-  { email: "kemi.folarin@paybridge.ng", role: "READ_ONLY_AUDITOR (20m lock · 24h max)" },
-  { email: "dolapo.johnson@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
-  { email: "samuel.okunribido@paybridge.ng", role: "SUPER_ADMIN (30m lock · 12h strict)" },
-];
-
 function formatLockTimer(seconds: number): string {
   if (seconds <= 0) return "Locked";
   const mins = Math.floor(seconds / 60);
@@ -394,30 +386,11 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                   Sign in to continue
                 </h1>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  All PayBridge NG modules require authentication via Cloudflare Turnstile + Email
-                  OTP or SSO.
+                  All RemediateHQ modules require authentication via Cloudflare Turnstile +
+                  Passkey (FIDO2) or Email OTP. New accounts start with least-privilege access;
+                  elevated Admin and Super-Admin roles are granted exclusively by authorized
+                  Super-Admins.
                 </p>
-
-                <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:p-4 dark:border-slate-800 dark:bg-obsidian-950">
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    PayBridge NG Demo Accounts
-                  </p>
-                  <div className="mt-2.5 space-y-1.5 font-mono text-xs">
-                    {PAYBRIDGE_ACCOUNTS.map((acct) => (
-                      <div
-                        key={acct.email}
-                        className="flex flex-col justify-between gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 sm:flex-row sm:items-center sm:gap-2 dark:border-slate-800 dark:bg-obsidian-900"
-                      >
-                        <span className="break-all text-slate-800 dark:text-slate-200">
-                          {acct.email}
-                        </span>
-                        <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">
-                          {acct.role}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
 
                 <div className="mt-5 flex justify-end">
                   <Link

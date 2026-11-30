@@ -28,14 +28,6 @@ interface EmailOtpFormProps {
   initialFullName?: string;
 }
 
-export const PAYBRIDGE_QUICK_PERSONAS = [
-  { label: "Owner · 20m", email: "adaeze.okafor@paybridge.ng", fullName: "Adaeze Okafor" },
-  { label: "Reviewer · 20m", email: "tunde.bakare@paybridge.ng", fullName: "Tunde Bakare" },
-  { label: "Auditor · 20m", email: "kemi.folarin@paybridge.ng", fullName: "Kemi Folarin" },
-  { label: "Super-Admin · Dolapo (30m)", email: "dolapo.johnson@paybridge.ng", fullName: "Dolapo Olayimika Johnson" },
-  { label: "Super-Admin · Samuel (30m)", email: "samuel.okunribido@paybridge.ng", fullName: "Samuel Okunribido" },
-];
-
 export function EmailOtpForm({
   turnstileToken,
   onRequireTurnstileReset,
@@ -323,30 +315,8 @@ export function EmailOtpForm({
         </button>
 
         <p className="text-center font-mono text-[11px] text-slate-500 dark:text-slate-400">
-          Max 5 / 15m · 10m TTL · 3-strike lock
+          Max 5 / 15m · 10m TTL · 3-strike lock · Roles assigned exclusively by Super-Admin
         </p>
-      </div>
-
-      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 dark:border-slate-800 dark:bg-obsidian-950">
-        <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Quick-Fill Demo Persona
-        </p>
-        <div className="mt-2.5 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex sm:flex-wrap">
-          {PAYBRIDGE_QUICK_PERSONAS.map((persona) => (
-            <button
-              key={persona.email}
-              type="button"
-              onClick={() => {
-                setEmail(persona.email);
-                setFullName(persona.fullName);
-                setErrorMessage(null);
-              }}
-              className="whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-center font-mono text-xs font-medium text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200 dark:hover:text-emerald-300"
-            >
-              {persona.label}
-            </button>
-          ))}
-        </div>
       </div>
     </form>
   );

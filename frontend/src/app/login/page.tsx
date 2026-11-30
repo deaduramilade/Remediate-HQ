@@ -16,10 +16,7 @@ import { RhqLogo } from "@/components/brand/RhqLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisclaimerFooter";
 import { TurnstileGate } from "@/components/auth/TurnstileGate";
-import {
-  EmailOtpForm,
-  PAYBRIDGE_QUICK_PERSONAS,
-} from "@/components/auth/EmailOtpForm";
+import { EmailOtpForm } from "@/components/auth/EmailOtpForm";
 import { PasskeyAuthPanel } from "@/components/auth/PasskeyAuthPanel";
 import { SessionRetentionCard } from "@/components/auth/SessionRetentionCard";
 import {
@@ -63,18 +60,10 @@ export default function LoginPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      const personaEmail = (params.get("persona") ?? "").trim().toLowerCase();
-      if (tabParam === "otp" || (personaEmail && tabParam !== "passkey")) {
+      if (tabParam === "otp") {
         setAuthTab("otp");
       } else if (tabParam === "passkey") {
         setAuthTab("passkey");
-      }
-      if (personaEmail) {
-        const matched = PAYBRIDGE_QUICK_PERSONAS.find(
-          (p) => p.email.toLowerCase() === personaEmail
-        );
-        setPresetEmail(matched ? matched.email : personaEmail);
-        setPresetName(matched ? matched.fullName : "");
       }
     }
 

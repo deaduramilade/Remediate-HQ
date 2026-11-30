@@ -68,7 +68,7 @@ export function SessionRetentionCard() {
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3.5 text-xs dark:border-slate-800">
         <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
           <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          Turnstile · OTP / PKCE S256
+          Turnstile · Passkey (FIDO2) · Email OTP
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
           <Lock className="h-3 w-3" />
