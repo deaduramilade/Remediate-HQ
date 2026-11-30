@@ -1,7 +1,9 @@
 /**
  * Resolve FastAPI backend base URL from NEXT_PUBLIC_API_BASE_URL or NEXT_PUBLIC_API_URL.
- * Aligns localhost/127.0.0.1 in development so HttpOnly SameSite=Lax cookies stick cleanly,
- * and never falls back to a hardcoded localhost URL in production builds.
+ * - In production browsers (e.g. *.up.railway.app or custom domains), returns "" so all
+ *   /api/* requests stay same-origin via Next.js rewrites and HttpOnly SameSite=Lax cookies
+ *   stick reliably without cross-site cookie blocking.
+ * - In local development, aligns localhost/127.0.0.1 so cookies stick cleanly.
  */
 export function getApiBaseUrl(): string {
   const configured = (
@@ -27,6 +29,11 @@ export function getApiBaseUrl(): string {
       } catch {
         return `http://${activeHost}:8000`;
       }
+    }
+
+    // Production browser: route /api/* through Next.js same-origin rewrite proxy
+    if (process.env.NODE_ENV === "production") {
+      return "";
     }
   }
 
