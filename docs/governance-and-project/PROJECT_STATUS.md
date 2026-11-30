@@ -1,8 +1,8 @@
 # Project Status — RemediateHQ
 
-> **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `feat/session-turnstile-lock`  
-> **Phase:** Local Full-Stack Platform Verified (`feat/session-turnstile-lock`) · Awaiting Live `.env` Cloud Provisioning & Final E-Campus Packaging  
-> **Last Verified:** `2026-11-24` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
+> **Phase:** Production Deployed on Railway (`remediatehq.tech` custom domain onboarding) · Full Security Hardening Complete  
+> **Last Verified:** `2026-11-30` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -30,14 +30,22 @@
   - Implemented full FIDO2/WebAuthn passkeys ([passkey_service.py](../../backend/app/services/passkey_service.py), `user_passkeys` table/ORM, `/api/auth/passkey/*` & `/api/auth/passkeys`, [webauthn-client.ts](../../frontend/src/lib/webauthn-client.ts), [PasskeyAuthPanel.tsx](../../frontend/src/components/auth/PasskeyAuthPanel.tsx), and Passkey enrollment/removal in `/settings`) with Passkey-first `/login`, mandatory post-signup passkey enrollment (`requires_passkey_enrollment` for new accounts; pre-seeded PayBridge NG personas exempt), multi-device enrollment/revocation, Email OTP forgotten/borrowed-device recovery (`is_otp_recovery`, temporary single-session vs. permanent passkey choice), immutable audit events (`PASSKEY_ENROLLED`, `PASSKEY_REVOKED`, `OTP_DEVICE_RECOVERY_LOGIN`), and security email alerts.
   - Hardened Railway deployment configs (`cryptography` in `requirements.txt`, `CORS_ORIGINS` + `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL` + `NEXT_PUBLIC_API_BASE_URL` with zero hardcoded localhost fallback in production mode).
 
-### Latest Verified Checks (`2026-11-29`)
-- `python -m py_compile` across every module under `backend/app/` (`21` files, `exit code 0`).
+- **Step 9 — Railway Cloud Deployment, Lost-Passkey Recovery Codes, Dual-Control Break-Glass, Compromise Lockdown & Production UI Polish (`2026-11-30`):**
+  - Deferred GRC store seeding out of module import into FastAPI `lifespan` (`warmup_store_on_startup`) for resilient Railway Postgres cold starts.
+  - Added runtime same-origin Next.js API proxy (`frontend/src/app/api/[...path]/route.ts`) preserving `HttpOnly; Secure; SameSite=Lax` cookies cleanly on both `*.up.railway.app` and `remediatehq.tech`.
+  - Implemented **8 single-use cryptographic recovery codes** (`user_recovery_codes`, HMAC-SHA256 hashed at rest, auto-minted on first Passkey enrollment, burned on use), **Mandatory Layer-2 Recovery Verification Gate** (`RecoveryStepUpGate.tsx`, 5-strike auto-lockdown), **Dual-Control Super-Admin Break-Glass Approval** (15-minute single-use `RHQ-BG-...` vouchers, SoD enforced `403` on self-approval), **`RESTRICTED_RECOVERY` 2h cap & live Super-Admin Compromise Monitoring**, and **Hard Role-Tampering Compromise Lockdown** (`COMPROMISE_LOCKDOWN_ROLE_TAMPER`, immediate session revocation + independent Super-Admin unlock).
+  - Removed all public demo persona pickers, `SessionRetentionCard` policy banner on `/login`, and dev sandbox bypass UI controls (`TurnstileGate`, `EmailOtpForm`); updated `/privacy`, `/terms`, and `/cookies` for `remediatehq.tech`.
+  - Configured Resend as primary transactional email provider with Gmail SMTP (`smtp.gmail.com:587`, `STARTTLS`) built in on standby.
+
+### Latest Verified Checks (`2026-11-30`)
+- `python -m py_compile` across backend modules (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites (executed against local in-memory store):**
+- **Backend Regression Suites:**
+  - `backend/tests/verify_recovery_and_lockdown.py` (`5/5` PASS)
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
-  - `backend/tests/verify_account_presence_worktime.py` (`10/10` PASS — includes activity-responsive timer, profile-only calendar privacy, WAT `"11h"` vs `"23h"` CAPA SLA, FIDO2/WebAuthn ES256 passkey registration/login/replay/clone checks, mandatory post-signup enrollment, multi-device revocation, and OTP device recovery audit/email alerts)
-- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`18/18` static/app routes compiled cleanly, `exit code 0`).
+  - `backend/tests/verify_account_presence_worktime.py` (`10/10` PASS)
+- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`19` routes incl. runtime `ƒ /api/[...path]`, `exit code 0`).
 
 ---
 

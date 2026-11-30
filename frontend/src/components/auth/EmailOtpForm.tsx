@@ -162,21 +162,6 @@ export function EmailOtpForm({
             Expires in <span className="font-mono">{Math.round(otpMeta.expires_in_seconds / 60)}m</span> ·
             Remaining quota: <span className="font-mono">{otpMeta.rate_limit_remaining}</span>
           </p>
-          {otpMeta.dev_otp_preview && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-50/85 px-3 py-2 font-mono text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              <span>
-                Dev Sandbox OTP: <strong>{otpMeta.dev_otp_preview}</strong>
-              </span>
-              <button
-                type="button"
-                disabled={isLockedOut || isSubmitting}
-                onClick={() => setOtpCode(otpMeta.dev_otp_preview ?? "")}
-                className="rounded-md border border-amber-500/40 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-amber-50 disabled:opacity-50 dark:bg-obsidian-900 dark:hover:bg-obsidian-800"
-              >
-                Fill Code
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="space-y-2.5 overflow-visible">

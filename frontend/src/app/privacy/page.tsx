@@ -6,39 +6,39 @@ export default function PrivacyPage() {
   return (
     <LegalPageShell
       activePath="/privacy"
-      badge="NDPA 2023 & Capstone Baseline"
+      badge="NDPA 2023 Aligned"
       title="RemediateHQ Privacy Notice"
-      subtitle="How auth, RBAC metadata, evidence artifacts, and audit logs are handled for PayBridge NG."
-      effectiveDate="2026-11-23"
+      subtitle="How identity credentials, role metadata, compliance evidence, and immutable audit trails are processed on remediatehq.tech."
+      effectiveDate="2026-11-30"
     >
-      <section className="rounded-xl border border-amber-500/30 bg-amber-50/75 p-4 text-xs text-amber-950 dark:bg-amber-500/10 dark:text-amber-200">
-        <strong>Synthetic Data Only:</strong> Built for the fictitious{" "}
-        <span className="font-mono">PayBridge NG</span> dataset. Never upload real BVN, NIN,
-        payment cardholder, or production personal data.
+      <section className="rounded-xl border border-emerald-500/30 bg-emerald-50/75 p-4 text-xs text-emerald-950 dark:bg-emerald-500/10 dark:text-emerald-200">
+        <strong>Data Minimization &amp; Private Isolation:</strong> RemediateHQ collects only the
+        minimum identity, authentication, and compliance assurance records needed to operate the
+        platform. Never upload prohibited consumer secrets, raw cardholder PANs, or unauthorized
+        personal data.
       </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          1. Data Processed
+          1. Information Processed
         </h2>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            <strong>Identity &amp; Role:</strong> Work email, name, RBAC tier (
-            <span className="font-mono text-xs">
-              CONTROL_OWNER, EVIDENCE_REVIEWER, READ_ONLY_AUDITOR, ADMIN, SUPER_ADMIN
-            </span>
-            ), specialty, and provider (<span className="font-mono text-xs">EMAIL_OTP</span>,{" "}
-            <span className="font-mono text-xs">PASSKEY</span>).
+            <strong>Account &amp; Access Control:</strong> Work email address, display name,
+            Super-Admin-assigned RBAC tier, domain specialty, and authentication method (
+            <span className="font-mono text-xs">PASSKEY</span> or{" "}
+            <span className="font-mono text-xs">EMAIL_OTP</span>).
           </li>
           <li>
-            <strong>Session &amp; Security:</strong> HMAC OTP hashes, opaque{" "}
-            <span className="font-mono text-xs">rhq_session</span> digests, Turnstile checks, and{" "}
-            <span className="font-mono text-xs">20m / 30m</span> lock +{" "}
-            <span className="font-mono text-xs">24h / 12h</span> session limits.
+            <strong>Cryptographic Auth &amp; Security Telemetry:</strong> FIDO2/WebAuthn public
+            keys, salted HMAC digests for 6-digit OTPs and single-use recovery codes (plaintext
+            codes are never stored), opaque session token digests, client IP/device metadata for
+            security alerts, and Cloudflare Turnstile verification signals.
           </li>
           <li>
-            <strong>GRC Records:</strong> NIST CSF 2.0 controls, evidence notes, private file
-            metadata, test logs, CAPAs, and immutable{" "}
+            <strong>Compliance Assurance Records:</strong> NIST CSF 2.0 controls, immutable
+            evidence versions, private attachment metadata, independent effectiveness tests,
+            remediation CAPAs, and append-only{" "}
             <span className="font-mono text-xs">audit_logs</span>.
           </li>
         </ul>
@@ -46,29 +46,36 @@ export default function PrivacyPage() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          2. Zero Ad Trackers &amp; Storage Isolation
+          2. Zero Ad Trackers &amp; Private Evidence Storage
         </h2>
         <p>
-          Zero ad brokers, analytics SDKs, or external training pipelines. Attachments are
-          extension/MIME-checked, stored outside public web roots, and served only via
-          RBAC-verified signed URLs.
+          RemediateHQ uses zero advertising trackers, behavioral analytics brokers, or third-party
+          AI training pipelines. Uploaded compliance attachments are extension- and MIME-validated,
+          stored outside public web roots, and delivered exclusively through authenticated,
+          role-verified signed downloads.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          3. NDPA 2023, 72-Hour Breach Notice &amp; Erasure
+          3. NDPA 2023, Breach Notification &amp; Retention
         </h2>
         <p>
-          Production operators under the <strong>Nigeria Data Protection Act (NDPA 2023)</strong>{" "}
-          must appoint a DPO, notify the NDPC within <strong>72 hours</strong> of qualifying
-          breaches, and handle erasure via account deactivation and pseudonymization while keeping
-          append-only <span className="font-mono text-xs">audit_logs</span>. See{" "}
-          <Link href="/cookies" className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+          Operations align with the <strong>Nigeria Data Protection Act (NDPA 2023)</strong>,
+          including 72-hour breach notification procedures for qualifying incidents and account
+          deactivation/pseudonymization workflows that preserve immutable compliance{" "}
+          <span className="font-mono text-xs">audit_logs</span>. See our{" "}
+          <Link
+            href="/cookies"
+            className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             Cookie Notice
           </Link>{" "}
           and{" "}
-          <Link href="/terms" className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+          <Link
+            href="/terms"
+            className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             Terms of Use
           </Link>
           .

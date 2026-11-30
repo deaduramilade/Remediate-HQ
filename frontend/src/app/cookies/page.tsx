@@ -7,17 +7,18 @@ export default function CookiesPage() {
       activePath="/cookies"
       badge="Strictly Necessary Cookies Only"
       title="RemediateHQ Cookie Notice"
-      subtitle="Strictly necessary auth, anti-CSRF, Turnstile cookies, and local theme storage."
-      effectiveDate="2026-11-23"
+      subtitle="Essential authentication, anti-bot verification, and local interface preference storage on remediatehq.tech."
+      effectiveDate="2026-11-30"
     >
       <section className="rounded-xl border border-emerald-500/30 bg-emerald-50/75 p-4 text-xs text-emerald-950 dark:bg-emerald-500/10 dark:text-emerald-200">
-        <strong>No Ad or Analytics Trackers:</strong> Uses only essential security cookies and
-        local theme storage—never marketing or behavioral cookies.
+        <strong>Zero Advertising or Analytics Trackers:</strong> RemediateHQ uses only strictly
+        necessary security cookies and local theme storage—never marketing, cross-site tracking, or
+        behavioral cookies.
       </section>
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          1. Strictly Necessary Cookies
+          1. Strictly Necessary Security Cookies
         </h2>
         <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] dark:border-slate-800">
           <table className="w-full text-left text-xs">
@@ -25,7 +26,7 @@ export default function CookiesPage() {
               <tr>
                 <th className="px-4 py-2.5">Cookie</th>
                 <th className="px-4 py-2.5">Purpose</th>
-                <th className="px-4 py-2.5">Lifetime</th>
+                <th className="px-4 py-2.5">Security &amp; Lifetime</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
@@ -34,10 +35,12 @@ export default function CookiesPage() {
                   rhq_session
                 </td>
                 <td className="px-4 py-3">
-                  Authenticates API sessions and enforces RBAC and SoD.
+                  Authenticates server-side sessions and enforces RBAC, Segregation of Duties, and
+                  recovery monitoring.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  HttpOnly, SameSite=Lax, Secure (non-dev). 20m / 30m Turnstile lock; 24h User / 12h Admin cap.
+                  HttpOnly, SameSite=Lax, Secure. Non-sliding caps: 24h Standard, 12h Privileged,
+                  2h Restricted Recovery.
                 </td>
               </tr>
               <tr>
@@ -45,10 +48,11 @@ export default function CookiesPage() {
                   Cloudflare (__cf_bm / cf_clearance)
                 </td>
                 <td className="px-4 py-3">
-                  WAF &amp; Turnstile checks on /login and locked session resume.
+                  Bot protection and Cloudflare Turnstile human verification on sign-in, session
+                  resume, and recovery step-up.
                 </td>
                 <td className="px-4 py-3 font-mono text-[11px]">
-                  Managed by Cloudflare for bot protection.
+                  Managed by Cloudflare strictly for anti-bot security.
                 </td>
               </tr>
             </tbody>
@@ -58,12 +62,14 @@ export default function CookiesPage() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          2. Theme Storage &amp; Revocation
+          2. Local Preferences &amp; Instant Revocation
         </h2>
         <p>
-          Theme toggle saves only <span className="font-mono text-xs">rhq-theme</span> in local
-          storage (no credentials). Clicking <strong>Sign Out</strong> revokes the server session
-          and clears <span className="font-mono text-xs">rhq_session</span> immediately.
+          The theme toggle stores only <span className="font-mono text-xs">rhq-theme</span> in
+          browser local storage (no credentials or personal data). Clicking{" "}
+          <strong>Sign Out</strong> or revoking a session in <strong>Settings</strong> immediately
+          invalidates the server-side session and clears{" "}
+          <span className="font-mono text-xs">rhq_session</span>.
         </p>
       </section>
     </LegalPageShell>

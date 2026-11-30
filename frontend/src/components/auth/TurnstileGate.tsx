@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 
 declare global {
   interface Window {
@@ -30,7 +30,6 @@ interface TurnstileGateProps {
 
 const TURNSTILE_SCRIPT_SRC =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-const DEV_SANDBOX_TOKEN = "cf-turnstile-dev-verified";
 
 function isConfiguredTurnstileKey(siteKey: string | undefined): siteKey is string {
   if (!siteKey) return false;
@@ -43,8 +42,9 @@ export function TurnstileGate({
   onTokenChange,
   resetSignal = 0,
 }: TurnstileGateProps) {
-  const siteKey = process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY;
-  const isDev = process.env.NODE_ENV === "development";
+  const siteKey =
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
+    process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY;
   const hasRealKey = isConfiguredTurnstileKey(siteKey);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -159,46 +159,15 @@ export function TurnstileGate({
     );
   }
 
-  if (isDev) {
-    const isArmed = token === DEV_SANDBOX_TOKEN;
-    return (
-      <div className="rounded-xl border border-dashed border-amber-500/45 bg-amber-50/85 p-4 sm:p-5 dark:border-amber-500/35 dark:bg-amber-500/10">
-        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1.5">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              Dev-Only Turnstile Sandbox
-            </p>
-            <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/85">
-              Dev sandbox active (no live site key). Disabled in production.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onTokenChange(isArmed ? null : DEV_SANDBOX_TOKEN)}
-            className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 font-mono text-xs font-semibold transition ${
-              isArmed
-                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
-                : "border-amber-500/45 bg-white text-amber-950 shadow-xs hover:bg-amber-50 dark:bg-obsidian-900 dark:text-amber-200 dark:hover:bg-obsidian-850"
-            }`}
-          >
-            {isArmed && <CheckCircle2 className="h-3.5 w-3.5" />}
-            {isArmed ? "Verified" : "Verify Dev"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="rounded-xl border border-rose-500/40 bg-rose-50 p-3.5 dark:bg-rose-500/10">
       <div className="flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
-          <p className="font-semibold">Cloudflare Turnstile Key Missing</p>
+          <p className="font-semibold">Human Verification Unavailable</p>
           <p className="mt-1 leading-relaxed">
-            Set <span className="font-mono">NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY</span> to
-            enable sign-in.
+            Cloudflare Turnstile verification is required to sign in. Please contact your
+            workspace administrator if this persists.
           </p>
         </div>
       </div>

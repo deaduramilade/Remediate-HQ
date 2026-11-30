@@ -132,11 +132,11 @@ export function AssuranceDisclaimerFooter() {
             <strong className="font-semibold text-slate-900 dark:text-white">
               Compliance Assurance Notice:
             </strong>{" "}
-            Built for audit readiness using a fictitious Nigerian FinTech dataset (
-            <span className="font-mono text-slate-800 dark:text-slate-200">PayBridge NG</span>).
-            Completing workflows or exporting reports does{" "}
+            RemediateHQ supports structured control evidence management, independent operating
+            effectiveness testing, and audit readiness mapped to NIST CSF 2.0. Completing workflows
+            or exporting reports does{" "}
             <strong className="font-semibold text-slate-900 dark:text-slate-100">not</strong>{" "}
-            automatically certify an organization.
+            constitute legal advice or formal regulatory certification.
           </p>
           <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
             NIST CSF 2.0 · GRC208 GROUP 2

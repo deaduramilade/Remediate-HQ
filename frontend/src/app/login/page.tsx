@@ -18,7 +18,6 @@ import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisc
 import { TurnstileGate } from "@/components/auth/TurnstileGate";
 import { EmailOtpForm } from "@/components/auth/EmailOtpForm";
 import { PasskeyAuthPanel } from "@/components/auth/PasskeyAuthPanel";
-import { SessionRetentionCard } from "@/components/auth/SessionRetentionCard";
 import {
   AuthApiError,
   fetchCurrentSession,
@@ -53,8 +52,6 @@ export default function LoginPage() {
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [presetEmail, setPresetEmail] = useState("");
-  const [presetName, setPresetName] = useState("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -164,9 +161,9 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <main className="command-grid-bg flex w-full flex-1 items-center py-6 sm:py-10 lg:py-14">
-        <div className="rhq-container grid gap-6 sm:gap-8 lg:grid-cols-12 lg:items-start">
-          <div className="min-w-0 lg:col-span-7">
+      <main className="command-grid-bg flex w-full flex-1 items-center justify-center py-8 sm:py-12 lg:py-16">
+        <div className="rhq-container flex justify-center">
+          <div className="w-full max-w-lg min-w-0">
             {activeSession ? (
               <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-6 md:p-8 dark:border-slate-800 dark:bg-obsidian-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -239,11 +236,9 @@ export default function LoginPage() {
                       <span className="text-right text-emerald-700 dark:text-emerald-400">
                         {activeSession.auth_email_status === "sent"
                           ? "Delivered to inbox"
-                          : activeSession.auth_email_status === "queued_sandbox"
-                            ? "Queued (dev sandbox)"
-                            : activeSession.auth_email_status === "skipped_by_preference"
-                              ? "Muted by preference"
-                              : "Logged only"}
+                          : activeSession.auth_email_status === "skipped_by_preference"
+                            ? "Muted by preference"
+                            : "Logged"}
                       </span>
                     </div>
                   )}
@@ -427,13 +422,10 @@ export default function LoginPage() {
                         );
                         setLiveAbsSeconds(Math.max(0, session.remaining_seconds));
                       }}
-                      initialEmail={presetEmail}
-                      initialFullName={presetName}
                     />
                   ) : (
                     <PasskeyAuthPanel
                       turnstileToken={turnstileToken}
-                      initialEmail={presetEmail}
                       onRequireTurnstileReset={() =>
                         setTurnstileResetSignal((prev) => prev + 1)
                       }
@@ -459,9 +451,7 @@ export default function LoginPage() {
 
                 {/* Strictly Necessary Cookie & Legal Disclosure */}
                 <p className="border-t border-[#E5E7EB] pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Strictly necessary cookies only (
-                  <span className="font-mono">rhq_session</span>, Turnstile). No real PII,
-                  BVN, or NIN. See{" "}
+                  Strictly necessary security cookies only. See{" "}
                   <Link
                     href="/privacy"
                     className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
@@ -486,11 +476,7 @@ export default function LoginPage() {
                 </p>
               </div>
             )}
-            </div>
-
-            <div className="min-w-0 lg:col-span-5">
-              <SessionRetentionCard />
-            </div>
+          </div>
         </div>
       </main>
 

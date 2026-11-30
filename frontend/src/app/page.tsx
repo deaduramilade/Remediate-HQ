@@ -172,33 +172,6 @@ const ROLE_TIERS = [
   },
 ] as const;
 
-const DEMO_ROLES = [
-  {
-    name: "Control Owner",
-    personaName: "Adaeze Okafor",
-    email: "adaeze.okafor@paybridge.ng",
-    ttl: "20m Lock · 24h Max",
-  },
-  {
-    name: "Evidence Reviewer",
-    personaName: "Tunde Bakare",
-    email: "tunde.bakare@paybridge.ng",
-    ttl: "20m Lock · 24h Max",
-  },
-  {
-    name: "Super-Admin",
-    personaName: "Dolapo Olayimika Johnson",
-    email: "dolapo.johnson@paybridge.ng",
-    ttl: "30m Lock · 12h Strict",
-  },
-  {
-    name: "Super-Admin",
-    personaName: "Samuel Okunribido",
-    email: "samuel.okunribido@paybridge.ng",
-    ttl: "30m Lock · 12h Strict",
-  },
-] as const;
-
 const LOOP_NODES = [
   { label: "DETECT", cx: 140, cy: 115, color: "#F43F5E" },
   { label: "COLLECT", cx: 365, cy: 85, color: "#3B82F6" },
@@ -361,7 +334,7 @@ export default function LandingPage() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeScenarioId, setActiveScenarioId] = useState<string>("untested");
-  const [portalModal, setPortalModal] = useState<"signin" | "demo" | null>(null);
+  const [portalModal, setPortalModal] = useState<boolean>(false);
 
   const activeScenario =
     PREVIEW_SCENARIOS.find((s) => s.id === activeScenarioId) ?? PREVIEW_SCENARIOS[0];
@@ -375,7 +348,7 @@ export default function LandingPage() {
   ];
 
   function openLogin(tab: "otp" | "passkey") {
-    setPortalModal(null);
+    setPortalModal(false);
     router.push(`/login?tab=${tab}`);
   }
 
@@ -414,7 +387,7 @@ export default function LandingPage() {
             </Link>
             <button
               type="button"
-              onClick={() => setPortalModal("demo")}
+              onClick={() => setPortalModal(true)}
               className="hidden items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 md:inline-flex dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
             >
               Launch Portal
@@ -459,7 +432,7 @@ export default function LandingPage() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setPortalModal("demo");
+                  setPortalModal(true);
                 }}
                 className="flex-1 rounded-lg bg-slate-900 py-2.5 text-xs font-semibold text-white dark:bg-emerald-500 dark:text-obsidian-950"
               >
@@ -513,10 +486,10 @@ export default function LandingPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => setPortalModal("demo")}
+                    onClick={() => setPortalModal(true)}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white/95 px-5 py-3 text-xs font-medium text-slate-900 backdrop-blur-sm transition hover:bg-white sm:w-auto sm:text-sm dark:border-slate-700 dark:bg-obsidian-900/85 dark:text-white dark:hover:bg-obsidian-850"
                   >
-                    Pick a Demo Role
+                    Sign In Options
                   </button>
                 </div>
 
@@ -798,7 +771,7 @@ export default function LandingPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           <div
             className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
-            onClick={() => setPortalModal(null)}
+            onClick={() => setPortalModal(false)}
           />
           <div
             role="dialog"
@@ -811,7 +784,7 @@ export default function LandingPage() {
                 <RhqLogo compact />
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {portalModal === "signin" ? "Sign In" : "Pick a Demo Role"}
+                    Sign In to RemediateHQ
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Cloudflare Turnstile · Passkey (FIDO2) &amp; Email OTP
@@ -820,7 +793,7 @@ export default function LandingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setPortalModal(null)}
+                onClick={() => setPortalModal(false)}
                 aria-label="Close sign-in dialog"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
               >
