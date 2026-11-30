@@ -12,7 +12,7 @@ interface RhqLogoProps {
 export function RhqLogo({ compact = false, className = "" }: RhqLogoProps) {
   return (
     <div className={`inline-flex min-w-0 items-center gap-2.5 select-none sm:gap-3 ${className}`}>
-      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-[#070B14] shadow-sm sm:h-10 sm:w-10 dark:border-slate-700/80">
+      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-amber-500/30 bg-[#0A0A0D] shadow-sm sm:h-10 sm:w-10 dark:border-amber-400/25">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/rhq-project-emblem-3d.jpg"

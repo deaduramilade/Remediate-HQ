@@ -137,9 +137,9 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-slate-900 dark:text-slate-100">
       {/* Persistent Command-Center Sidebar (PC & Widescreen) */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto xl:w-64 dark:border-slate-800 dark:bg-obsidian-900">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white/95 backdrop-blur-md lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto xl:w-64 dark:border-slate-800 dark:bg-obsidian-900/92">
         <div className="flex h-16 items-center border-b border-[#E5E7EB] px-4 dark:border-slate-800">
           <Link href="/">
             <RhqLogo />

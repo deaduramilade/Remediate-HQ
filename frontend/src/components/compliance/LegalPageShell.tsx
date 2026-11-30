@@ -29,7 +29,7 @@ export function LegalPageShell({
   children,
 }: LegalPageShellProps) {
   return (
-    <div className="flex min-h-screen min-h-dvh w-full max-w-none flex-col overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen min-h-dvh w-full max-w-none flex-col overflow-x-clip bg-transparent text-slate-900 dark:text-slate-100">
       <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
         <div className="rhq-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <Link href="/" className="min-w-0 shrink">

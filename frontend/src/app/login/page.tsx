@@ -142,7 +142,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-[#FAFAFA] text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-transparent text-slate-900 dark:text-slate-100">
       <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
         <div className="rhq-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <Link href="/" className="min-w-0 shrink">
@@ -165,7 +165,7 @@ export default function LoginPage() {
         <div className="rhq-container flex justify-center">
           <div className="w-full max-w-lg min-w-0">
             {activeSession ? (
-              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-6 md:p-8 dark:border-slate-800 dark:bg-obsidian-900">
+              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white/95 p-4 shadow-lg backdrop-blur-md sm:p-6 md:p-8 dark:border-slate-800/90 dark:bg-obsidian-900/90">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {isActiveSessionLocked ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-300">
@@ -333,27 +333,13 @@ export default function LoginPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-6 md:p-8 dark:border-slate-800 dark:bg-obsidian-900">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Cloudflare Turnstile Gate
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                    /login
-                  </span>
-                </div>
-
+              <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white/95 p-4 shadow-lg backdrop-blur-md sm:p-6 md:p-8 dark:border-slate-800/90 dark:bg-obsidian-900/90">
                 <div>
                   <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
                     Sign in to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Passwordless Email OTP or FIDO2 Passkey for{" "}
-                    <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
-                      PayBridge NG
-                    </span>
-                    .
+                    Sign in with a Passkey or Passwordless verification code.
                   </p>
                 </div>
 
@@ -374,7 +360,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Passkey (FIDO2)
+                    Passkey
                   </button>
                   <button
                     type="button"
@@ -387,7 +373,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Email OTP (New Device / Recovery)
+                    Passwordless (New user / Recovery)
                   </button>
                 </div>
 

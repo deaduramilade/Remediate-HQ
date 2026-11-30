@@ -186,21 +186,21 @@ function RemediateHQHeroBackdrop({ isDark }: { isDark: boolean }) {
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"
       aria-hidden="true"
     >
-      {/* Subtle 3D Hero Brand Layer */}
+      {/* Option A Amber-Crystal Cube Prism Hero Layer */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/brand/rhq-hero-logo-3d.jpg"
         alt=""
-        className="absolute inset-0 h-full w-full object-cover object-center opacity-15 dark:opacity-25"
+        className="absolute inset-0 h-full w-full object-cover object-center opacity-[0.18] dark:opacity-[0.36]"
       />
 
-      {/* Command-Center Gradient Scrim */}
+      {/* Command-Center Gradient Scrim harmonizing amber crystal refraction with obsidian/alabaster */}
       <div
         className="absolute inset-0 transition-colors duration-300"
         style={{
           background: isDark
-            ? "radial-gradient(ellipse 85% 75% at 70% 25%, rgba(16, 185, 129, 0.14) 0%, rgba(7, 11, 20, 0.88) 48%, rgba(7, 11, 20, 0.96) 88%)"
-            : "radial-gradient(ellipse 85% 75% at 70% 25%, rgba(16, 185, 129, 0.10) 0%, rgba(250, 250, 250, 0.88) 48%, rgba(250, 250, 250, 0.96) 88%)",
+            ? "radial-gradient(ellipse 82% 72% at 68% 35%, rgba(245, 158, 11, 0.12) 0%, rgba(10, 10, 13, 0.72) 52%, rgba(10, 10, 13, 0.94) 90%)"
+            : "radial-gradient(ellipse 82% 72% at 68% 35%, rgba(245, 158, 11, 0.08) 0%, rgba(250, 250, 250, 0.84) 52%, rgba(250, 250, 250, 0.96) 90%)",
         }}
       />
 
@@ -353,7 +353,7 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-[#FAFAFA] text-slate-900 transition-colors duration-300 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-transparent text-slate-900 transition-colors duration-300 dark:text-slate-100">
       {/* 1. Sticky Command Navbar */}
       <header className="sticky top-0 z-40 w-full border-b border-slate-200/90 bg-white/90 backdrop-blur-md transition-colors dark:border-slate-800/90 dark:bg-obsidian-950/90">
         <div className="rhq-container flex h-16 items-center justify-between gap-2 sm:gap-3">
