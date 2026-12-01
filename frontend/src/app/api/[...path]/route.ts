@@ -28,6 +28,7 @@ async function proxyToBackend(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ): Promise<NextResponse> {
+  try {
   const backendOrigin = resolveBackendOrigin();
   if (!backendOrigin) {
     return NextResponse.json(
@@ -120,6 +121,13 @@ async function proxyToBackend(
     statusText: upstream.statusText,
     headers: responseHeaders,
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Proxy transport error";
+    return NextResponse.json(
+      { detail: `API proxy error: ${msg}` },
+      { status: 502 }
+    );
+  }
 }
 
 export async function GET(

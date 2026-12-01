@@ -286,13 +286,19 @@ def _require_non_dev_session_secret(settings: Settings) -> None:
 
 def _get_otp_pepper(settings: Settings) -> bytes:
     pepper = settings.OTP_PEPPER_SECRET
-    if pepper and pepper.strip() and "placeholder" not in pepper.lower():
+    if pepper and pepper.strip() and not _is_placeholder_secret(pepper):
         return pepper.strip().encode("utf-8")
+    if settings.SESSION_SECRET_KEY and not _is_placeholder_secret(settings.SESSION_SECRET_KEY):
+        return hmac.new(
+            settings.SESSION_SECRET_KEY.strip().encode("utf-8"),
+            b"rhq-otp-pepper-v1",
+            hashlib.sha256,
+        ).digest()
     if _is_dev_environment(settings):
         return _DEV_EPHEMERAL_PEPPER
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="OTP_PEPPER_SECRET must be configured in non-development environments.",
+        detail="SESSION_SECRET_KEY or OTP_PEPPER_SECRET must be configured in non-development environments.",
     )
 
 

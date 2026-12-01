@@ -2,10 +2,12 @@
 
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import logging
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.grc import router as grc_router
@@ -13,6 +15,7 @@ from app.core.config import get_settings
 from app.schemas.grc import HealthResponse
 from app.services.grc_service import warmup_store_on_startup
 
+logger = logging.getLogger("remediatehq.api")
 settings = get_settings()
 
 
@@ -52,6 +55,23 @@ if cors_origins:
 app.include_router(auth_router, prefix="/api/auth")
 app.include_router(auth_router, prefix="/auth")
 app.include_router(grc_router, prefix="/api/grc")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Log full traceback server-side and return structured JSON without leaking credentials."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    exc_name = type(exc).__name__
+    raw_msg = str(exc).strip().splitlines()[0] if str(exc).strip() else "Unexpected server error"
+    # Strip any accidental DSN or credential strings from message
+    if "://" in raw_msg or "re_" in raw_msg or "password" in raw_msg.lower():
+        safe_msg = "Internal service configuration or upstream error. Check backend logs."
+    else:
+        safe_msg = raw_msg[:180]
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error ({exc_name}): {safe_msg}"},
+    )
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])

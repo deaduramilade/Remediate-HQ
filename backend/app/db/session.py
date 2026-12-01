@@ -57,6 +57,9 @@ def validate_database_url(
             "DATABASE_URL uses template placeholder values. Configure real PostgreSQL credentials in .env."
         )
 
+    if cleaned.lower().startswith("postgres://"):
+        cleaned = "postgresql://" + cleaned[len("postgres://") :]
+
     lowered = cleaned.lower()
     if lowered.startswith("sqlite:///") or lowered == "sqlite:///:memory:":
         if not allow_sqlite_test:
