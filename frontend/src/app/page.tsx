@@ -22,10 +22,8 @@ import {
 } from "lucide-react";
 import { RhqLogo } from "@/components/brand/RhqLogo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { useTheme } from "@/components/theme/ThemeProvider";
 import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisclaimerFooter";
 import { RemediateHqFaqSection } from "@/components/compliance/RemediateHqFaqSection";
-import { StatusPill } from "@/components/ui/StatusPill";
 
 const PREVIEW_SCENARIOS = [
   {
@@ -34,12 +32,11 @@ const PREVIEW_SCENARIOS = [
     controlId: "CTL-02",
     controlTitle: "Privileged Payment Switch Access Review",
     nistCode: "PR.AA-05",
-    owner: "Adaeze Okafor",
+    owner: "Core Infrastructure IAM",
     evidenceStatus: "Accepted",
     effectivenessStatus: "Not Assessed",
-    versionTag: "EV-003 / EV-004 · Accepted",
-    sodNote: "Owner blocked (403)",
-    policyTag: "20m/30m Lock · 24h/12h Cap",
+    artifact: "switch_pam_attestation.pdf",
+    integrity: "sha256:8a4f…c91b · Verified",
     actionHref: "/testing",
     actionLabel: "Open /testing",
     explanation:
@@ -51,16 +48,15 @@ const PREVIEW_SCENARIOS = [
     controlId: "CTL-06",
     controlTitle: "Secondary Region Backup Integrity & Failover",
     nistCode: "PR.DS-11",
-    owner: "Chinedu Obi",
+    owner: "Cloud Resilience Ops",
     evidenceStatus: "Submitted",
     effectivenessStatus: "Not Assessed",
-    versionTag: "EV-019 · v2 (v1 Rejected kept)",
-    sodNote: "Reviewer: Tunde Bakare",
-    policyTag: "20m/30m Lock · 24h/12h Cap",
+    artifact: "dr_failover_drill_v2.pdf",
+    integrity: "sha256:3c9e…41f0 · v1 Preserved",
     actionHref: "/evidence",
     actionLabel: "Open /evidence",
     explanation:
-      "Uploading v2 keeps rejected v1 and Tunde Bakare's comment permanently in history.",
+      "Uploading v2 keeps rejected v1 and reviewer comments permanently in immutable version history.",
   },
   {
     id: "reopened",
@@ -68,16 +64,15 @@ const PREVIEW_SCENARIOS = [
     controlId: "CTL-09",
     controlTitle: "Incident Escalation & Regulator Notification Runbook",
     nistCode: "RS.CO-02",
-    owner: "Musa Danjuma",
+    owner: "Security Operations",
     evidenceStatus: "Expired",
     effectivenessStatus: "Ineffective",
-    versionTag: "FND-04 · Reopened / EV-014 Expired",
-    sodNote: "Independent close + auto-email",
-    policyTag: "20m/30m Lock · 24h/12h Cap",
+    artifact: "ir_escalation_runbook.pdf",
+    integrity: "FND-04 · Reopened CAPA",
     actionHref: "/findings",
     actionLabel: "Open /findings",
     explanation:
-      "Expired EV-014 triggered reopened CAPA FND-04. Verified closure automatically emails the submitter.",
+      "Expired evidence triggered reopened CAPA FND-04. Independent closure automatically notifies the submitter.",
   },
 ] as const;
 
@@ -172,165 +167,8 @@ const ROLE_TIERS = [
   },
 ] as const;
 
-const LOOP_NODES = [
-  { label: "DETECT", cx: 140, cy: 115, color: "#F43F5E" },
-  { label: "COLLECT", cx: 365, cy: 85, color: "#3B82F6" },
-  { label: "TEST", cx: 560, cy: 165, color: "#8B5CF6" },
-  { label: "REMEDIATE", cx: 475, cy: 360, color: "#F59E0B" },
-  { label: "VERIFY", cx: 215, cy: 335, color: "#10B981" },
-] as const;
-
-function RemediateHQHeroBackdrop({ isDark }: { isDark: boolean }) {
-  return (
-    <div
-      className="pointer-events-none absolute inset-0 overflow-hidden select-none"
-      aria-hidden="true"
-    >
-      {/* Option A Amber-Crystal Cube Prism Hero Layer */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/brand/rhq-hero-logo-3d.jpg"
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover object-center opacity-[0.18] dark:opacity-[0.36]"
-      />
-
-      {/* Command-Center Gradient Scrim harmonizing amber crystal refraction with obsidian/alabaster */}
-      <div
-        className="absolute inset-0 transition-colors duration-300"
-        style={{
-          background: isDark
-            ? "radial-gradient(ellipse 82% 72% at 68% 35%, rgba(245, 158, 11, 0.12) 0%, rgba(10, 10, 13, 0.72) 52%, rgba(10, 10, 13, 0.94) 90%)"
-            : "radial-gradient(ellipse 82% 72% at 68% 35%, rgba(245, 158, 11, 0.08) 0%, rgba(250, 250, 250, 0.84) 52%, rgba(250, 250, 250, 0.96) 90%)",
-        }}
-      />
-
-      {/* Precision Architectural Blueprint Grid */}
-      <svg
-        className={`absolute inset-0 h-full w-full ${
-          isDark ? "stroke-slate-700/35" : "stroke-slate-400/25"
-        } [mask-image:radial-gradient(ellipse_90%_80%_at_55%_35%,#000_60%,transparent_100%)]`}
-        fill="none"
-      >
-        <defs>
-          <pattern
-            id="rhq-command-grid"
-            width="44"
-            height="44"
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M 44 0 L 0 0 0 44" strokeWidth="1" />
-            <circle cx="0" cy="0" r="1.2" fill={isDark ? "#334155" : "#94A3B8"} />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#rhq-command-grid)" />
-      </svg>
-
-      {/* Closed-Loop Pentagon Telemetry Circuit (Detect -> Collect -> Test -> Remediate -> Verify) */}
-      <svg
-        className="pointer-events-none absolute -right-12 top-16 h-auto w-[96%] max-w-[540px] opacity-20 sm:right-0 sm:top-6 sm:w-[75%] sm:max-w-[660px] sm:opacity-30 lg:w-[54%] lg:max-w-[780px] lg:opacity-35 xl:w-[52%] dark:lg:opacity-45"
-        viewBox="0 0 680 440"
-        fill="none"
-      >
-        <defs>
-          <linearGradient
-            id="rhq-loop-stroke"
-            x1="120"
-            y1="80"
-            x2="560"
-            y2="360"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.65" />
-            <stop offset="50%" stopColor="#10B981" stopOpacity="0.75" />
-            <stop offset="100%" stopColor="#6366F1" stopOpacity="0.65" />
-          </linearGradient>
-        </defs>
-
-        <circle
-          cx="355"
-          cy="220"
-          r="195"
-          stroke={isDark ? "#1E293B" : "#CBD5E1"}
-          strokeWidth="1.2"
-          strokeDasharray="6 6"
-        />
-        <circle
-          cx="355"
-          cy="220"
-          r="138"
-          stroke={isDark ? "#065F46" : "#6EE7B7"}
-          strokeOpacity="0.45"
-          strokeWidth="1.2"
-        />
-
-        <polygon
-          points="140,115 365,85 560,165 475,360 215,335"
-          stroke="url(#rhq-loop-stroke)"
-          strokeWidth="2"
-          fill={isDark ? "rgba(11, 17, 29, 0.35)" : "rgba(255, 255, 255, 0.45)"}
-        />
-
-        <line
-          x1="140"
-          y1="115"
-          x2="475"
-          y2="360"
-          stroke={isDark ? "#334155" : "#94A3B8"}
-          strokeOpacity="0.45"
-          strokeDasharray="4 4"
-        />
-        <line
-          x1="365"
-          y1="85"
-          x2="215"
-          y2="335"
-          stroke={isDark ? "#334155" : "#94A3B8"}
-          strokeOpacity="0.45"
-          strokeDasharray="4 4"
-        />
-
-        {LOOP_NODES.map((node) => (
-          <g key={node.label} transform={`translate(${node.cx}, ${node.cy})`}>
-            <circle r="13" fill={node.color} fillOpacity="0.18" />
-            <circle
-              r="5.5"
-              fill={node.color}
-              stroke={isDark ? "#070B14" : "#FFFFFF"}
-              strokeWidth="1.5"
-            />
-            <rect
-              x="-38"
-              y="14"
-              width="76"
-              height="20"
-              rx="5"
-              fill={isDark ? "#0F172A" : "#FFFFFF"}
-              stroke={isDark ? "#334155" : "#CBD5E1"}
-              strokeWidth="1"
-            />
-            <text
-              x="0"
-              y="27.5"
-              textAnchor="middle"
-              fill={isDark ? "#E2E8F0" : "#0F172A"}
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              fontSize="9.5"
-              fontWeight="700"
-              letterSpacing="0.8"
-            >
-              {node.label}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
-}
-
 export default function LandingPage() {
   const router = useRouter();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeScenarioId, setActiveScenarioId] = useState<string>("untested");
@@ -354,8 +192,8 @@ export default function LandingPage() {
 
   return (
     <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-transparent text-slate-900 transition-colors duration-300 dark:text-slate-100">
-      {/* 1. Sticky Command Navbar */}
-      <header className="sticky top-0 z-40 w-full border-b border-slate-200/90 bg-white/90 backdrop-blur-md transition-colors dark:border-slate-800/90 dark:bg-obsidian-950/90">
+      {/* 1. Sticky Frosted-Glass Command Navbar (Option A) */}
+      <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-xl transition-colors dark:border-white/[0.10] dark:bg-[#0A0A0D]/55">
         <div className="rhq-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <Link href="/" className="min-w-0 shrink focus:outline-none">
             <RhqLogo />
@@ -444,171 +282,127 @@ export default function LandingPage() {
       </header>
 
       <main className="w-full flex-1">
-        {/* 2. Hero Section with 3D Backdrop & Interactive Control Assurance Card */}
-        <section className="relative w-full overflow-hidden border-b border-slate-200/90 dark:border-slate-800/90">
-          <RemediateHQHeroBackdrop isDark={isDark} />
-
-          <div className="rhq-container relative z-10 py-10 sm:py-16 lg:py-20 xl:py-24">
-            <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-12">
+        {/* 2. Option A Hero Section — Seamless Amber-Crystal Prism Backdrop + Frosted Glass Assurance Card */}
+        <section className="relative w-full overflow-hidden">
+          <div className="rhq-container relative z-10 py-14 sm:py-20 lg:py-28 xl:py-32">
+            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
               {/* Left Column: Value Proposition & CTAs */}
-              <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-6">
-                <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-xs font-medium text-slate-700 backdrop-blur-sm dark:border-slate-700/80 dark:bg-obsidian-900/90 dark:text-slate-200">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <div className="min-w-0 space-y-6 lg:col-span-6">
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-300/80 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-slate-800 backdrop-blur-md dark:border-white/[0.16] dark:bg-white/[0.06] dark:text-slate-100">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <span>NIST CSF 2.0</span>
-                  <span className="text-slate-300 dark:text-slate-600">|</span>
-                  <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                    PayBridge NG · GRC208
+                  <span className="text-slate-400 dark:text-white/30">|</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                    RemediateHQ
                   </span>
                 </div>
 
-                <h1 className="text-2xl font-semibold leading-[1.16] tracking-tight text-slate-900 sm:text-4xl lg:text-[42px] xl:text-[46px] dark:text-white">
-                  Prove Controls Work. Stay Audit-Ready.
+                <h1 className="text-3xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl lg:text-[52px] xl:text-[56px] dark:text-white">
+                  Prove Controls Work.
+                  <br />
+                  Stay Audit-Ready.
                 </h1>
 
-                <p className="max-w-2xl text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300">
-                  <strong className="font-semibold text-slate-900 dark:text-white">
-                    RemediateHQ
-                  </strong>{" "}
-                  tracks evidence, independent testing, and CAPA fixes in one{" "}
-                  <span className="font-mono font-medium text-slate-900 dark:text-emerald-300">
-                    NIST CSF 2.0
-                  </span>{" "}
-                  workspace for PayBridge NG.
+                <p className="max-w-xl text-sm leading-relaxed text-slate-700 sm:text-base dark:text-slate-300/90">
+                  Continuous control evidence collection, independent assurance testing, and
+                  audit-ready verification for modern security teams.
                 </p>
 
                 <div className="flex flex-col items-stretch gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                   <Link
                     href="/login"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-3 text-xs font-semibold text-white transition hover:bg-slate-800 sm:w-auto sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto dark:text-obsidian-950"
                   >
                     Open Portal
-                    <ArrowRight className="h-4 w-4" />
                   </Link>
                   <button
                     type="button"
                     onClick={() => setPortalModal(true)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white/95 px-5 py-3 text-xs font-medium text-slate-900 backdrop-blur-sm transition hover:bg-white sm:w-auto sm:text-sm dark:border-slate-700 dark:bg-obsidian-900/85 dark:text-white dark:hover:bg-obsidian-850"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300/80 bg-white/80 px-6 py-3 text-sm font-medium text-slate-900 backdrop-blur-md transition hover:bg-white sm:w-auto dark:border-white/[0.16] dark:bg-white/[0.07] dark:text-white dark:hover:bg-white/[0.13]"
                   >
                     Sign In Options
                   </button>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-600 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    Separate Evidence &amp; Testing
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    403 Segregation of Duties
-                  </span>
-                </div>
               </div>
 
-              {/* Right Column: Interactive Glass Assurance Preview Card */}
-              <div className="min-w-0 lg:col-span-6" id="controls-testing">
-                <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xl shadow-slate-900/5 backdrop-blur-md sm:space-y-5 sm:p-6 dark:border-slate-800 dark:bg-obsidian-900/90 dark:shadow-black/40">
-                  {/* Card Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3.5 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                        Live Assurance Preview
-                      </span>
+              {/* Right Column: Option A Frosted-Glass Control Assurance Card */}
+              <div className="min-w-0 lg:col-span-6 lg:pl-8" id="controls-testing">
+                <div className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200/90 bg-white/85 p-5 shadow-2xl shadow-slate-900/10 backdrop-blur-xl sm:p-7 dark:border-white/[0.15] dark:bg-[#101218]/65 dark:shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+                  {/* Card Eyebrow & Scenario Tabs */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-300">
+                      Control Assurance
+                    </span>
+                    <div className="flex items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-100/80 p-0.5 dark:border-white/[0.10] dark:bg-white/[0.05]">
+                      {PREVIEW_SCENARIOS.map((sc) => {
+                        const isActive = sc.id === activeScenarioId;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => setActiveScenarioId(sc.id)}
+                            className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                              isActive
+                                ? "bg-white text-slate-900 shadow-xs dark:bg-white/[0.14] dark:text-white"
+                                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                            }`}
+                          >
+                            {sc.tabLabel}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
-                      PayBridge NG · Q4 2026
+                  </div>
+
+                  {/* Control Title */}
+                  <h2 className="text-xl font-bold leading-snug tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+                    {activeScenario.controlId} · {activeScenario.controlTitle}
+                  </h2>
+
+                  {/* Option A Stacked Semantic Frosted Pills */}
+                  <div className="flex flex-col items-start gap-2.5">
+                    <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1 text-xs font-semibold text-emerald-800 backdrop-blur-sm dark:border-emerald-400/35 dark:bg-emerald-500/20 dark:text-emerald-200">
+                      Evidence: {activeScenario.evidenceStatus}
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-1 text-xs font-semibold text-amber-800 backdrop-blur-sm dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200">
+                      Effectiveness: {activeScenario.effectivenessStatus}
                     </span>
                   </div>
 
-                  {/* Interactive Scenario Switcher Tabs */}
-                  <div className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-200 bg-slate-100 p-1 sm:grid-cols-3 dark:border-slate-800 dark:bg-obsidian-950">
-                    {PREVIEW_SCENARIOS.map((sc) => {
-                      const isActive = sc.id === activeScenarioId;
-                      return (
-                        <button
-                          key={sc.id}
-                          type="button"
-                          onClick={() => setActiveScenarioId(sc.id)}
-                          className={`flex items-center justify-center rounded-md px-2.5 py-2 text-center text-[11px] leading-tight font-medium whitespace-normal transition-colors ${
-                            isActive
-                              ? "border border-slate-300 bg-white text-slate-900 shadow-xs dark:border-slate-700 dark:bg-obsidian-850 dark:text-white"
-                              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                          }`}
-                        >
-                          {sc.tabLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Selected Control Header */}
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                          {activeScenario.controlId}
-                        </span>
-                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                          NIST {activeScenario.nistCode}
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        Owner:{" "}
-                        <strong className="font-medium text-slate-900 dark:text-slate-100">
-                          {activeScenario.owner}
-                        </strong>
+                  {/* Option A JetBrains Mono Key-Value Metadata Block */}
+                  <div className="space-y-2.5 border-t border-slate-200/80 pt-4 font-mono text-xs dark:border-white/[0.12]">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        FRAMEWORK
+                      </span>
+                      <span className="text-right font-medium text-slate-900 dark:text-slate-100">
+                        NIST CSF 2.0 · {activeScenario.nistCode}
                       </span>
                     </div>
-                    <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                      {activeScenario.controlTitle}
-                    </h2>
-                  </div>
-
-                  {/* Decoupled Status Pills Grid */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-obsidian-950/90">
-                      <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Evidence Status
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        OWNER
                       </span>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <StatusPill value={activeScenario.evidenceStatus} />
-                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                          {activeScenario.versionTag}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-obsidian-950/90">
-                      <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Control Effectiveness
+                      <span className="text-right font-medium text-slate-900 dark:text-slate-100">
+                        {activeScenario.owner}
                       </span>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <StatusPill value={activeScenario.effectivenessStatus} />
-                        <Link
-                          href={activeScenario.actionHref}
-                          className="font-mono text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                        >
-                          {activeScenario.actionLabel} →
-                        </Link>
-                      </div>
                     </div>
-                  </div>
-
-                  {/* Explanation Callout */}
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-obsidian-950/80 dark:text-slate-300">
-                    {activeScenario.explanation}
-                  </p>
-
-                  {/* Governance Footer Strip inside Card */}
-                  <div className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] sm:flex-row sm:items-center dark:border-slate-800">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                      SoD: {activeScenario.sodNote}
-                    </span>
-                    <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-slate-600 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
-                      {activeScenario.policyTag}
-                    </span>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        ARTIFACT
+                      </span>
+                      <span className="truncate text-right font-medium text-slate-900 dark:text-slate-100">
+                        {activeScenario.artifact}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        INTEGRITY
+                      </span>
+                      <span className="text-right font-medium text-emerald-700 dark:text-emerald-300">
+                        {activeScenario.integrity}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>

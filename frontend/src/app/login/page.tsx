@@ -143,7 +143,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen w-full max-w-none flex-col overflow-x-clip bg-transparent text-slate-900 dark:text-slate-100">
-      <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-obsidian-950/85">
+      <header className="sticky top-0 z-20 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#0A0A0D]/55">
         <div className="rhq-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <Link href="/" className="min-w-0 shrink">
             <RhqLogo />
@@ -161,7 +161,7 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <main className="command-grid-bg flex w-full flex-1 items-center justify-center py-8 sm:py-12 lg:py-16">
+      <main className="flex w-full flex-1 items-center justify-center py-8 sm:py-12 lg:py-16">
         <div className="rhq-container flex justify-center">
           <div className="w-full max-w-lg min-w-0">
             {activeSession ? (
