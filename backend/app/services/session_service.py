@@ -558,6 +558,21 @@ def _record_audit_log(
         )
 
 
+def _safe_parse_json(raw_bytes: bytes | str | None) -> dict[str, Any]:
+    """Parse JSON safely without raising JSONDecodeError on plain-text/HTML upstream errors."""
+    if not raw_bytes:
+        return {}
+    text_val = raw_bytes.decode("utf-8", errors="replace") if isinstance(raw_bytes, bytes) else raw_bytes
+    text_val = text_val.strip()
+    if not text_val:
+        return {}
+    try:
+        parsed = json.loads(text_val)
+        return parsed if isinstance(parsed, dict) else {"data": parsed}
+    except ValueError:
+        return {"message": text_val[:300]}
+
+
 async def _http_request_json(
     method: Literal["GET", "POST"],
     url: str,
@@ -568,6 +583,13 @@ async def _http_request_json(
     timeout_seconds: float = 10.0,
 ) -> tuple[int, dict[str, Any]]:
     """Perform async HTTP request via httpx when available, else stdlib urllib."""
+    req_headers = {
+        "User-Agent": "RemediateHQ/1.0 (+https://remediatehq.tech)",
+        "Accept": "application/json",
+    }
+    if headers:
+        req_headers.update(headers)
+
     if httpx is not None:
         try:
             async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -576,33 +598,30 @@ async def _http_request_json(
                     url,
                     data=form_data,
                     json=json_data,
-                    headers=headers,
+                    headers=req_headers,
                 )
-                body = resp.json() if resp.content else {}
-                return resp.status_code, body
+                return resp.status_code, _safe_parse_json(resp.content)
         except httpx.HTTPError as exc:
             raise RuntimeError(str(exc)) from exc
 
     def _sync_urllib() -> tuple[int, dict[str, Any]]:
-        req_headers = dict(headers or {})
+        urllib_headers = dict(req_headers)
         raw_body: bytes | None = None
         if form_data is not None:
             raw_body = urlencode(form_data).encode("utf-8")
-            req_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+            urllib_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
         elif json_data is not None:
             raw_body = json.dumps(json_data).encode("utf-8")
-            req_headers.setdefault("Content-Type", "application/json")
+            urllib_headers.setdefault("Content-Type", "application/json")
 
-        req = UrlRequest(url, data=raw_body, headers=req_headers, method=method)
+        req = UrlRequest(url, data=raw_body, headers=urllib_headers, method=method)
         try:
             with urlopen(req, timeout=timeout_seconds) as resp:
-                raw = resp.read().decode("utf-8")
-                return resp.status, (json.loads(raw) if raw else {})
+                return resp.status, _safe_parse_json(resp.read())
         except HTTPError as err:
-            raw = err.read().decode("utf-8")
-            return err.code, (json.loads(raw) if raw else {})
-        except URLError as err:
-            raise RuntimeError(str(err.reason)) from err
+            return err.code, _safe_parse_json(err.read())
+        except (URLError, OSError) as err:
+            raise RuntimeError(str(getattr(err, "reason", err))) from err
 
     return await asyncio.to_thread(_sync_urllib)
 
@@ -724,22 +743,36 @@ async def send_transactional_email(
         and not resend_key.startswith("re_dummy")
         and cfg.EMAIL_FROM_ADDRESS
     ):
-        status_code, _ = await _http_request_json(
-            "POST",
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {resend_key}"},
-            json_data={
-                "from": cfg.EMAIL_FROM_ADDRESS,
-                "to": clean_recipients,
-                "subject": subject,
-                "text": body,
-            },
-            timeout_seconds=10.0,
-        )
-        if status_code >= 400:
+        try:
+            status_code, resp_body = await _http_request_json(
+                "POST",
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {resend_key}"},
+                json_data={
+                    "from": cfg.EMAIL_FROM_ADDRESS,
+                    "to": clean_recipients,
+                    "subject": subject,
+                    "text": body,
+                },
+                timeout_seconds=10.0,
+            )
+        except RuntimeError as exc:
+            logger.error("Resend API unreachable: %s", exc)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Failed to deliver email via Resend.",
+                detail="Email delivery service (Resend) is temporarily unreachable. Please retry.",
+            ) from exc
+        if status_code >= 400:
+            upstream_msg = str(resp_body.get("message") or resp_body.get("name") or "").strip()
+            logger.error("Resend rejected email (%s): %s", status_code, upstream_msg)
+            detail = (
+                f"Email delivery rejected by Resend ({status_code}): {upstream_msg}"
+                if upstream_msg
+                else f"Failed to deliver email via Resend (HTTP {status_code})."
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=detail,
             )
         return True
 
@@ -754,10 +787,17 @@ async def send_transactional_email(
         msg["From"] = cfg.EMAIL_FROM_ADDRESS or cfg.SMTP_USER
         msg["To"] = ", ".join(clean_recipients)
         msg.set_content(body)
-        with smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=10) as smtp:
-            smtp.starttls()
-            smtp.login(cfg.SMTP_USER, cfg.SMTP_PASSWORD)
-            smtp.send_message(msg)
+        try:
+            with smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=10) as smtp:
+                smtp.starttls()
+                smtp.login(cfg.SMTP_USER, cfg.SMTP_PASSWORD)
+                smtp.send_message(msg)
+        except (OSError, smtplib.SMTPException) as exc:
+            logger.error("SMTP delivery failed: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to deliver verification email via SMTP. Check SMTP credentials.",
+            ) from exc
         return True
 
     if _is_dev_environment(cfg):

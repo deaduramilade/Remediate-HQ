@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # Cloudflare Turnstile
     CLOUDFLARE_TURNSTILE_SECRET_KEY: str | None = Field(default=None)
+    TURNSTILE_SECRET_KEY: str | None = Field(default=None)
     CLOUDFLARE_TURNSTILE_VERIFY_URL: str = Field(
         default="https://challenges.cloudflare.com/turnstile/v0/siteverify"
     )
@@ -58,11 +59,14 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = Field(default=None)
     SMTP_PASSWORD: str | None = Field(default=None)
     EMAIL_FROM_ADDRESS: str | None = Field(default=None)
+    EMAIL_FROM: str | None = Field(default=None)
 
     # Passwordless FIDO2 / WebAuthn Passkeys
     WEBAUTHN_RP_ID: str | None = Field(default=None)
     WEBAUTHN_RP_NAME: str = Field(default="RemediateHQ")
     WEBAUTHN_ALLOWED_ORIGINS: str = Field(default="")
+    WEBAUTHN_ORIGIN: str = Field(default="")
+    APP_BASE_URL: str = Field(default="")
 
     # Private Object Storage (Protected Evidence Attachments)
     PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
@@ -76,6 +80,18 @@ class Settings(BaseSettings):
 
     # Optional Error Monitoring (Sentry)
     SENTRY_DSN: str | None = Field(default=None)
+
+    def model_post_init(self, __context: object) -> None:
+        if not self.CLOUDFLARE_TURNSTILE_SECRET_KEY and self.TURNSTILE_SECRET_KEY:
+            self.CLOUDFLARE_TURNSTILE_SECRET_KEY = self.TURNSTILE_SECRET_KEY
+        if not self.EMAIL_FROM_ADDRESS and self.EMAIL_FROM:
+            self.EMAIL_FROM_ADDRESS = self.EMAIL_FROM
+        if not self.NEXT_PUBLIC_APP_URL and self.APP_BASE_URL:
+            self.NEXT_PUBLIC_APP_URL = self.APP_BASE_URL
+        if self.WEBAUTHN_ORIGIN and self.WEBAUTHN_ORIGIN not in self.WEBAUTHN_ALLOWED_ORIGINS:
+            self.WEBAUTHN_ALLOWED_ORIGINS = ",".join(
+                p for p in (self.WEBAUTHN_ALLOWED_ORIGINS, self.WEBAUTHN_ORIGIN) if p
+            )
 
     @property
     def cors_origins_list(self) -> list[str]:
