@@ -35,6 +35,7 @@ import {
 } from "@/components/auth/PortalSessionProvider";
 import { RecoveryStepUpGate } from "@/components/auth/RecoveryStepUpGate";
 import { SessionLockedGate } from "@/components/auth/SessionLockedGate";
+import { fetchMessagesOverview } from "@/lib/grc-client";
 import type { UserRole } from "@/types/grc";
 
 interface NavItem {
@@ -106,6 +107,30 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
     signOut,
   } = usePortalSession();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+
+  useEffect(() => {
+    if (!session || isSessionLocked) return;
+    let active = true;
+    const syncUnread = () => {
+      fetchMessagesOverview()
+        .then((res) => {
+          if (active) setUnreadMessages(res.unread_count ?? 0);
+        })
+        .catch(() => {
+          // Non-blocking badge sync
+        });
+    };
+    syncUnread();
+    const intervalId = window.setInterval(syncUnread, 60_000);
+    const onUpdated = () => syncUnread();
+    window.addEventListener("rhq:messages-updated", onUpdated);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("rhq:messages-updated", onUpdated);
+    };
+  }, [session, isSessionLocked, pathname]);
 
   const lockColorClass = isSessionLocked
     ? "text-rose-600 dark:text-rose-400"
@@ -192,7 +217,12 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.href === "/messages" && unreadMessages > 0 && (
+                  <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-obsidian-950">
+                    {unreadMessages > 99 ? "99+" : unreadMessages}
+                  </span>
+                )}
               </Link>
             );
           })}

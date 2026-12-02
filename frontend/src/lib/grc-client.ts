@@ -450,7 +450,8 @@ export function fetchMessagesOverview(): Promise<MessagesOverviewResponse> {
 }
 
 export function sendInternalMessage(payload: {
-  recipient_id: string;
+  recipient_id?: string;
+  recipient_query?: string;
   subject: string;
   body: string;
 }): Promise<InternalMessageRead> {

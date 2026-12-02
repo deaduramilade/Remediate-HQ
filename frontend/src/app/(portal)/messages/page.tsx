@@ -9,8 +9,10 @@ import {
   Mail,
   RefreshCw,
   Reply,
+  Search,
   Send,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import {
@@ -33,6 +35,8 @@ export default function MessagesPage() {
   const [composeOpen, setComposeOpen] = useState(false);
 
   const [recipientId, setRecipientId] = useState("");
+  const [recipientQuery, setRecipientQuery] = useState("");
+  const [recipientDropdownOpen, setRecipientDropdownOpen] = useState(false);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -45,15 +49,12 @@ export default function MessagesPage() {
     try {
       const res = await fetchMessagesOverview();
       setData(res);
-      if (!recipientId && res.allowed_recipients.length > 0) {
-        setRecipientId(res.allowed_recipients[0].id);
-      }
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Failed to load messages.");
     } finally {
       setLoading(false);
     }
-  }, [session, recipientId]);
+  }, [session]);
 
   useEffect(() => {
     void loadMessages();
@@ -79,6 +80,9 @@ export default function MessagesPage() {
               }
             : prev
         );
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("rhq:messages-updated"));
+        }
       } catch {
         // Ignore silent read update failure
       }
@@ -88,7 +92,13 @@ export default function MessagesPage() {
   function handleReply(msg: InternalMessageRead) {
     const replyTargetId =
       activeTab === "inbox" ? msg.sender_id : msg.recipient_id;
+    const replyTargetName =
+      activeTab === "inbox" ? msg.sender_name : msg.recipient_name;
+    const replyTargetEmail =
+      activeTab === "inbox" ? msg.sender_email : msg.recipient_email;
     setRecipientId(replyTargetId);
+    setRecipientQuery(`${replyTargetName} (${replyTargetEmail})`);
+    setRecipientDropdownOpen(false);
     setSubject(msg.subject.startsWith("Re:") ? msg.subject : `Re: ${msg.subject}`);
     setBody("");
     setComposeOpen(true);
@@ -96,18 +106,35 @@ export default function MessagesPage() {
     setError(null);
   }
 
+  const allowedRecipients = data?.allowed_recipients ?? [];
+  const selectedRecipientObj =
+    allowedRecipients.find((u) => u.id === recipientId) ?? null;
+  const filteredRecipients = allowedRecipients.filter((u) => {
+    const q = recipientQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.full_name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q)
+    );
+  });
+
   async function handleSend(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!recipientId || !subject.trim() || !body.trim() || sending) return;
+    const trimmedQuery = recipientQuery.trim();
+    if ((!recipientId && !trimmedQuery) || !subject.trim() || !body.trim() || sending) return;
     setSending(true);
     setError(null);
     setFeedback(null);
     try {
       const created = await sendInternalMessage({
-        recipient_id: recipientId,
+        recipient_id: recipientId || undefined,
+        recipient_query: recipientId ? undefined : trimmedQuery,
         subject: subject.trim(),
         body: body.trim(),
       });
+      setRecipientId("");
+      setRecipientQuery("");
       setSubject("");
       setBody("");
       setComposeOpen(false);
@@ -116,6 +143,9 @@ export default function MessagesPage() {
       setFeedback(
         `Message delivered to ${created.recipient_name} and email alert dispatched.`
       );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("rhq:messages-updated"));
+      }
       await loadMessages();
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Failed to send message.");
@@ -198,21 +228,92 @@ export default function MessagesPage() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Recipient</span>
-              <select
-                value={recipientId}
-                onChange={(e) => setRecipientId(e.target.value)}
-                required
-                className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+            <div className="relative space-y-1 text-xs">
+              <label
+                htmlFor="recipient-search"
+                className="block font-medium text-slate-700 dark:text-slate-300"
               >
-                {(data?.allowed_recipients ?? []).map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.role}) — {u.email}
-                  </option>
-                ))}
-              </select>
-            </label>
+                Recipient (Name or Email)
+              </label>
+              {selectedRecipientObj ? (
+                <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs text-emerald-900 dark:text-emerald-200">
+                  <span className="truncate font-medium">
+                    {selectedRecipientObj.full_name}{" "}
+                    <span className="font-mono text-[11px] opacity-80">
+                      ({selectedRecipientObj.email})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecipientId("");
+                      setRecipientQuery("");
+                      setRecipientDropdownOpen(true);
+                    }}
+                    className="shrink-0 rounded p-0.5 hover:bg-emerald-500/20"
+                    aria-label="Clear selected recipient"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="recipient-search"
+                    type="text"
+                    value={recipientQuery}
+                    onFocus={() => setRecipientDropdownOpen(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => setRecipientDropdownOpen(false), 160);
+                    }}
+                    onChange={(e) => {
+                      setRecipientQuery(e.target.value);
+                      setRecipientId("");
+                      setRecipientDropdownOpen(true);
+                    }}
+                    placeholder="Type a name or email address..."
+                    autoComplete="off"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+                  />
+                  {recipientDropdownOpen && (
+                    <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-[#0D1017]">
+                      {filteredRecipients.length === 0 ? (
+                        <p className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          No directory match — press Send to resolve an exact email or alias.
+                        </p>
+                      ) : (
+                        filteredRecipients.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setRecipientId(u.id);
+                              setRecipientQuery(`${u.full_name} (${u.email})`);
+                              setRecipientDropdownOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-slate-100 dark:hover:bg-white/[0.08]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                                {u.full_name}
+                              </p>
+                              <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                {u.email}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              {u.role}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <label className="block space-y-1 text-xs">
               <span className="font-medium text-slate-700 dark:text-slate-300">Subject</span>
@@ -224,7 +325,7 @@ export default function MessagesPage() {
                 minLength={3}
                 maxLength={160}
                 placeholder="e.g., Role Assignment Request or Control Inquiry"
-                className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
               />
             </label>
           </div>
@@ -253,7 +354,7 @@ export default function MessagesPage() {
             </button>
             <button
               type="submit"
-              disabled={sending || !recipientId || !subject.trim() || !body.trim()}
+              disabled={sending || (!recipientId && !recipientQuery.trim()) || !subject.trim() || !body.trim()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
             >
               {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}

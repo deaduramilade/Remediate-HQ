@@ -957,7 +957,8 @@ class CompromiseUnlockResponse(BaseModel):
 class InternalMessageCreate(BaseModel):
     """Compose payload for authenticated internal platform mail/messaging."""
 
-    recipient_id: UUID
+    recipient_id: UUID | None = None
+    recipient_query: str | None = Field(default=None, min_length=2, max_length=255)
     subject: str = Field(..., min_length=3, max_length=160)
     body: str = Field(..., min_length=2, max_length=4000)
 

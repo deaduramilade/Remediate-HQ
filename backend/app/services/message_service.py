@@ -207,18 +207,63 @@ async def send_internal_message(
     payload: InternalMessageCreate,
 ) -> InternalMessageRead:
     """Send a rate-limited, sanitized internal message and notify recipient via Resend/SMTP."""
-    if payload.recipient_id == caller.user.id:
+    all_users = list_directory_users()
+    users_by_id = {u.id: u for u in all_users}
+    allowed_list = _allowed_recipients_for(caller)
+    allowed = {u.id: u for u in allowed_list}
+
+    recipient: UserSummary | None = None
+    if payload.recipient_id is not None:
+        if payload.recipient_id == caller.user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot send a message to yourself.",
+            )
+        recipient = allowed.get(payload.recipient_id)
+        if recipient is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Recipient not permitted for your account role (anti-spam policy).",
+            )
+    elif payload.recipient_query and payload.recipient_query.strip():
+        needle = payload.recipient_query.strip().lower()
+        # Check allowed contacts first by exact email or exact name
+        recipient = next(
+            (
+                u
+                for u in allowed_list
+                if u.email.lower() == needle or u.full_name.strip().lower() == needle
+            ),
+            None,
+        )
+        if recipient is None:
+            # Check if the user exists outside allowed scope or is self
+            matched_any = next(
+                (
+                    u
+                    for u in all_users
+                    if u.email.lower() == needle or u.full_name.strip().lower() == needle
+                ),
+                None,
+            )
+            if matched_any is not None and matched_any.id == caller.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="You cannot send a message to yourself.",
+                )
+            if matched_any is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Recipient not permitted for your account role (anti-spam policy).",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No matching recipient found for '{payload.recipient_query.strip()}'.",
+            )
+    else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You cannot send a message to yourself.",
-        )
-
-    allowed = {u.id: u for u in _allowed_recipients_for(caller)}
-    recipient = allowed.get(payload.recipient_id)
-    if recipient is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Recipient not permitted for your account role (anti-spam policy).",
+            detail="Please select a recipient or enter a valid name or email address.",
         )
 
     clean_subject = _sanitize_text(payload.subject, max_len=160)
@@ -233,7 +278,6 @@ async def send_internal_message(
     settings = get_settings()
     now = datetime.now(timezone.utc)
     msg_id = uuid4()
-    users_by_id = {u.id: u for u in list_directory_users()}
     serialized: InternalMessageRead | None = None
 
     db = _open_db_session(settings)
