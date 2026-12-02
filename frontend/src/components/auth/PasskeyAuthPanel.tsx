@@ -74,8 +74,8 @@ export function PasskeyAuthPanel({
         <p className="mt-1 leading-relaxed">
           Use a passkey saved in your{" "}
           <span className="font-medium text-slate-800 dark:text-slate-200">Account Settings</span>{" "}
-          (Windows Hello, Touch ID, Face ID, or Android Passkey). First-time users sign in with{" "}
-          <strong>Passwordless</strong> first, then enroll a passkey.
+          (Windows Hello, Touch ID, Face ID, or Android Passkey). First-time users use{" "}
+          <strong>Sign Up &amp; Account recovery</strong> first, then enroll a passkey.
         </p>
       </div>
 
