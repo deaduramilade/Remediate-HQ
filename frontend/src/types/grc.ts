@@ -1,4 +1,5 @@
 export type UserRole =
+  | "USER"
   | "CONTROL_OWNER"
   | "EVIDENCE_REVIEWER"
   | "READ_ONLY_AUDITOR"
@@ -563,4 +564,28 @@ export interface CompromiseUnlockResponse {
   unlocked_by_email: string;
   unlocked_at: string;
   message: string;
+}
+
+export interface InternalMessageRead {
+  id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_email: string;
+  sender_role: UserRole;
+  recipient_id: string;
+  recipient_name: string;
+  recipient_email: string;
+  recipient_role: UserRole;
+  subject: string;
+  body: string;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface MessagesOverviewResponse {
+  inbox: InternalMessageRead[];
+  sent: InternalMessageRead[];
+  unread_count: number;
+  allowed_recipients: UserSummary[];
 }

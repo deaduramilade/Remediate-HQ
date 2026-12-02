@@ -44,7 +44,7 @@ export default function RootLayout({
             className="h-full w-full object-cover object-center opacity-[0.14] transition-opacity duration-300 dark:opacity-[0.58]"
           />
           {/* Light Enterprise alabaster scrim */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#FAFAFA]/92 via-[#FAFAFA]/82 to-[#FAFAFA]/88 dark:hidden" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FAFAFA]/90 via-[#FAFAFA]/80 to-[#FAFAFA]/90 dark:hidden" />
           {/* Dark Command-Center Option A radial obsidian vignette — keeps left typography ultra-crisp while letting center-right crystal cube glow */}
           <div
             className="absolute inset-0 hidden dark:block"

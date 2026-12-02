@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 UserRole = Literal[
+    "USER",
     "CONTROL_OWNER",
     "EVIDENCE_REVIEWER",
     "READ_ONLY_AUDITOR",
@@ -814,7 +815,7 @@ class AdminUserInviteRequest(BaseModel):
 
     email: str = Field(..., min_length=5, max_length=255)
     full_name: str = Field(..., min_length=2, max_length=150)
-    role: Literal["CONTROL_OWNER", "EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR"]
+    role: Literal["USER", "CONTROL_OWNER", "EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR"]
     domain_specialty: str | None = Field(default=None, max_length=80)
 
     @field_validator("email")
@@ -950,3 +951,39 @@ class CompromiseUnlockResponse(BaseModel):
     unlocked_by_email: str
     unlocked_at: datetime
     message: str
+
+
+class InternalMessageCreate(BaseModel):
+    """Compose payload for authenticated internal platform mail/messaging."""
+
+    recipient_id: UUID
+    subject: str = Field(..., min_length=3, max_length=160)
+    body: str = Field(..., min_length=2, max_length=4000)
+
+
+class InternalMessageRead(BaseModel):
+    """Serialized internal message entry."""
+
+    id: UUID
+    sender_id: UUID
+    sender_name: str
+    sender_email: str
+    sender_role: UserRole
+    recipient_id: UUID
+    recipient_name: str
+    recipient_email: str
+    recipient_role: UserRole
+    subject: str
+    body: str
+    is_read: bool
+    read_at: datetime | None = None
+    created_at: datetime
+
+
+class MessagesOverviewResponse(BaseModel):
+    """Inbox, sent messages, unread count, and role-scoped allowed recipients."""
+
+    inbox: list[InternalMessageRead]
+    sent: list[InternalMessageRead]
+    unread_count: int
+    allowed_recipients: list[UserSummary]

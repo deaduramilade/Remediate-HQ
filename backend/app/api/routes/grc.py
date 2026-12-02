@@ -35,6 +35,9 @@ from app.schemas.grc import (
     FindingReopenRequest,
     FindingVerifyRequest,
     GovernanceStatusResponse,
+    InternalMessageCreate,
+    InternalMessageRead,
+    MessagesOverviewResponse,
     MultiModalIntakeRequest,
     NotificationEventRead,
     OwnerOverrideRequest,
@@ -43,6 +46,11 @@ from app.schemas.grc import (
     UserSummary,
 )
 from app.services import grc_service
+from app.services.message_service import (
+    get_messages_overview,
+    mark_internal_message_read,
+    send_internal_message,
+)
 from app.services.recovery_service import (
     get_compromise_monitoring_overview,
     issue_super_admin_breakglass_voucher,
@@ -503,3 +511,29 @@ def admin_work_and_deadline_calendar(
 ) -> AdminCalendarResponse:
     """Monthly Work & Deadline Calendar for Admins and Super-Admins."""
     return grc_service.get_admin_calendar(session, year=year, month=month)
+
+
+@router.get("/messages", response_model=MessagesOverviewResponse)
+def read_internal_messages(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> MessagesOverviewResponse:
+    """List caller's internal inbox, sent messages, unread count, and role-scoped allowed recipients."""
+    return get_messages_overview(session)
+
+
+@router.post("/messages", response_model=InternalMessageRead, status_code=201)
+async def create_internal_message(
+    payload: InternalMessageCreate,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> InternalMessageRead:
+    """Send an anti-spam rate-limited internal message and alert the recipient by email."""
+    return await send_internal_message(session, payload)
+
+
+@router.patch("/messages/{message_id}/read", response_model=InternalMessageRead)
+def mark_message_read(
+    message_id: UUID,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> InternalMessageRead:
+    """Mark an inbox message as read (403 Forbidden for non-recipients)."""
+    return mark_internal_message_read(session, message_id)

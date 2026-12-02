@@ -8,6 +8,7 @@ const PROTECTED_PREFIXES = [
   "/findings",
   "/reports",
   "/audit-log",
+  "/messages",
   "/admin",
   "/super-admin",
   "/settings",

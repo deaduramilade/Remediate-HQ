@@ -1055,7 +1055,7 @@ def set_user_passkey_enrollment_required(user_id: UUID, required: bool) -> None:
 def _resolve_or_provision_user(
     email: str,
     full_name: str | None = None,
-    default_role: str = "CONTROL_OWNER",
+    default_role: str = "USER",
 ) -> tuple[AuthenticatedUserRead, bool]:
     settings = get_settings()
     normalized_email = email.strip().lower()

@@ -155,7 +155,7 @@ def run() -> None:
     )
     assert updated_user.full_name == "Amina Yusuf"
     assert updated_user.sound_enabled is False
-    assert updated_user.role == "CONTROL_OWNER"
+    assert updated_user.role == "USER"
     assert len(changes) == 2
     assert ss.validate_session_token(signup_tok).user.full_name == "Amina Yusuf"
     print("PASS [2/8]: Account display name editing & sanitization verified (role immutable)", flush=True)

@@ -40,6 +40,7 @@ import type {
 } from "@/types/grc";
 
 const ALL_ROLES: UserRole[] = [
+  "USER",
   "CONTROL_OWNER",
   "EVIDENCE_REVIEWER",
   "READ_ONLY_AUDITOR",

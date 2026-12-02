@@ -14,6 +14,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mail,
   Menu,
   ScrollText,
   Settings2,
@@ -42,14 +43,23 @@ interface NavItem {
   roles?: UserRole[];
 }
 
+const GRC_OPERATIONAL_ROLES: UserRole[] = [
+  "CONTROL_OWNER",
+  "EVIDENCE_REVIEWER",
+  "READ_ONLY_AUDITOR",
+  "ADMIN",
+  "SUPER_ADMIN",
+];
+
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/controls", label: "Controls Library", icon: Shield },
-  { href: "/evidence", label: "Evidence Vault", icon: FileCheck2 },
-  { href: "/testing", label: "Control Testing", icon: FlaskConical },
-  { href: "/findings", label: "Findings & CAPA", icon: AlertTriangle },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/audit-log", label: "Audit Log", icon: ScrollText },
+  { href: "/messages", label: "Messages", icon: Mail },
+  { href: "/controls", label: "Controls Library", icon: Shield, roles: GRC_OPERATIONAL_ROLES },
+  { href: "/evidence", label: "Evidence Vault", icon: FileCheck2, roles: GRC_OPERATIONAL_ROLES },
+  { href: "/testing", label: "Control Testing", icon: FlaskConical, roles: GRC_OPERATIONAL_ROLES },
+  { href: "/findings", label: "Findings & CAPA", icon: AlertTriangle, roles: GRC_OPERATIONAL_ROLES },
+  { href: "/reports", label: "Reports", icon: BarChart3, roles: GRC_OPERATIONAL_ROLES },
+  { href: "/audit-log", label: "Audit Log", icon: ScrollText, roles: GRC_OPERATIONAL_ROLES },
   {
     href: "/admin",
     label: "Admin Console",
@@ -158,8 +168,8 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-transparent text-slate-900 dark:text-slate-100">
       {/* Persistent Command-Center Sidebar (PC & Widescreen) */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white/95 backdrop-blur-md lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto xl:w-64 dark:border-slate-800 dark:bg-obsidian-900/92">
-        <div className="flex h-16 items-center border-b border-[#E5E7EB] px-4 dark:border-slate-800">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-[#E5E7EB] bg-white/95 backdrop-blur-xl lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto xl:w-64 dark:border-white/[0.10] dark:bg-[#0A0A0D]/75">
+        <div className="flex h-16 items-center border-b border-[#E5E7EB] px-4 dark:border-white/[0.10]">
           <Link href="/">
             <RhqLogo />
           </Link>
@@ -278,7 +288,7 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Main Workspace Column */}
       <div className="flex w-full min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-obsidian-950/90">
+        <header className="sticky top-0 z-20 w-full border-b border-[#E5E7EB] bg-white/90 backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#0A0A0D]/75">
           <div className="rhq-container flex h-16 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button

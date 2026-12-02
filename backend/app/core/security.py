@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 
 from app.core.config import get_settings
 
-STANDARD_ROLES = frozenset({"CONTROL_OWNER", "EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR"})
+STANDARD_ROLES = frozenset({"USER", "CONTROL_OWNER", "EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR"})
 PRIVILEGED_ROLES = frozenset({"ADMIN", "SUPER_ADMIN"})
 ALL_ROLES = STANDARD_ROLES | PRIVILEGED_ROLES
 

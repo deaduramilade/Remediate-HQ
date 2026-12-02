@@ -117,6 +117,7 @@ export default function SettingsPage() {
   const [recoveryStatus, setRecoveryStatus] = useState<RecoveryCodeStatusResponse | null>(null);
   const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
   const [regeneratingCodes, setRegeneratingCodes] = useState(false);
+  const [passkeyModalDismissed, setPasskeyModalDismissed] = useState(false);
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -314,8 +315,122 @@ export default function SettingsPage() {
 
   if (!session) return null;
 
+  const showCenteredPasskeyModal =
+    !passkeyModalDismissed &&
+    (Boolean(session.user.requires_passkey_enrollment) ||
+      Boolean(freshRecoveryCodes && freshRecoveryCodes.length > 0));
+
   return (
     <div className="space-y-6">
+      {/* Centered Passkey Enrollment & Recovery Codes Modal */}
+      {showCenteredPasskeyModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enroll Device Passkey"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+        >
+          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl sm:p-6 dark:border-white/[0.14] dark:bg-[#0D1017]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  <Fingerprint className="h-3.5 w-3.5" />
+                  {freshRecoveryCodes ? "Passkey Enrolled · Save Recovery Codes" : "Device Passkey Setup"}
+                </div>
+                <h2 className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">
+                  {freshRecoveryCodes
+                    ? "Save Your 8 Single-Use Recovery Codes"
+                    : "Enroll Your Device Passkey"}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {freshRecoveryCodes
+                    ? "Store these codes offline now. They are shown only once and protect your account if you ever lose this device."
+                    : "Bind Windows Hello, Touch ID, Face ID, or Android Passkey to this account for instant passwordless sign-in."}
+                </p>
+              </div>
+              {!session.user.requires_passkey_enrollment && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFreshRecoveryCodes(null);
+                    setPasskeyModalDismissed(true);
+                  }}
+                  className="rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-obsidian-850"
+                >
+                  Close
+                </button>
+              )}
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {freshRecoveryCodes && freshRecoveryCodes.length > 0 ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {freshRecoveryCodes.map((code) => (
+                    <code
+                      key={code}
+                      className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-obsidian-950 dark:text-emerald-300"
+                    >
+                      {code}
+                    </code>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void navigator.clipboard.writeText(freshRecoveryCodes.join("\n"))
+                    }
+                    className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 font-mono text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                  >
+                    Copy All 8 Codes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFreshRecoveryCodes(null);
+                      setPasskeyModalDismissed(true);
+                    }}
+                    className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                  >
+                    I Saved Them · Continue
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleRegisterPasskey} className="space-y-3">
+                <input
+                  type="text"
+                  value={passkeyDeviceName}
+                  onChange={(e) => setPasskeyDeviceName(e.target.value)}
+                  placeholder="Device label (e.g., Windows Laptop, MacBook Touch ID, iPhone)"
+                  maxLength={100}
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  disabled={registeringPasskey || !passkeySupported}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                >
+                  {registeringPasskey ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-4 w-4" />
+                  )}
+                  Register Device Passkey
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Header Banner */}
       <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6 dark:border-slate-800 dark:bg-obsidian-900">
         <div>

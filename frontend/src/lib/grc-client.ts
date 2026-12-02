@@ -17,6 +17,8 @@ import type {
   FindingRead,
   FindingSeverity,
   GovernanceStatusResponse,
+  InternalMessageRead,
+  MessagesOverviewResponse,
   RoleElevationResult,
   SubmissionType,
   TestExecutionResult,
@@ -434,4 +436,25 @@ export function fetchAdminCalendar(params?: {
   if (params?.month !== undefined) query.set("month", String(params.month));
   const qs = query.toString();
   return requestJson<AdminCalendarResponse>(`/api/grc/admin/calendar${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchMessagesOverview(): Promise<MessagesOverviewResponse> {
+  return requestJson<MessagesOverviewResponse>("/api/grc/messages");
+}
+
+export function sendInternalMessage(payload: {
+  recipient_id: string;
+  subject: string;
+  body: string;
+}): Promise<InternalMessageRead> {
+  return requestJson<InternalMessageRead>("/api/grc/messages", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function markInternalMessageRead(messageId: string): Promise<InternalMessageRead> {
+  return requestJson<InternalMessageRead>(`/api/grc/messages/${messageId}/read`, {
+    method: "PATCH",
+  });
 }
