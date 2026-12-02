@@ -16,11 +16,29 @@ const PROTECTED_PREFIXES = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Force HTTPS redirect in production when accessed over plain HTTP
+  const proto = request.headers.get("x-forwarded-proto");
+  const host = request.headers.get("host") || "";
+  if (
+    proto === "http" &&
+    host &&
+    !host.startsWith("localhost") &&
+    !host.startsWith("127.0.0.1")
+  ) {
+    const httpsUrl = new URL(request.url);
+    httpsUrl.protocol = "https:";
+    return NextResponse.redirect(httpsUrl, 308);
+  }
+
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
   if (!isProtected) {
-    return NextResponse.next();
+    const res = NextResponse.next();
+    if (proto === "https") {
+      res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    return res;
   }
 
   const sessionCookie = request.cookies.get("rhq_session")?.value;
@@ -30,20 +48,15 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  const res = NextResponse.next();
+  if (proto === "https") {
+    res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  return res;
 }
 
 export const config = {
   matcher: [
-    "/dashboard/:path*",
-    "/controls/:path*",
-    "/evidence/:path*",
-    "/testing/:path*",
-    "/findings/:path*",
-    "/reports/:path*",
-    "/audit-log/:path*",
-    "/admin/:path*",
-    "/super-admin/:path*",
-    "/settings/:path*",
+    "/((?!_next/static|_next/image|favicon.ico|brand/).*)",
   ],
 };

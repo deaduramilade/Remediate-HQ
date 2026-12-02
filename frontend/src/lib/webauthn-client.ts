@@ -41,34 +41,53 @@ export function formatWebAuthnError(err: unknown): string {
     return err.message;
   }
   if (err instanceof DOMException) {
+    const rawDetail = err.message ? ` (${err.name}: ${err.message})` : ` (${err.name})`;
     if (err.name === "NotAllowedError") {
-      return "Passkey prompt was canceled or timed out. Try again or use Email OTP.";
+      return `Passkey request rejected by device/browser${rawDetail}. Ensure HTTPS is active and Windows Hello / Touch ID / Face ID PIN is enabled.`;
     }
     if (err.name === "InvalidStateError") {
-      return "This passkey is already registered on your account.";
+      return `This passkey is already registered on your account${rawDetail}.`;
     }
     if (err.name === "SecurityError") {
-      return "Passkeys require a valid HTTPS domain (or localhost) matching the configured RP ID.";
+      return `Passkey security check failed${rawDetail}. Ensure you are on https:// and WEBAUTHN_RP_ID matches this domain.`;
     }
     if (err.name === "NotSupportedError") {
-      return "Your device or browser does not support FIDO2 passkeys.";
+      return `Device or browser passkey support error${rawDetail}.`;
     }
+    return `Passkey error${rawDetail}.`;
   }
   if (err instanceof Error && err.message) {
     return err.message;
   }
-  return "Passkey verification could not be completed. Use Email OTP instead.";
+  return `Passkey error: ${String(err)}`;
 }
 
 export async function registerBrowserPasskey(
   deviceName?: string
 ): Promise<PasskeyCredentialRead> {
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    throw new Error(
+      `Passkeys require a secure HTTPS connection (current origin: ${window.location.origin}). Open the site over https:// and verify SSL is active.`
+    );
+  }
   if (!isWebAuthnSupported()) {
     throw new Error("Passkeys are not supported in this browser.");
   }
 
   const options = await requestPasskeyRegistrationOptions(deviceName);
   const pk = options.public_key as Record<string, unknown>;
+  const rpObj = (pk.rp as Record<string, unknown> | undefined) ?? {};
+  const rpId = typeof rpObj.id === "string" ? rpObj.id : "";
+  if (
+    typeof window !== "undefined" &&
+    rpId &&
+    window.location.hostname !== rpId &&
+    !window.location.hostname.endsWith(`.${rpId}`)
+  ) {
+    throw new Error(
+      `Passkey domain mismatch: backend WEBAUTHN_RP_ID is "${rpId}", but you are visiting "${window.location.hostname}". Update WEBAUTHN_RP_ID on Railway.`
+    );
+  }
   const userObj = pk.user as Record<string, unknown>;
   const excludeList = (pk.excludeCredentials as Array<Record<string, unknown>> | undefined) ?? [];
 
