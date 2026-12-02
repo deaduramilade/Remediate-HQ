@@ -292,3 +292,22 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class UserContactAlias(Base):
+    """Links fictitious or secondary emails (e.g. @paybridge.ng) to a real user's primary account."""
+
+    __tablename__ = "user_contact_aliases"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    primary_user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    alias_email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    alias_label: Mapped[str | None] = mapped_column(String(120))
+    linked_by_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

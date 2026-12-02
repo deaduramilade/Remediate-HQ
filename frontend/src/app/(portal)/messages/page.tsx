@@ -112,10 +112,12 @@ export default function MessagesPage() {
   const filteredRecipients = allowedRecipients.filter((u) => {
     const q = recipientQuery.trim().toLowerCase();
     if (!q) return true;
+    const aliasMatch = (u.aliases ?? []).some((a) => a.toLowerCase().includes(q));
     return (
       u.full_name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
-      u.role.toLowerCase().includes(q)
+      u.role.toLowerCase().includes(q) ||
+      aliasMatch
     );
   });
 
@@ -141,7 +143,9 @@ export default function MessagesPage() {
       setActiveTab("sent");
       setSelectedId(created.id);
       setFeedback(
-        `Message delivered to ${created.recipient_name} and email alert dispatched.`
+        created.relayed_from_alias
+          ? `Message addressed to ${created.relayed_from_alias} was relayed to ${created.recipient_name}'s unified inbox (${created.recipient_email}) and email alert dispatched.`
+          : `Message delivered to ${created.recipient_name} and email alert dispatched.`
       );
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("rhq:messages-updated"));
@@ -302,6 +306,11 @@ export default function MessagesPage() {
                               <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                                 {u.email}
                               </p>
+                              {u.aliases && u.aliases.length > 0 && (
+                                <p className="truncate font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                                  Aliases: {u.aliases.join(", ")}
+                                </p>
+                              )}
                             </div>
                             <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
                               {u.role}

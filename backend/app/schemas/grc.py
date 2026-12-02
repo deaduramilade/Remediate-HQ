@@ -133,6 +133,7 @@ class UserSummary(BaseModel):
     full_name: str
     role: UserRole
     domain_specialty: str | None = None
+    aliases: list[str] = Field(default_factory=list)
 
 
 class SessionInfoResponse(BaseModel):
@@ -980,6 +981,7 @@ class InternalMessageRead(BaseModel):
     is_read: bool
     read_at: datetime | None = None
     created_at: datetime
+    relayed_from_alias: str | None = None
 
 
 class MessagesOverviewResponse(BaseModel):
@@ -989,3 +991,40 @@ class MessagesOverviewResponse(BaseModel):
     sent: list[InternalMessageRead]
     unread_count: int
     allowed_recipients: list[UserSummary]
+
+
+class ContactAliasCreate(BaseModel):
+    """Link a fictitious or secondary email alias (e.g. @paybridge.ng) to a real primary user."""
+
+    primary_user_id: UUID
+    alias_email: str = Field(..., min_length=5, max_length=255)
+    alias_label: str | None = Field(default=None, max_length=120)
+
+
+class ContactAliasRead(BaseModel):
+    """Persisted contact alias link."""
+
+    id: UUID
+    primary_user_id: UUID
+    primary_user_name: str
+    primary_user_email: str
+    alias_email: str
+    alias_label: str | None = None
+    created_at: datetime
+
+
+class SuggestedAliasMatch(BaseModel):
+    """Auto-detected name match between a @paybridge.ng persona and a real user account."""
+
+    alias_email: str
+    persona_name: str
+    primary_user_id: UUID
+    primary_user_name: str
+    primary_user_email: str
+
+
+class ContactAliasOverviewResponse(BaseModel):
+    """All configured contact aliases plus auto-detected name-matched suggestions."""
+
+    aliases: list[ContactAliasRead]
+    suggested_matches: list[SuggestedAliasMatch]

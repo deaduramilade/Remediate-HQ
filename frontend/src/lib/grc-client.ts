@@ -9,6 +9,8 @@ import type {
   BreakglassVoucherResponse,
   CompromiseMonitoringOverviewResponse,
   CompromiseUnlockResponse,
+  ContactAliasOverviewResponse,
+  ContactAliasRead,
   ControlDetail,
   ControlDomain,
   ControlTestRead,
@@ -465,4 +467,26 @@ export function markInternalMessageRead(messageId: string): Promise<InternalMess
   return requestJson<InternalMessageRead>(`/api/grc/messages/${messageId}/read`, {
     method: "PATCH",
   });
+}
+
+export function fetchContactAliases(): Promise<ContactAliasOverviewResponse> {
+  return requestJson<ContactAliasOverviewResponse>("/api/grc/admin/contact-aliases");
+}
+
+export function linkContactAlias(payload: {
+  primary_user_id: string;
+  alias_email: string;
+  alias_label?: string;
+}): Promise<ContactAliasRead> {
+  return requestJson<ContactAliasRead>("/api/grc/admin/contact-aliases", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function unlinkContactAlias(aliasId: string): Promise<{ status: string; alias_email: string }> {
+  return requestJson<{ status: string; alias_email: string }>(
+    `/api/grc/admin/contact-aliases/${aliasId}`,
+    { method: "DELETE" }
+  );
 }

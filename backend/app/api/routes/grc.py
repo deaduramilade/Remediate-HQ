@@ -20,6 +20,9 @@ from app.schemas.grc import (
     BreakglassVoucherResponse,
     CompromiseMonitoringOverviewResponse,
     CompromiseUnlockResponse,
+    ContactAliasCreate,
+    ContactAliasOverviewResponse,
+    ContactAliasRead,
     ControlCreate,
     ControlDetail,
     ControlTestExecuteRequest,
@@ -47,6 +50,9 @@ from app.schemas.grc import (
 )
 from app.services import grc_service
 from app.services.message_service import (
+    create_contact_alias,
+    delete_contact_alias,
+    get_contact_aliases_overview,
     get_messages_overview,
     mark_internal_message_read,
     send_internal_message,
@@ -545,3 +551,29 @@ def mark_message_read(
 ) -> InternalMessageRead:
     """Mark an inbox message as read (403 Forbidden for non-recipients)."""
     return mark_internal_message_read(session, message_id)
+
+
+@router.get("/admin/contact-aliases", response_model=ContactAliasOverviewResponse)
+def read_contact_aliases(
+    _session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> ContactAliasOverviewResponse:
+    """List linked @paybridge.ng contact aliases and auto-detected name-matched suggestions."""
+    return get_contact_aliases_overview()
+
+
+@router.post("/admin/contact-aliases", response_model=ContactAliasRead, status_code=201)
+def link_contact_alias(
+    payload: ContactAliasCreate,
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> ContactAliasRead:
+    """Link a fictitious or secondary email alias to a real primary user account."""
+    return create_contact_alias(session, payload)
+
+
+@router.delete("/admin/contact-aliases/{alias_id}")
+def unlink_contact_alias(
+    alias_id: UUID,
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> dict[str, str]:
+    """Unlink a contact alias."""
+    return delete_contact_alias(session, alias_id)

@@ -61,6 +61,7 @@ export interface UserSummary {
   full_name: string;
   role: UserRole;
   domain_specialty: string | null;
+  aliases?: string[];
 }
 
 export interface OtpRequestPayload {
@@ -581,6 +582,7 @@ export interface InternalMessageRead {
   is_read: boolean;
   read_at: string | null;
   created_at: string;
+  relayed_from_alias?: string | null;
 }
 
 export interface MessagesOverviewResponse {
@@ -588,4 +590,27 @@ export interface MessagesOverviewResponse {
   sent: InternalMessageRead[];
   unread_count: number;
   allowed_recipients: UserSummary[];
+}
+
+export interface ContactAliasRead {
+  id: string;
+  primary_user_id: string;
+  primary_user_name: string;
+  primary_user_email: string;
+  alias_email: string;
+  alias_label?: string | null;
+  created_at: string;
+}
+
+export interface SuggestedAliasMatch {
+  alias_email: string;
+  persona_name: string;
+  primary_user_id: string;
+  primary_user_name: string;
+  primary_user_email: string;
+}
+
+export interface ContactAliasOverviewResponse {
+  aliases: ContactAliasRead[];
+  suggested_matches: SuggestedAliasMatch[];
 }

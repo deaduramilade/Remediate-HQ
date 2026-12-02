@@ -14,12 +14,16 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
-from app.models.grc import InternalMessage, User
+from app.models.grc import InternalMessage, User, UserContactAlias
 from app.schemas.grc import (
+    ContactAliasCreate,
+    ContactAliasOverviewResponse,
+    ContactAliasRead,
     InternalMessageCreate,
     InternalMessageRead,
     MessagesOverviewResponse,
     SessionInfoResponse,
+    SuggestedAliasMatch,
     UserSummary,
 )
 from app.services.session_service import (
@@ -52,15 +56,96 @@ class _MemMessage:
     created_at: datetime
 
 
+@dataclass
+class _MemAlias:
+    id: UUID
+    primary_user_id: UUID
+    alias_email: str
+    alias_label: str | None
+    linked_by_id: UUID | None
+    created_at: datetime
+
+
 class _InMemoryMessageStore:
     def __init__(self) -> None:
         self.lock = Lock()
         self.messages: list[_MemMessage] = []
+        self.aliases: list[_MemAlias] = []
         self.rate_hits_by_user: dict[UUID, deque[datetime]] = defaultdict(deque)
         self.last_fingerprint_by_user: dict[UUID, tuple[str, datetime]] = {}
 
 
 _msg_store = _InMemoryMessageStore()
+
+FICTITIOUS_ALIAS_DOMAIN = "@paybridge.ng"
+
+
+def _load_explicit_aliases() -> list[tuple[UUID, UUID, str, str | None, datetime]]:
+    """Return (id, primary_user_id, alias_email_lower, alias_label, created_at) from DB or memory."""
+    settings = get_settings()
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            rows = db.execute(
+                select(UserContactAlias).order_by(UserContactAlias.created_at.desc())
+            ).scalars().all()
+            return [
+                (r.id, r.primary_user_id, r.alias_email.strip().lower(), r.alias_label, _ensure_utc(r.created_at))
+                for r in rows
+            ]
+        except SQLAlchemyError:
+            pass
+        finally:
+            db.close()
+
+    with _msg_store.lock:
+        return [
+            (a.id, a.primary_user_id, a.alias_email.strip().lower(), a.alias_label, _ensure_utc(a.created_at))
+            for a in sorted(_msg_store.aliases, key=lambda x: x.created_at, reverse=True)
+        ]
+
+
+def _find_unique_real_user_by_name(
+    full_name: str,
+    all_users: list[UserSummary],
+) -> UserSummary | None:
+    """If a @paybridge.ng persona's exact name matches exactly one real-email account, return it."""
+    norm = full_name.strip().lower()
+    if not norm:
+        return None
+    matches = [
+        u
+        for u in all_users
+        if u.full_name.strip().lower() == norm
+        and not u.email.strip().lower().endswith(FICTITIOUS_ALIAS_DOMAIN)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _build_alias_lookup(
+    all_users: list[UserSummary],
+) -> tuple[dict[str, UUID], dict[UUID, list[str]]]:
+    """Build alias_email -> primary_user_id and primary_user_id -> [alias_emails]."""
+    explicit = _load_explicit_aliases()
+    alias_to_primary: dict[str, UUID] = {}
+    primary_to_aliases: dict[UUID, list[str]] = defaultdict(list)
+
+    for _aid, primary_id, alias_email, _label, _created in explicit:
+        alias_to_primary[alias_email] = primary_id
+        if alias_email not in primary_to_aliases[primary_id]:
+            primary_to_aliases[primary_id].append(alias_email)
+
+    # Automatic safe name-matched relay for fictitious @paybridge.ng contacts
+    for u in all_users:
+        email_lower = u.email.strip().lower()
+        if email_lower.endswith(FICTITIOUS_ALIAS_DOMAIN) and email_lower not in alias_to_primary:
+            real_holder = _find_unique_real_user_by_name(u.full_name, all_users)
+            if real_holder is not None and real_holder.id != u.id:
+                alias_to_primary[email_lower] = real_holder.id
+                if email_lower not in primary_to_aliases[real_holder.id]:
+                    primary_to_aliases[real_holder.id].append(email_lower)
+
+    return alias_to_primary, primary_to_aliases
 
 
 def _sanitize_multiline_body(raw: str) -> str:
@@ -79,13 +164,15 @@ def _sanitize_multiline_body(raw: str) -> str:
 def _allowed_recipients_for(caller: SessionInfoResponse) -> list[UserSummary]:
     """Anti-spam scoping: standard USERs message Admins/Super-Admins; GRC staff message any colleague."""
     all_users = list_directory_users()
-    if caller.user.role == "USER":
-        return [
-            u
-            for u in all_users
-            if u.id != caller.user.id and u.role in ("ADMIN", "SUPER_ADMIN")
-        ]
-    return [u for u in all_users if u.id != caller.user.id]
+    _alias_to_primary, primary_to_aliases = _build_alias_lookup(all_users)
+    enriched: list[UserSummary] = []
+    for u in all_users:
+        if u.id == caller.user.id:
+            continue
+        if caller.user.role == "USER" and u.role not in ("ADMIN", "SUPER_ADMIN"):
+            continue
+        enriched.append(u.model_copy(update={"aliases": primary_to_aliases.get(u.id, [])}))
+    return enriched
 
 
 def _enforce_anti_spam(sender_id: UUID, recipient_id: UUID, subject: str, body: str) -> None:
@@ -206,20 +293,31 @@ async def send_internal_message(
     caller: SessionInfoResponse,
     payload: InternalMessageCreate,
 ) -> InternalMessageRead:
-    """Send a rate-limited, sanitized internal message and notify recipient via Resend/SMTP."""
+    """Send a rate-limited, sanitized internal message with alias relay and Resend/SMTP alerts."""
     all_users = list_directory_users()
     users_by_id = {u.id: u for u in all_users}
+    alias_to_primary, _primary_to_aliases = _build_alias_lookup(all_users)
     allowed_list = _allowed_recipients_for(caller)
     allowed = {u.id: u for u in allowed_list}
 
     recipient: UserSummary | None = None
+    relayed_from_alias: str | None = None
+
     if payload.recipient_id is not None:
-        if payload.recipient_id == caller.user.id:
+        raw_target = users_by_id.get(payload.recipient_id)
+        resolved_id = payload.recipient_id
+        if raw_target is not None:
+            raw_email_lower = raw_target.email.strip().lower()
+            mapped_primary_id = alias_to_primary.get(raw_email_lower)
+            if mapped_primary_id is not None and mapped_primary_id != raw_target.id:
+                resolved_id = mapped_primary_id
+                relayed_from_alias = raw_target.email
+        if resolved_id == caller.user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot send a message to yourself.",
             )
-        recipient = allowed.get(payload.recipient_id)
+        recipient = allowed.get(resolved_id)
         if recipient is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -227,39 +325,61 @@ async def send_internal_message(
             )
     elif payload.recipient_query and payload.recipient_query.strip():
         needle = payload.recipient_query.strip().lower()
-        # Check allowed contacts first by exact email or exact name
-        recipient = next(
-            (
-                u
-                for u in allowed_list
-                if u.email.lower() == needle or u.full_name.strip().lower() == needle
-            ),
-            None,
-        )
-        if recipient is None:
-            # Check if the user exists outside allowed scope or is self
-            matched_any = next(
-                (
-                    u
-                    for u in all_users
-                    if u.email.lower() == needle or u.full_name.strip().lower() == needle
-                ),
-                None,
-            )
-            if matched_any is not None and matched_any.id == caller.user.id:
+        # 1. Check linked/auto-matched aliases first (e.g. fictitious @paybridge.ng -> real account)
+        mapped_primary_id = alias_to_primary.get(needle)
+        if mapped_primary_id is not None:
+            if mapped_primary_id == caller.user.id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="You cannot send a message to yourself.",
                 )
-            if matched_any is not None:
+            recipient = allowed.get(mapped_primary_id)
+            if recipient is None:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Recipient not permitted for your account role (anti-spam policy).",
                 )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"No matching recipient found for '{payload.recipient_query.strip()}'.",
+            relayed_from_alias = payload.recipient_query.strip().lower()
+        else:
+            # 2. Match allowed contacts by exact email or exact full name
+            direct = next(
+                (
+                    u
+                    for u in allowed_list
+                    if u.email.lower() == needle or u.full_name.strip().lower() == needle
+                ),
+                None,
             )
+            if direct is not None:
+                mapped_id = alias_to_primary.get(direct.email.strip().lower())
+                if mapped_id is not None and mapped_id != direct.id and mapped_id in allowed:
+                    recipient = allowed[mapped_id]
+                    relayed_from_alias = direct.email
+                else:
+                    recipient = direct
+            else:
+                matched_any = next(
+                    (
+                        u
+                        for u in all_users
+                        if u.email.lower() == needle or u.full_name.strip().lower() == needle
+                    ),
+                    None,
+                )
+                if matched_any is not None and matched_any.id == caller.user.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="You cannot send a message to yourself.",
+                    )
+                if matched_any is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Recipient not permitted for your account role (anti-spam policy).",
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"No matching recipient found for '{payload.recipient_query.strip()}'.",
+                )
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -339,14 +459,23 @@ async def send_internal_message(
         )
         serialized = _serialize_message(mem_row, users_by_id)
 
-    # Dispatch instant email notification via Resend/SMTP
+    if relayed_from_alias:
+        serialized = serialized.model_copy(update={"relayed_from_alias": relayed_from_alias})
+
+    # Dispatch instant email notification via Resend/SMTP to the primary real email
     wat_stamp = now.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
     app_url = (settings.NEXT_PUBLIC_APP_URL or "https://remediatehq.tech").rstrip("/")
+    relay_line = (
+        f"- Relayed From Alias: {relayed_from_alias} (delivered to your unified RemediateHQ Inbox)\n"
+        if relayed_from_alias
+        else ""
+    )
     email_subject = f"RemediateHQ Message from {caller.user.full_name}: {clean_subject}"
     email_body = (
         f"Hello {recipient.full_name},\n\n"
         f"You received a new secure internal message on RemediateHQ.\n"
         f"- From: {caller.user.full_name} ({caller.user.email} · {caller.user.role})\n"
+        f"{relay_line}"
         f"- Subject: {clean_subject}\n"
         f"- Time: {wat_stamp}\n\n"
         f"Sign in to read and reply securely:\n{app_url}/messages\n"
@@ -408,3 +537,225 @@ def mark_internal_message_read(
             target.is_read = True
             target.read_at = now
         return _serialize_message(target, users_by_id)
+
+
+def get_contact_aliases_overview() -> ContactAliasOverviewResponse:
+    """List explicit contact aliases and auto-detected @paybridge.ng name-matched suggestions."""
+    all_users = list_directory_users()
+    users_by_id = {u.id: u for u in all_users}
+    explicit = _load_explicit_aliases()
+    explicit_emails = {row[2] for row in explicit}
+
+    aliases: list[ContactAliasRead] = []
+    for aid, primary_id, alias_email, alias_label, created_at in explicit:
+        primary = users_by_id.get(primary_id)
+        if primary is None:
+            continue
+        aliases.append(
+            ContactAliasRead(
+                id=aid,
+                primary_user_id=primary_id,
+                primary_user_name=primary.full_name,
+                primary_user_email=primary.email,
+                alias_email=alias_email,
+                alias_label=alias_label,
+                created_at=created_at,
+            )
+        )
+
+    suggested: list[SuggestedAliasMatch] = []
+    for u in all_users:
+        email_lower = u.email.strip().lower()
+        if not email_lower.endswith(FICTITIOUS_ALIAS_DOMAIN):
+            continue
+        if email_lower in explicit_emails:
+            continue
+        real_holder = _find_unique_real_user_by_name(u.full_name, all_users)
+        if real_holder is not None and real_holder.id != u.id:
+            suggested.append(
+                SuggestedAliasMatch(
+                    alias_email=email_lower,
+                    persona_name=u.full_name,
+                    primary_user_id=real_holder.id,
+                    primary_user_name=real_holder.full_name,
+                    primary_user_email=real_holder.email,
+                )
+            )
+
+    return ContactAliasOverviewResponse(aliases=aliases, suggested_matches=suggested)
+
+
+def create_contact_alias(
+    caller: SessionInfoResponse,
+    payload: ContactAliasCreate,
+) -> ContactAliasRead:
+    """Link a fictitious/secondary email alias to a real primary user account."""
+    clean_alias = payload.alias_email.strip().lower()
+    if "@" not in clean_alias or " " in clean_alias:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Alias must be a valid email address.",
+        )
+
+    all_users = list_directory_users()
+    users_by_id = {u.id: u for u in all_users}
+    primary = users_by_id.get(payload.primary_user_id)
+    if primary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Primary user account not found.",
+        )
+    if primary.email.strip().lower() == clean_alias:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Alias email cannot be identical to the user's primary email.",
+        )
+
+    clean_label = _sanitize_text(payload.alias_label, max_len=120) if payload.alias_label else None
+    now = datetime.now(timezone.utc)
+    alias_id = uuid4()
+    settings = get_settings()
+
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            existing = db.execute(
+                select(UserContactAlias).where(UserContactAlias.alias_email == clean_alias)
+            ).scalar_one_or_none()
+            if existing is not None:
+                existing.primary_user_id = primary.id
+                existing.alias_label = clean_label
+                existing.linked_by_id = caller.user.id
+                db.commit()
+                alias_id = existing.id
+                now = _ensure_utc(existing.created_at)
+            else:
+                db.add(
+                    UserContactAlias(
+                        id=alias_id,
+                        primary_user_id=primary.id,
+                        alias_email=clean_alias,
+                        alias_label=clean_label,
+                        linked_by_id=caller.user.id,
+                        created_at=now,
+                    )
+                )
+                db.commit()
+            _record_audit_log(
+                db=db,
+                actor_id=caller.user.id,
+                actor_role=caller.user.role,
+                action="CONTACT_ALIAS_LINKED",
+                target_type="contact_alias",
+                target_id=str(alias_id)[:40],
+                summary=f"Linked alias {clean_alias} -> {primary.email} ({primary.full_name}).",
+            )
+            return ContactAliasRead(
+                id=alias_id,
+                primary_user_id=primary.id,
+                primary_user_name=primary.full_name,
+                primary_user_email=primary.email,
+                alias_email=clean_alias,
+                alias_label=clean_label,
+                created_at=now,
+            )
+        except SQLAlchemyError as exc:
+            db.rollback()
+            if not _is_dev_environment(settings):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to save contact alias.",
+                ) from exc
+        finally:
+            db.close()
+
+    with _msg_store.lock:
+        _msg_store.aliases = [a for a in _msg_store.aliases if a.alias_email != clean_alias]
+        _msg_store.aliases.append(
+            _MemAlias(
+                id=alias_id,
+                primary_user_id=primary.id,
+                alias_email=clean_alias,
+                alias_label=clean_label,
+                linked_by_id=caller.user.id,
+                created_at=now,
+            )
+        )
+    _record_audit_log(
+        db=None,
+        actor_id=caller.user.id,
+        actor_role=caller.user.role,
+        action="CONTACT_ALIAS_LINKED",
+        target_type="contact_alias",
+        target_id=str(alias_id)[:40],
+        summary=f"Linked alias {clean_alias} -> {primary.email} ({primary.full_name}).",
+    )
+    return ContactAliasRead(
+        id=alias_id,
+        primary_user_id=primary.id,
+        primary_user_name=primary.full_name,
+        primary_user_email=primary.email,
+        alias_email=clean_alias,
+        alias_label=clean_label,
+        created_at=now,
+    )
+
+
+def delete_contact_alias(
+    caller: SessionInfoResponse,
+    alias_id: UUID,
+) -> dict[str, str]:
+    """Remove a linked contact alias."""
+    settings = get_settings()
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            row = db.get(UserContactAlias, alias_id)
+            if row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Contact alias not found.",
+                )
+            removed_email = row.alias_email
+            db.delete(row)
+            db.commit()
+            _record_audit_log(
+                db=db,
+                actor_id=caller.user.id,
+                actor_role=caller.user.role,
+                action="CONTACT_ALIAS_UNLINKED",
+                target_type="contact_alias",
+                target_id=str(alias_id)[:40],
+                summary=f"Unlinked contact alias {removed_email}.",
+            )
+            return {"status": "deleted", "alias_email": removed_email}
+        except HTTPException:
+            raise
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to delete contact alias.",
+            ) from exc
+        finally:
+            db.close()
+
+    with _msg_store.lock:
+        found = next((a for a in _msg_store.aliases if a.id == alias_id), None)
+        if found is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Contact alias not found.",
+            )
+        _msg_store.aliases = [a for a in _msg_store.aliases if a.id != alias_id]
+        removed_email = found.alias_email
+    _record_audit_log(
+        db=None,
+        actor_id=caller.user.id,
+        actor_role=caller.user.role,
+        action="CONTACT_ALIAS_UNLINKED",
+        target_type="contact_alias",
+        target_id=str(alias_id)[:40],
+        summary=f"Unlinked contact alias {removed_email}.",
+    )
+    return {"status": "deleted", "alias_email": removed_email}

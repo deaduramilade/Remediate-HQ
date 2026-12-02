@@ -13,6 +13,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { ContactAliasesCard } from "@/components/admin/ContactAliasesCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
@@ -475,6 +476,9 @@ export default function SuperAdminPage() {
               </tbody>
             </table>
           </section>
+
+          {/* Unified Contact Aliases & Email Relay */}
+          <ContactAliasesCard users={users} />
 
           {/* Active Sessions & Kill-Switch */}
           <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
