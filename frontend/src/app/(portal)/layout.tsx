@@ -10,6 +10,7 @@ import {
   Clock,
   FileCheck2,
   FlaskConical,
+  FolderPlus,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -53,6 +54,7 @@ const GRC_OPERATIONAL_ROLES: UserRole[] = [
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/cases", label: "Cases", icon: FolderPlus },
   { href: "/messages", label: "Messages", icon: Mail },
   { href: "/controls", label: "Controls Library", icon: Shield, roles: GRC_OPERATIONAL_ROLES },
   { href: "/evidence", label: "Evidence Vault", icon: FileCheck2, roles: GRC_OPERATIONAL_ROLES },

@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { StandardUserDashboard } from "@/components/dashboard/StandardUserDashboard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { StatusPill } from "@/components/ui/StatusPill";
 import TaskCard, { type TaskCardSubtask } from "@/components/ui/task-card";
@@ -194,7 +195,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
-    if (!session) return;
+    if (!session || session.user.role === "USER") return;
     setLoading(true);
     setError(null);
     try {
@@ -218,6 +219,10 @@ export default function DashboardPage() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  if (session?.user.role === "USER") {
+    return <StandardUserDashboard session={session} />;
+  }
 
   if (loading && !data) {
     return (

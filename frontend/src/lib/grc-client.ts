@@ -136,8 +136,13 @@ export function fetchEvidenceItems(filters?: {
   return requestJson<EvidenceItemRead[]>(`/api/grc/evidence${query ? `?${query}` : ""}`);
 }
 
+export function fetchMySubmittedCases(): Promise<EvidenceItemRead[]> {
+  return requestJson<EvidenceItemRead[]>("/api/grc/cases/mine");
+}
+
 export function submitMultimodalIntake(payload: {
-  control_id: string;
+  control_id?: string;
+  domain?: ControlDomain;
   title: string;
   description: string;
   assessment_period: string;
@@ -146,6 +151,8 @@ export function submitMultimodalIntake(payload: {
   entry_notes?: string;
   external_link?: string;
   original_filename?: string;
+  attachment_content_base64?: string;
+  attachment_mime_type?: string;
   preferred_owner_id?: string;
 }): Promise<EvidenceItemRead> {
   return requestJson<EvidenceItemRead>("/api/grc/intake", {

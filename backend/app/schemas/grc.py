@@ -538,7 +538,8 @@ class EvidenceItemRead(BaseModel):
 class MultiModalIntakeRequest(BaseModel):
     """Create a new evidence request / case with auto-assignment & optional initial artifacts."""
 
-    control_id: str = Field(..., min_length=3, max_length=20)
+    control_id: str | None = Field(default=None, min_length=3, max_length=20)
+    domain: ControlDomain | None = None
     title: str = Field(..., min_length=5, max_length=200)
     description: str = Field(..., min_length=10)
     assessment_period: str = Field(..., min_length=3, max_length=30)

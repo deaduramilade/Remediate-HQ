@@ -142,6 +142,14 @@ def read_evidence(
     )
 
 
+@router.get("/cases/mine", response_model=list[EvidenceItemRead])
+def read_my_submitted_cases(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> list[EvidenceItemRead]:
+    """List intake cases submitted by the authenticated user."""
+    return grc_service.list_my_submitted_cases(session)
+
+
 @router.post("/intake", response_model=EvidenceItemRead, status_code=201)
 async def create_intake_case(
     payload: MultiModalIntakeRequest,

@@ -1516,6 +1516,20 @@ def list_evidence_items(
     ]
 
 
+def list_my_submitted_cases(session: SessionInfoResponse) -> list[EvidenceItemRead]:
+    """Return intake cases / evidence requests submitted by the authenticated caller."""
+    today = _today_wat()
+    with _grc_store.lock:
+        _refresh_store_from_db_locked()
+        users_by_id = _user_lookup()
+        rows = [
+            _serialize_evidence(e, _grc_store.controls, users_by_id, today)
+            for e in sorted(_grc_store.evidence.values(), key=lambda x: x.created_at, reverse=True)
+            if e.requested_by == session.user.id
+        ]
+    return rows
+
+
 async def create_multimodal_intake(
     payload: MultiModalIntakeRequest,
     session: SessionInfoResponse,
@@ -1540,11 +1554,22 @@ async def create_multimodal_intake(
         try:
             if db is not None:
                 _ensure_db_seeded_and_hydrated_locked(db)
-            ctl = _grc_store.controls.get(payload.control_id)
-            if ctl is None:
+            ctl = _grc_store.controls.get(payload.control_id) if payload.control_id else None
+            if ctl is None and payload.control_id:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Control '{payload.control_id}' not found.",
+                )
+            if ctl is None:
+                ordered_controls = sorted(_grc_store.controls.values(), key=lambda c: c.id)
+                if payload.domain:
+                    ctl = next((c for c in ordered_controls if c.domain == payload.domain), None)
+                if ctl is None and ordered_controls:
+                    ctl = ordered_controls[0]
+            if ctl is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="No active control is configured to route this case.",
                 )
 
             assigned_owner = _auto_assign_owner_locked(
