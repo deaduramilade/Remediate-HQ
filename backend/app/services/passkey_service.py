@@ -529,9 +529,12 @@ def create_passkey_registration_options(
         "timeout": 60000,
         "attestation": "none",
         "authenticatorSelection": {
-            "residentKey": "preferred",
-            "userVerification": "preferred",
+            "authenticatorAttachment": "platform",
+            "residentKey": "required",
+            "requireResidentKey": True,
+            "userVerification": "required",
         },
+        "hints": ["client-device"],
         "excludeCredentials": [
             {
                 "type": "public-key",
@@ -703,11 +706,16 @@ def create_passkey_login_options(
         uid = _find_user_id_by_email(email, settings)
         if uid is not None:
             for cred in list_user_passkeys(uid):
+                transports = (
+                    ["internal"]
+                    if (not cred.transports or "internal" in cred.transports)
+                    else cred.transports
+                )
                 allow_credentials.append(
                     {
                         "type": "public-key",
                         "id": cred.credential_id,
-                        **({"transports": cred.transports} if cred.transports else {}),
+                        "transports": transports,
                     }
                 )
 
@@ -716,7 +724,8 @@ def create_passkey_login_options(
         "challenge": challenge,
         "rpId": rp_id,
         "timeout": 60000,
-        "userVerification": "preferred",
+        "userVerification": "required",
+        "hints": ["client-device"],
         "allowCredentials": allow_credentials,
     }
     return PasskeyLoginOptionsResponse(

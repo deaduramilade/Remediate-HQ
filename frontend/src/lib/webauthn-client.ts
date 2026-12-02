@@ -72,7 +72,7 @@ export async function registerBrowserPasskey(
   const userObj = pk.user as Record<string, unknown>;
   const excludeList = (pk.excludeCredentials as Array<Record<string, unknown>> | undefined) ?? [];
 
-  const creationOptions: PublicKeyCredentialCreationOptions = {
+  const creationOptions: PublicKeyCredentialCreationOptions & { hints?: string[] } = {
     challenge: base64UrlToBuffer(String(pk.challenge)),
     rp: pk.rp as PublicKeyCredentialRpEntity,
     user: {
@@ -83,14 +83,20 @@ export async function registerBrowserPasskey(
     pubKeyCredParams: pk.pubKeyCredParams as PublicKeyCredentialParameters[],
     timeout: typeof pk.timeout === "number" ? pk.timeout : 60000,
     attestation: (pk.attestation as AttestationConveyancePreference) ?? "none",
-    authenticatorSelection:
-      pk.authenticatorSelection as AuthenticatorSelectionCriteria | undefined,
+    authenticatorSelection: {
+      authenticatorAttachment: "platform",
+      residentKey: "required",
+      requireResidentKey: true,
+      userVerification: "required",
+      ...((pk.authenticatorSelection as AuthenticatorSelectionCriteria | undefined) ?? {}),
+    },
+    hints: Array.isArray(pk.hints) ? (pk.hints as string[]) : ["client-device"],
     excludeCredentials: excludeList.map((cred) => ({
       type: "public-key" as const,
       id: base64UrlToBuffer(String(cred.id)),
       transports: Array.isArray(cred.transports)
         ? (cred.transports as AuthenticatorTransport[])
-        : undefined,
+        : ["internal"],
     })),
   };
 
@@ -103,10 +109,11 @@ export async function registerBrowserPasskey(
   }
 
   const attestation = credential.response as AuthenticatorAttestationResponse;
-  const transports =
+  const rawTransports =
     typeof attestation.getTransports === "function"
       ? attestation.getTransports()
       : [];
+  const transports = rawTransports.length > 0 ? rawTransports : ["internal"];
 
   return verifyPasskeyRegistration({
     challenge_id: options.challenge_id,
@@ -134,18 +141,19 @@ export async function authenticateBrowserPasskey(params: {
   const pk = options.public_key as Record<string, unknown>;
   const allowList = (pk.allowCredentials as Array<Record<string, unknown>> | undefined) ?? [];
 
-  const requestOptions: PublicKeyCredentialRequestOptions = {
+  const requestOptions: PublicKeyCredentialRequestOptions & { hints?: string[] } = {
     challenge: base64UrlToBuffer(String(pk.challenge)),
     rpId: typeof pk.rpId === "string" ? pk.rpId : undefined,
     timeout: typeof pk.timeout === "number" ? pk.timeout : 60000,
     userVerification:
-      (pk.userVerification as UserVerificationRequirement) ?? "preferred",
+      (pk.userVerification as UserVerificationRequirement) ?? "required",
+    hints: Array.isArray(pk.hints) ? (pk.hints as string[]) : ["client-device"],
     allowCredentials: allowList.map((cred) => ({
       type: "public-key" as const,
       id: base64UrlToBuffer(String(cred.id)),
       transports: Array.isArray(cred.transports)
         ? (cred.transports as AuthenticatorTransport[])
-        : undefined,
+        : ["internal"],
     })),
   };
 
