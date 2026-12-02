@@ -38,7 +38,7 @@ const PREVIEW_SCENARIOS = [
     artifact: "switch_pam_attestation.pdf",
     integrity: "sha256:8a4f…c91b · Verified",
     actionHref: "/testing",
-    actionLabel: "Open /testing",
+    actionLabel: "Open Control Testing",
     explanation:
       'Evidence is accepted, but CTL-02 stays "Not Assessed" until an independent reviewer tests it.',
   },
@@ -54,7 +54,7 @@ const PREVIEW_SCENARIOS = [
     artifact: "dr_failover_drill_v2.pdf",
     integrity: "sha256:3c9e…41f0 · v1 Preserved",
     actionHref: "/evidence",
-    actionLabel: "Open /evidence",
+    actionLabel: "Open Evidence Vault",
     explanation:
       "Uploading v2 keeps rejected v1 and reviewer comments permanently in immutable version history.",
   },
@@ -70,7 +70,7 @@ const PREVIEW_SCENARIOS = [
     artifact: "ir_escalation_runbook.pdf",
     integrity: "FND-04 · Reopened CAPA",
     actionHref: "/findings",
-    actionLabel: "Open /findings",
+    actionLabel: "Open Findings & CAPA",
     explanation:
       "Expired evidence triggered reopened CAPA FND-04. Independent closure automatically notifies the submitter.",
   },
@@ -157,7 +157,7 @@ const ROLE_TIERS = [
     role: "Admins",
     session: "30m Lock · 12h Cap",
     summary:
-      "Manage controls, override task routing, and invite standard users in /admin.",
+      "Manage controls, override task routing, and invite standard users in the Admin Console.",
   },
   {
     role: "Super-Admins",

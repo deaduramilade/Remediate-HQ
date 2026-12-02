@@ -515,7 +515,7 @@ export default function DashboardPage() {
               href="/testing"
               className="shrink-0 font-mono text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-400"
             >
-              Open /testing →
+              Open Control Testing →
             </Link>
           </div>
 

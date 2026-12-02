@@ -293,7 +293,7 @@ export default function LoginPage() {
                       href="/settings?enroll_passkey=1"
                       className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                     >
-                      Enroll First Passkey (/settings)
+                      Enroll First Passkey
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   ) : activeSession.is_otp_recovery ? (

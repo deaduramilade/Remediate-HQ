@@ -171,7 +171,7 @@ export default function EvidencePage() {
       setReviewComment("");
       setFeedback(
         decision === "Accepted"
-          ? `${updated.id} accepted. Note: Control ${updated.control_id} Effectiveness remains decoupled until tested on /testing.`
+          ? `${updated.id} accepted. Note: Control ${updated.control_id} Effectiveness remains decoupled until tested in Control Testing.`
           : `${updated.id} marked ${decision}.`
       );
       await loadData();

@@ -17,7 +17,7 @@ const TAILORED_FAQS: readonly FaqEntry[] = [
     tag: "Core Invariant",
     question: "Does accepting evidence mark a control Effective?",
     answer:
-      'No. Evidence status and effectiveness stay separate. CTL-02 stays "Not Assessed" until an independent reviewer tests it in /testing.',
+      'No. Evidence status and effectiveness stay separate. Controls remain "Not Assessed" until an independent reviewer tests them in Control Testing.',
   },
   {
     id: "segregation-of-duties",
@@ -38,7 +38,7 @@ const TAILORED_FAQS: readonly FaqEntry[] = [
     tag: "Audit Trail",
     question: "Are rejected evidence versions deleted?",
     answer:
-      "Never. Replacements append v2, v3, etc., while prior versions and reviewer rejection reasons stay permanently visible (see EV-019) in /audit-log.",
+      "Never. Replacements append v2, v3, etc., while prior versions and reviewer rejection reasons stay permanently visible in the Audit Log.",
   },
   {
     id: "cookies-and-auth",
@@ -139,7 +139,7 @@ export function RemediateHqFaqSection() {
           </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[11px] font-semibold">
             <Link href="/login" className="text-emerald-700 hover:underline dark:text-emerald-400">
-              /login
+              Sign In
             </Link>
             <Link href="/privacy" className="text-slate-700 hover:underline dark:text-slate-200">
               /privacy

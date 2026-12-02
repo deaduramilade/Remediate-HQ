@@ -221,7 +221,7 @@ export default function AdminPage() {
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             Admins stay bound by SoD (403). Role elevation requires{" "}
-            <span className="font-mono">/super-admin</span>.
+            <span className="font-medium">Super-Admin Governance</span>.
           </p>
         </div>
       </div>

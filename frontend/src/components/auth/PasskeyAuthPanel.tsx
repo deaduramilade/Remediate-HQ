@@ -69,12 +69,13 @@ export function PasskeyAuthPanel({
       <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-300">
         <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
           <Fingerprint className="h-4 w-4 text-emerald-500" />
-          FIDO2 / WebAuthn Passwordless Sign-In
+          Device Passkey Sign-In
         </div>
         <p className="mt-1 leading-relaxed">
-          Use a passkey registered in <span className="font-mono">/settings</span> (Touch ID,
-          Windows Hello, or hardware key). First-time users sign in with{" "}
-          <strong>Email OTP</strong> first, then enroll a passkey.
+          Use a passkey saved in your{" "}
+          <span className="font-medium text-slate-800 dark:text-slate-200">Account Settings</span>{" "}
+          (Windows Hello, Touch ID, Face ID, or Android Passkey). First-time users sign in with{" "}
+          <strong>Passwordless</strong> first, then enroll a passkey.
         </p>
       </div>
 
