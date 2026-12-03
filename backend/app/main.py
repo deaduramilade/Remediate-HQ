@@ -50,7 +50,7 @@ app = FastAPI(
         "(GRC208 Capstone). Enforces decoupled evidence vs. effectiveness, server-side "
         "Segregation of Duties, immutable version history, and strict session TTLs."
     ),
-    version="0.2.0",
+    version="1.0.0",
     lifespan=_lifespan,
 )
 

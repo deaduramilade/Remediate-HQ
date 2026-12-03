@@ -3,17 +3,24 @@
 > **Category:** Architecture & Design · **Repository:** `https://github.com/deaduramilade/Remediate-HQ`  
 > **Artifacts:** [schema.sql](../../backend/app/db/schema.sql) · [models/grc.py](../../backend/app/models/grc.py) · [schemas/grc.py](../../backend/app/schemas/grc.py) · [seed.py](../../backend/app/db/seed.py)
 
-## 1. Core Relational Schema (9 Tables)
+## 1. Core Relational Schema (16 Tables)
 
-1. **`users`** — Accounts (`CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), `domain_specialty`, `is_active`, and self-service preference booleans (`sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners`).
-2. **`user_sessions`** — Non-sliding `expires_at` (`+24h` standard vs. `+12h` privileged), Turnstile checkpoint `verified_at` (`20m` User / `30m` Admin lock window), `token_hash` (`SHA-256`), `auth_provider`, `revoked_at`, and telemetry (`last_seen_at`, `current_route`, `current_activity`, `worked_seconds`, `client_ip`, `user_agent`). Pre-existing PostgreSQL/SQLite tables receive missing columns idempotently via `schema.sql` (`ADD COLUMN IF NOT EXISTS`) and `_ensure_session_lock_column()` on startup.
+1. **`users`** — Accounts (`USER`, `CONTROL_OWNER`, `EVIDENCE_REVIEWER`, `READ_ONLY_AUDITOR`, `ADMIN`, `SUPER_ADMIN`), `domain_specialty`, `is_active`, `is_dpo`, `is_deleted`, `privacy_consent_version`, `privacy_consent_signed_at`, compromise/break-glass columns, and self-service preference booleans (`sound_enabled`, `email_login_alerts`, `email_task_alerts`, `admin_presence_banners`).
+2. **`user_sessions`** — Non-sliding `expires_at` (`+24h` standard vs. `+12h` privileged), Turnstile checkpoint `verified_at` (`20m` User / `30m` Admin lock window), `token_hash` (`SHA-256`), `auth_provider`, `revoked_at`, recovery step-up flags, and telemetry (`last_seen_at`, `current_route`, `current_activity`, `worked_seconds`, `client_ip`, `user_agent`).
 3. **`otp_tokens`** — 6-digit OTPs stored as `HMAC-SHA256(pepper, email:otp)` with `10m` TTL, `attempts` (3-strike lockout), and `used_at` single-use guard.
-4. **`controls`** — Controls (`CTL-01`..`CTL-15+`) with NIST CSF 2.0 codes, regulatory references, and decoupled `evidence_status` & `effectiveness_status`.
-5. **`evidence_items`** — Requests & submissions across `Requested`, `Submitted`, `Under Review`, `Accepted`, `Rejected`, `Expired` plus `due_date`, `expiry_date`, `current_version`.
-6. **`evidence_versions`** — Append-only submission versions (`v1`, `v2`, ...) storing `entry_notes`, `external_link`, `storage_key`, `original_filename`, `review_decision`, `reviewer_id`, and `reviewer_comment`.
-7. **`control_tests`** — Independent operating effectiveness test records (`test_procedure`, `sample_examined`, `expected_result`, `actual_result`, `conclusion`).
-8. **`findings`** — Audit findings & CAPA tracking (`Open`, `Remediation Submitted`, `Closed`, `Reopened`), remediation proof, `verified_by`, `reopen_reason`, `closed_at`.
-9. **`audit_logs`** — Immutable event trail (`REVOKE UPDATE, DELETE ON audit_logs FROM app_user;`) recording governance, workflow transitions, report exports, and `ATTACHMENT_ACCESS_DENIED`.
+4. **`user_passkeys`** — Native platform FIDO2/WebAuthn public keys (ES256/RS256), `credential_id`, `sign_count` clone protection, and device labels.
+5. **`user_recovery_codes`** — 8 single-use high-entropy recovery codes stored strictly as salted HMAC-SHA256 digests (`used_at` single-use burn).
+6. **`internal_messages`** — Anti-spam rate-limited (`10/15m`, `60s` duplicate-burst) authenticated internal messages & automated case/DSAR alerts.
+7. **`user_contact_aliases`** — Links fictitious `@paybridge.ng` persona addresses to real Outlook/Gmail user accounts for unified `/messages` & email relay.
+8. **`admin_room_messages`** — Admin & Super-Admin Command Room chat messages, shift handoffs, and pinned operational notes.
+9. **`user_privacy_consents`** — Immutable NDPA 2023 & GDPR digital consent receipts (`agreement_version`, `signed_name`, `ip_hash`, `user_agent`, `signed_at`).
+10. **`dsar_requests`** — Verified Data Export & Erasure requests tracking 7-day `release_expires_at`, `approved_by_id` (`SUPER_ADMIN` or `DPO`), `downloaded_at`, `reminder_count`, and `last_reminder_at`.
+11. **`controls`** — Controls (`CTL-01`..`CTL-15+`) with NIST CSF 2.0 codes, regulatory references, and decoupled `evidence_status` & `effectiveness_status`.
+12. **`evidence_items`** — Requests, user-submitted `/cases`, and submissions across `Requested`, `Submitted`, `Under Review`, `Accepted`, `Rejected`, `Expired` plus `due_date`, `expiry_date`, `current_version`.
+13. **`evidence_versions`** — Append-only submission versions (`v1`, `v2`, ...) storing `entry_notes`, `external_link`, `storage_key`, `original_filename`, `review_decision`, `reviewer_id`, and `reviewer_comment`.
+14. **`control_tests`** — Independent operating effectiveness test records (`test_procedure`, `sample_examined`, `expected_result`, `actual_result`, `conclusion`).
+15. **`findings`** — Audit findings & CAPA tracking (`Open`, `Remediation Submitted`, `Closed`, `Reopened`), remediation proof, `verified_by`, `reopen_reason`, `closed_at`.
+16. **`audit_logs`** — Immutable event trail (`REVOKE UPDATE, DELETE ON audit_logs FROM app_user;`) recording governance, workflow transitions, privacy/DSAR actions, report exports, and `ATTACHMENT_ACCESS_DENIED`.
 
 ---
 
@@ -83,3 +90,13 @@
   * `GET /api/grc/admin/presence`: Online/locked/offline presence badges, active module routes, 70-cell activity heatmap, live movement flow, and 15m login/logout banner feed (strictly excludes private work hours).
   * `GET /api/grc/admin/attendance`: Private login/logout attendance ledger, session worked duration, device summary, and key actions executed per session for `session.user.id` only.
   * `GET /api/grc/admin/calendar?year=YYYY&month=M`: Monthly Work & Deadline Calendar combining caller's own work-hour days with live evidence due/expiry dates, CAPA due dates, and assurance milestones.
+* **User Case Portal, Internal Messaging, Contact Alias Relay & Admin Command Room:**
+  * `GET /api/grc/cases/mine`: Lists intake cases submitted exclusively by `session.user.id` (powers `/cases` and the `USER` dashboard).
+  * `GET/POST /api/grc/messages`, `PATCH /api/grc/messages/{message_id}/read`: Anti-spam rate-limited (`10/15m`, `60s` duplicate-burst) internal inbox/sent messaging supporting flexible `recipient_id` or `recipient_query` (name/email/alias) with automatic Resend email notifications.
+  * `GET/POST/DELETE /api/grc/admin/contact-aliases` (`ADMIN`/`SUPER_ADMIN`): Links fictitious `@paybridge.ng` addresses to real Outlook/Gmail accounts and surfaces auto-detected exact name matches.
+  * `GET /api/grc/admin/room`, `POST /api/grc/admin/room/messages`, `PATCH /api/grc/admin/room/messages/{id}/pin` (`ADMIN`/`SUPER_ADMIN`): Live Admin chatroom, pinned operational notes, and automated per-person work progress tracker.
+* **NDPA 2023 & GDPR Privacy Consent, 7-Day DSAR Queue, DPO Authority & Verified Erasure:**
+  * `GET /api/grc/privacy/overview`, `POST /api/grc/privacy/consent`: Digital signature & receipt retrieval for the Data Use & Privacy Agreement (`v1.0`).
+  * `POST /api/grc/privacy/dsar/export`, `GET /api/grc/privacy/dsar/{id}/download`: Verified DSAR export request (immediately alerts all `SUPER_ADMIN`s & `DPO`s) and authenticated 7-day download (marks collected & stops daily reminders).
+  * `POST /api/grc/privacy/delete-data`, `POST /api/grc/privacy/delete-account`: Verified personal data erasure and permanent pseudonymized account deletion (enforcing Last Super-Admin Guard).
+  * `GET /api/grc/admin/dsar` (`ADMIN` read-only; `SUPER_ADMIN` & `DPO` actionable), `POST /api/grc/admin/dsar/{id}/decide` (`SUPER_ADMIN` or `is_dpo` only -> `403` for non-DPO Admins), `PATCH /api/grc/super-admin/users/{id}/dpo` (`SUPER_ADMIN` only).

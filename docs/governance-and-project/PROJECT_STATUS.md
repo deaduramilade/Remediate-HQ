@@ -1,8 +1,8 @@
 # Project Status — RemediateHQ
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
-> **Phase:** Production Deployed on Railway (`remediatehq.tech` custom domain onboarding) · Full Security Hardening Complete  
-> **Last Verified:** `2026-11-30` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Phase:** Production Live on Railway (`https://remediatehq.tech`) · Full Security, Messaging, DSAR & Privacy Suite Complete  
+> **Last Verified:** `2026-12-03` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -37,15 +37,32 @@
   - Removed all public demo persona pickers, `SessionRetentionCard` policy banner on `/login`, and dev sandbox bypass UI controls (`TurnstileGate`, `EmailOtpForm`); updated `/privacy`, `/terms`, and `/cookies` for `remediatehq.tech`.
   - Configured Resend as primary transactional email provider with Gmail SMTP (`smtp.gmail.com:587`, `STARTTLS`) built in on standby.
 
-### Latest Verified Checks (`2026-11-30`)
-- `python -m py_compile` across backend modules (`exit code 0`).
+- **Step 10 — Custom Domain HTTPS (`remediatehq.tech`), Verified Resend Email, Native Platform Passkeys & Dark-Mode UI Polish (`2026-12-02`):**
+  - Completed Namecheap DNS + valid SSL certificate on **`https://remediatehq.tech`** with HSTS & HTTPS redirect enforcement in `middleware.ts`.
+  - Verified **`remediatehq.tech`** on Resend (`no-reply@remediatehq.tech` green) for live external email delivery to all users.
+  - Switched FIDO2/WebAuthn passkey registration to **native platform authenticators** (`authenticatorAttachment: "platform"` — Windows Hello, Touch ID, Face ID, Android Biometrics), moved passkey enrollment & recovery codes into a centered modal, fixed dark-mode frosted sidebar Tailwind v3 opacity utilities, and refined `/login` copy (`Sign in` | `Sign Up & Account recovery`) + fixed Next.js 15 prefetch redirect loop with a 10-second auto-proceed timer (`c37d585`).
+  - Switched default public self-signup role from `CONTROL_OWNER` to least-privilege **`USER`** (`9eef1a0`).
+- **Step 11 — User Case Submission Portal (`/cases`), Tailored `USER` Dashboard, Anti-Spam `/messages` & Unified `@paybridge.ng` Alias Relay (`2026-12-02`):**
+  - Built `/cases` ([cases/page.tsx](../../frontend/src/app/(portal)/cases/page.tsx)) + `GET /api/grc/cases/mine` + domain-based auto-routing and [StandardUserDashboard.tsx](../../frontend/src/components/dashboard/StandardUserDashboard.tsx) (`2e471cc`).
+  - Built anti-spam `/messages` (`10/15m` rate limit, `60s` duplicate-burst block, role-scoped recipients, searchable name/email combobox, live sidebar unread badge) (`8045e2a`) and **Unified Contact Alias Linking & Email Relay** (`user_contact_aliases`, auto-detected `@paybridge.ng` ↔ real Outlook/Gmail name matches, unified inbox + email relay) (`a2b443c`).
+- **Step 12 — Case-to-`/messages` Notifications, Admin Command Room + Auto Work Tracker, & Live Case Flashcards (`2026-12-03`):**
+  - Wired all 7 GRC workflow notifications (intake, assignment, rejection, CAPA, verified closure, reopen) to deliver both to `/messages` (via unified alias relay) and real primary emails (`a4bc463`).
+  - Built the **Admin Command Room** (`admin_room_messages`, live Admin chatroom, pinned operational notes, and 100% automated per-person work progress tracker) mounted on `/admin` and `/super-admin`, plus **Live Case & Deadline Flashcards** (`LiveCaseFlashcards.tsx`) at the top of `/dashboard` and the `USER` dashboard, and constrained `SessionLockedGate` to centered `max-w-md` proportions (`f67e67b`).
+- **Step 13 — Mandatory Signed Data Use & Privacy Agreement (`v1.0`), 7-Day DSAR + Daily Reminders, DPO Authority & Verified Erasure (`2026-12-03`):**
+  - Implemented `user_privacy_consents` + centered `PrivacyConsentModal` (`NDPA 2023 & GDPR v1.0`, 3 checkboxes + matching Full Name digital signature, API `403` upload gate until signed) and `/settings` Privacy & Data Rights hub (`PrivacyDataRightsPanel.tsx`) (`61a4209`).
+  - Implemented `dsar_requests` with **7-day release window**, automated **daily collection reminders** (periodic FastAPI lifespan sweeper stopping automatically upon download), **designated DPO (`is_dpo`)** approval authority alongside `SUPER_ADMIN`, **read-only Admin DSAR queue** (`403` on release attempt), verified personal data deletion, and permanent account deletion with **cryptographic pseudonymization** + Last Super-Admin Guard.
+
+### Latest Verified Checks (`2026-12-03`)
+- `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites:**
+- **Backend Regression Suites (6/6 Green — 37/37 Assertions Passing):**
+  - `backend/tests/verify_privacy_dsar_and_dpo.py` (`6/6` PASS)
+  - `backend/tests/verify_messages_aliases_and_admin_room.py` (`5/5` PASS)
   - `backend/tests/verify_recovery_and_lockdown.py` (`5/5` PASS)
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
   - `backend/tests/verify_account_presence_worktime.py` (`10/10` PASS)
-- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`19` routes incl. runtime `ƒ /api/[...path]`, `exit code 0`).
+- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`20/20` routes incl. `/cases`, `/messages`, and runtime `ƒ /api/[...path]`, `exit code 0`).
 
 ---
 

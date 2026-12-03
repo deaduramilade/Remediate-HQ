@@ -180,5 +180,105 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Additive user governance, DPO, and privacy columns (idempotent for existing deployments)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS requires_passkey_enrollment BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS compromise_locked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS compromise_locked_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS compromise_lock_reason VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_breakglass_code_hash VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_breakglass_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_breakglass_approved_by UUID;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_dpo BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_consent_version VARCHAR(32);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_consent_signed_at TIMESTAMPTZ;
+
+-- 10. FIDO2 / WEBAUTHN PASSKEYS
+CREATE TABLE IF NOT EXISTS user_passkeys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  credential_id VARCHAR(512) UNIQUE NOT NULL,
+  public_key_pem TEXT NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  device_label VARCHAR(120) NOT NULL DEFAULT 'Platform Passkey',
+  transports VARCHAR(255),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ
+);
+
+-- 11. SINGLE-USE HASHED RECOVERY CODES
+CREATE TABLE IF NOT EXISTS user_recovery_codes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash VARCHAR(255) NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 12. ANTI-SPAM INTERNAL MESSAGES
+CREATE TABLE IF NOT EXISTS internal_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject VARCHAR(160) NOT NULL,
+  body TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 13. UNIFIED CONTACT ALIASES (@paybridge.ng -> real email relay)
+CREATE TABLE IF NOT EXISTS user_contact_aliases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  primary_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  alias_email VARCHAR(255) UNIQUE NOT NULL,
+  alias_label VARCHAR(120),
+  linked_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 14. ADMIN COMMAND ROOM CHAT & PINNED NOTES
+CREATE TABLE IF NOT EXISTS admin_room_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message_type VARCHAR(24) NOT NULL DEFAULT 'CHAT',
+  content TEXT NOT NULL,
+  related_case_id VARCHAR(40),
+  is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+  pinned_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 15. NDPA 2023 & GDPR SIGNED DATA USE & PRIVACY CONSENTS
+CREATE TABLE IF NOT EXISTS user_privacy_consents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  agreement_version VARCHAR(32) NOT NULL,
+  signed_name VARCHAR(150) NOT NULL,
+  accepted_data_processing BOOLEAN NOT NULL DEFAULT TRUE,
+  accepted_confidentiality BOOLEAN NOT NULL DEFAULT TRUE,
+  accepted_data_rights BOOLEAN NOT NULL DEFAULT TRUE,
+  ip_hash VARCHAR(128),
+  user_agent VARCHAR(255),
+  signed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 16. DSAR DATA EXPORT & ERASURE REQUESTS (7-DAY RELEASE + DAILY REMINDERS)
+CREATE TABLE IF NOT EXISTS dsar_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  request_type VARCHAR(32) NOT NULL DEFAULT 'DATA_EXPORT',
+  status VARCHAR(32) NOT NULL DEFAULT 'PENDING_APPROVAL',
+  verified_method VARCHAR(32) NOT NULL DEFAULT 'PASSKEY_SESSION',
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  approved_at TIMESTAMPTZ,
+  rejection_reason TEXT,
+  release_expires_at TIMESTAMPTZ,
+  downloaded_at TIMESTAMPTZ,
+  reminder_count INTEGER NOT NULL DEFAULT 0,
+  last_reminder_at TIMESTAMPTZ
+);
+
 -- In production migrations, enforce immutability for the application DB role:
 -- REVOKE UPDATE, DELETE ON audit_logs FROM app_user;
