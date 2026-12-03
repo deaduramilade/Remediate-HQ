@@ -106,7 +106,7 @@ export function RecoveryStepUpGate({
   }
 
   return (
-    <div className="mx-auto mt-4 w-full max-w-xl rounded-2xl border border-amber-500/40 bg-white p-5 shadow-sm sm:p-6 dark:border-amber-500/30 dark:bg-obsidian-900">
+    <div className="mx-auto my-6 w-full max-w-lg rounded-2xl border border-amber-500/40 bg-white/95 p-5 shadow-xl backdrop-blur-xl sm:p-6 dark:border-amber-500/30 dark:bg-[#0D1017]/90">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
           <ShieldAlert className="h-3.5 w-3.5" />

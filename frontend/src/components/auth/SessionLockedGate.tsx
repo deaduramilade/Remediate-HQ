@@ -72,7 +72,8 @@ export function SessionLockedGate({
   }
 
   return (
-    <div className="mt-2 w-full space-y-5 rounded-2xl border border-amber-500/35 bg-white p-4 shadow-sm sm:p-6 dark:border-amber-500/30 dark:bg-obsidian-900">
+    <div className="mx-auto my-6 flex w-full max-w-md flex-col justify-center">
+      <div className="w-full space-y-5 rounded-2xl border border-amber-500/35 bg-white/95 p-5 shadow-xl backdrop-blur-xl sm:p-6 dark:border-amber-500/30 dark:bg-[#0D1017]/90">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
           <Lock className="h-3.5 w-3.5" />
@@ -157,6 +158,7 @@ export function SessionLockedGate({
           <LogOut className="h-4 w-4" />
           Sign Out
         </button>
+      </div>
       </div>
     </div>
   );
