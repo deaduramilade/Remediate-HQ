@@ -12,6 +12,7 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
+import { LiveCaseFlashcards } from "@/components/dashboard/LiveCaseFlashcards";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   fetchMessagesOverview,
@@ -111,6 +112,11 @@ export function StandardUserDashboard({ session }: StandardUserDashboardProps) {
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
+      )}
+
+      {/* Live Case & Deadline Flashcard Deck (Scoped to Caller's Submitted Cases) */}
+      {!loading && cases.length > 0 && (
+        <LiveCaseFlashcards role={session.user.role} evidenceItems={cases} />
       )}
 
       {/* Personal Case KPIs */}

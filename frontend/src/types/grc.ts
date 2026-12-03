@@ -614,3 +614,41 @@ export interface ContactAliasOverviewResponse {
   aliases: ContactAliasRead[];
   suggested_matches: SuggestedAliasMatch[];
 }
+
+export type AdminRoomMessageType = "CHAT" | "TASK_NOTE" | "HANDOFF";
+
+export interface AdminRoomMessageRead {
+  id: string;
+  author_id: string;
+  author_name: string;
+  author_email: string;
+  author_role: UserRole;
+  message_type: AdminRoomMessageType;
+  content: string;
+  related_case_id?: string | null;
+  is_pinned: boolean;
+  created_at: string;
+}
+
+export interface MemberWorkProgressRead {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  domain_specialty: string | null;
+  total_assigned: number;
+  completed_count: number;
+  in_progress_count: number;
+  overdue_count: number;
+  open_findings_count: number;
+  completion_pct: number;
+  presence_status: "online" | "away" | "offline";
+  latest_task_title: string | null;
+}
+
+export interface AdminRoomOverviewResponse {
+  pinned_notes: AdminRoomMessageRead[];
+  messages: AdminRoomMessageRead[];
+  work_progress_tracker: MemberWorkProgressRead[];
+  generated_at: string;
+}

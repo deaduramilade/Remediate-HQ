@@ -311,3 +311,24 @@ class UserContactAlias(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class AdminRoomMessage(Base):
+    """Admin & Super-Admin internal command chatroom and pinned operational notes."""
+
+    __tablename__ = "admin_room_messages"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    author_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    message_type: Mapped[str] = mapped_column(String(24), nullable=False, default="CHAT")
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    related_case_id: Mapped[str | None] = mapped_column(String(40))
+    is_pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pinned_by_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

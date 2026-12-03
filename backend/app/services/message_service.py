@@ -759,3 +759,130 @@ def delete_contact_alias(
         summary=f"Unlinked contact alias {removed_email}.",
     )
     return {"status": "deleted", "alias_email": removed_email}
+
+
+def resolve_unified_recipient(
+    email_or_id: str | UUID,
+    all_users: list[UserSummary] | None = None,
+) -> tuple[UserSummary | None, str | None]:
+    """Resolve a user ID or email (including @paybridge.ng aliases) to the primary user + optional relayed alias."""
+    directory = all_users if all_users is not None else list_directory_users()
+    users_by_id = {u.id: u for u in directory}
+    alias_to_primary, _ = _build_alias_lookup(directory)
+
+    if isinstance(email_or_id, UUID):
+        target = users_by_id.get(email_or_id)
+        if target is None:
+            return None, None
+        mapped_id = alias_to_primary.get(target.email.strip().lower())
+        if mapped_id is not None and mapped_id != target.id and mapped_id in users_by_id:
+            return users_by_id[mapped_id], target.email
+        return target, None
+
+    needle = email_or_id.strip().lower()
+    mapped_id = alias_to_primary.get(needle)
+    if mapped_id is not None and mapped_id in users_by_id:
+        primary = users_by_id[mapped_id]
+        relayed = needle if primary.email.strip().lower() != needle else None
+        return primary, relayed
+
+    direct = next((u for u in directory if u.email.strip().lower() == needle), None)
+    if direct is not None:
+        return direct, None
+    return None, None
+
+
+async def dispatch_system_case_notification(
+    sender_id: UUID,
+    recipient_emails: list[str],
+    subject: str,
+    body: str,
+) -> list[str]:
+    """Deliver a case/task notification both to each recipient's /messages inbox AND real primary email (with alias relay)."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    all_users = list_directory_users()
+    delivered_emails: list[str] = []
+    seen_primary_ids: set[UUID] = set()
+    clean_subject = _sanitize_text(subject, max_len=160)
+    clean_body = body.strip()[:4000]
+
+    for raw_email in recipient_emails:
+        if not raw_email or not raw_email.strip():
+            continue
+        primary, relayed_alias = resolve_unified_recipient(raw_email, all_users)
+        if primary is None:
+            # Fallback: send external email directly if not in directory
+            if raw_email.strip().lower() not in delivered_emails:
+                delivered_emails.append(raw_email.strip().lower())
+                try:
+                    await send_transactional_email([raw_email.strip()], clean_subject, clean_body, settings=settings)
+                except Exception as exc:
+                    logger.warning("Fallback notification email failed safely: %s", exc)
+            continue
+
+        if primary.id in seen_primary_ids:
+            continue
+        seen_primary_ids.add(primary.id)
+        delivered_emails.append(primary.email)
+
+        relay_note = (
+            f"\n\n[Unified Contact Relay: addressed to {relayed_alias} -> delivered to {primary.email}]"
+            if relayed_alias
+            else ""
+        )
+        full_body = f"{clean_body}{relay_note}"
+        msg_id = uuid4()
+
+        persisted = False
+        db = _open_db_session(settings)
+        if db is not None:
+            try:
+                db.add(
+                    InternalMessage(
+                        id=msg_id,
+                        sender_id=sender_id,
+                        recipient_id=primary.id,
+                        subject=clean_subject,
+                        body=full_body,
+                        is_read=False,
+                        read_at=None,
+                        created_at=now,
+                    )
+                )
+                db.commit()
+                persisted = True
+            except SQLAlchemyError:
+                db.rollback()
+            finally:
+                db.close()
+
+        if not persisted:
+            with _msg_store.lock:
+                _msg_store.messages.append(
+                    _MemMessage(
+                        id=msg_id,
+                        sender_id=sender_id,
+                        recipient_id=primary.id,
+                        subject=clean_subject,
+                        body=full_body,
+                        is_read=False,
+                        read_at=None,
+                        created_at=now,
+                    )
+                )
+
+        # Send transactional email to the primary user's real email (Outlook/Gmail/etc.)
+        app_url = (settings.NEXT_PUBLIC_APP_URL or "https://remediatehq.tech").rstrip("/")
+        email_body = (
+            f"Hello {primary.full_name},\n\n"
+            f"{clean_body}"
+            f"{relay_note}\n\n"
+            f"Open your RemediateHQ Messages Inbox:\n{app_url}/messages\n"
+        )
+        try:
+            await send_transactional_email([primary.email], clean_subject, email_body, settings=settings)
+        except Exception as exc:
+            logger.warning("Case notification email failed safely: %s", exc)
+
+    return delivered_emails

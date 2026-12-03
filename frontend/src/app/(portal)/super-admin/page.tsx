@@ -13,6 +13,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { ContactAliasesCard } from "@/components/admin/ContactAliasesCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
@@ -476,6 +477,9 @@ export default function SuperAdminPage() {
               </tbody>
             </table>
           </section>
+
+          {/* Admin Command Room: Live Chat, Pinned Notes & Automated Work Tracker */}
+          <AdminCommandRoom />
 
           {/* Unified Contact Aliases & Email Relay */}
           <ContactAliasesCard users={users} />

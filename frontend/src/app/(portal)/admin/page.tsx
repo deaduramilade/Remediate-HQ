@@ -11,6 +11,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -428,6 +429,8 @@ export default function AdminPage() {
             </table>
           </section>
         </div>
+
+        <AdminCommandRoom />
 
         <AdminWorkCalendar />
         <AdminAttendanceLogCard />

@@ -4,6 +4,9 @@ import type {
   AdminAttendanceResponse,
   AdminCalendarResponse,
   AdminPresenceOverviewResponse,
+  AdminRoomMessageRead,
+  AdminRoomMessageType,
+  AdminRoomOverviewResponse,
   AttachmentDownloadResponse,
   AuditLogRead,
   BreakglassVoucherResponse,
@@ -489,4 +492,26 @@ export function unlinkContactAlias(aliasId: string): Promise<{ status: string; a
     `/api/grc/admin/contact-aliases/${aliasId}`,
     { method: "DELETE" }
   );
+}
+
+export function fetchAdminRoomOverview(): Promise<AdminRoomOverviewResponse> {
+  return requestJson<AdminRoomOverviewResponse>("/api/grc/admin/room");
+}
+
+export function postAdminRoomMessage(payload: {
+  content: string;
+  message_type: AdminRoomMessageType;
+  related_case_id?: string;
+  is_pinned?: boolean;
+}): Promise<AdminRoomMessageRead> {
+  return requestJson<AdminRoomMessageRead>("/api/grc/admin/room/messages", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleAdminRoomPin(messageId: string): Promise<AdminRoomMessageRead> {
+  return requestJson<AdminRoomMessageRead>(`/api/grc/admin/room/messages/${messageId}/pin`, {
+    method: "PATCH",
+  });
 }

@@ -81,6 +81,7 @@ from app.services.session_service import (
     list_directory_users,
     send_transactional_email,
 )
+from app.services.message_service import dispatch_system_case_notification
 from app.services.storage_service import (
     build_signed_download_url,
     get_stored_attachment_digest,
@@ -1729,12 +1730,14 @@ async def create_multimodal_intake(
             if db is not None:
                 db.close()
 
-    await send_transactional_email(
+    await dispatch_system_case_notification(
+        session.user.id,
         admin_notif.recipients,
         admin_notif.subject,
         admin_notif.summary,
     )
-    await send_transactional_email(
+    await dispatch_system_case_notification(
+        session.user.id,
         owner_notif.recipients,
         owner_notif.subject,
         owner_notif.summary,
@@ -1813,7 +1816,9 @@ async def override_evidence_owner(
             if db is not None:
                 db.close()
 
-    await send_transactional_email(owner_notif.recipients, owner_notif.subject, owner_notif.summary)
+    await dispatch_system_case_notification(
+        session.user.id, owner_notif.recipients, owner_notif.subject, owner_notif.summary
+    )
     return serialized
 
 
@@ -2033,7 +2038,8 @@ async def review_evidence_item(
                 db.close()
 
     if rejection_notif is not None:
-        await send_transactional_email(
+        await dispatch_system_case_notification(
+            session.user.id,
             rejection_notif.recipients,
             rejection_notif.subject,
             rejection_notif.summary,
@@ -2213,7 +2219,9 @@ async def execute_control_test(
                 db.close()
 
     for notif in pending_notifs:
-        await send_transactional_email(notif.recipients, notif.subject, notif.summary)
+        await dispatch_system_case_notification(
+            session.user.id, notif.recipients, notif.subject, notif.summary
+        )
     return serialized_test, created_finding
 
 
@@ -2353,7 +2361,9 @@ async def create_finding(
                 db.close()
 
     for notif in pending_notifs:
-        await send_transactional_email(notif.recipients, notif.subject, notif.summary)
+        await dispatch_system_case_notification(
+            session.user.id, notif.recipients, notif.subject, notif.summary
+        )
     return serialized
 
 
@@ -2522,7 +2532,8 @@ async def verify_and_close_finding(
             if db is not None:
                 db.close()
 
-    await send_transactional_email(
+    await dispatch_system_case_notification(
+        session.user.id,
         completion_notif.recipients,
         completion_notif.subject,
         completion_notif.summary,
@@ -2609,7 +2620,8 @@ async def reopen_finding(
                 db.close()
 
     if reopen_notif.recipients:
-        await send_transactional_email(
+        await dispatch_system_case_notification(
+            session.user.id,
             reopen_notif.recipients,
             reopen_notif.subject,
             reopen_notif.summary,

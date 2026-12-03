@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { LiveCaseFlashcards } from "@/components/dashboard/LiveCaseFlashcards";
 import { StandardUserDashboard } from "@/components/dashboard/StandardUserDashboard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -288,6 +289,14 @@ export default function DashboardPage() {
 
   return (
     <div className="w-full space-y-6">
+      {/* Live Case & Deadline Flashcard Deck (Option A Top Strip) */}
+      <LiveCaseFlashcards
+        role={session?.user.role ?? "CONTROL_OWNER"}
+        evidenceItems={data.evidence_items}
+        findings={data.findings}
+        controls={data.controls}
+      />
+
       {/* Pinned Top Banner: Newest Assigned Task & Deadline */}
       {pinned && (
         <section aria-label="Newest Assigned Task and Deadline">

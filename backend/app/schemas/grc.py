@@ -133,7 +133,6 @@ class UserSummary(BaseModel):
     full_name: str
     role: UserRole
     domain_specialty: str | None = None
-    aliases: list[str] = Field(default_factory=list)
 
 
 class SessionInfoResponse(BaseModel):
@@ -1028,3 +1027,57 @@ class ContactAliasOverviewResponse(BaseModel):
 
     aliases: list[ContactAliasRead]
     suggested_matches: list[SuggestedAliasMatch]
+
+
+AdminRoomMessageType = Literal["CHAT", "TASK_NOTE", "HANDOFF"]
+
+
+class AdminRoomMessageCreate(BaseModel):
+    """Post a chat message or pinned operational note in the Admin Command Room."""
+
+    content: str = Field(..., min_length=2, max_length=2000)
+    message_type: AdminRoomMessageType = "CHAT"
+    related_case_id: str | None = Field(default=None, max_length=40)
+    is_pinned: bool = False
+
+
+class AdminRoomMessageRead(BaseModel):
+    """Serialized Admin Command Room message."""
+
+    id: UUID
+    author_id: UUID
+    author_name: str
+    author_email: str
+    author_role: UserRole
+    message_type: AdminRoomMessageType
+    content: str
+    related_case_id: str | None = None
+    is_pinned: bool
+    created_at: datetime
+
+
+class MemberWorkProgressRead(BaseModel):
+    """Automated per-person GRC work progress metrics computed live from database state."""
+
+    user_id: UUID
+    full_name: str
+    email: str
+    role: UserRole
+    domain_specialty: str | None = None
+    total_assigned: int
+    completed_count: int
+    in_progress_count: int
+    overdue_count: int
+    open_findings_count: int
+    completion_pct: int
+    presence_status: Literal["online", "away", "offline"] = "offline"
+    latest_task_title: str | None = None
+
+
+class AdminRoomOverviewResponse(BaseModel):
+    """Combined Admin Command Room state: pinned notes, live chat, and automated progress tracker."""
+
+    pinned_notes: list[AdminRoomMessageRead]
+    messages: list[AdminRoomMessageRead]
+    work_progress_tracker: list[MemberWorkProgressRead]
+    generated_at: datetime

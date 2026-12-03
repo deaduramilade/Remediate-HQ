@@ -14,6 +14,9 @@ from app.schemas.grc import (
     AdminAttendanceResponse,
     AdminCalendarResponse,
     AdminPresenceOverviewResponse,
+    AdminRoomMessageCreate,
+    AdminRoomMessageRead,
+    AdminRoomOverviewResponse,
     AdminUserInviteRequest,
     AttachmentDownloadResponse,
     AuditLogRead,
@@ -49,6 +52,11 @@ from app.schemas.grc import (
     UserSummary,
 )
 from app.services import grc_service
+from app.services.admin_room_service import (
+    get_admin_room_overview,
+    post_admin_room_message,
+    toggle_admin_room_pin,
+)
 from app.services.message_service import (
     create_contact_alias,
     delete_contact_alias,
@@ -577,3 +585,29 @@ def unlink_contact_alias(
 ) -> dict[str, str]:
     """Unlink a contact alias."""
     return delete_contact_alias(session, alias_id)
+
+
+@router.get("/admin/room", response_model=AdminRoomOverviewResponse)
+def read_admin_command_room(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminRoomOverviewResponse:
+    """Admin & Super-Admin Command Room: pinned notes, live chat, and automated per-person progress tracker."""
+    return get_admin_room_overview(session)
+
+
+@router.post("/admin/room/messages", response_model=AdminRoomMessageRead, status_code=201)
+def create_admin_room_message(
+    payload: AdminRoomMessageCreate,
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminRoomMessageRead:
+    """Post a chat message or pinned note in the Admin Command Room."""
+    return post_admin_room_message(session, payload)
+
+
+@router.patch("/admin/room/messages/{message_id}/pin", response_model=AdminRoomMessageRead)
+def pin_toggle_admin_room_message(
+    message_id: UUID,
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> AdminRoomMessageRead:
+    """Pin or unpin an operational note in the Admin Command Room."""
+    return toggle_admin_room_pin(session, message_id)
