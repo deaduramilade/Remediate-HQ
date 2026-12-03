@@ -123,7 +123,7 @@ export function PasskeyAuthPanel({
         ) : (
           <>
             <KeyRound className="h-4 w-4" />
-            Sign In with Passkey
+            Sign in
           </>
         )}
       </button>

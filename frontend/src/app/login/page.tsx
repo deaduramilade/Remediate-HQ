@@ -339,7 +339,7 @@ export default function LoginPage() {
                     Sign in to RemediateHQ
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
-                    Sign in with a Passkey or use Sign Up &amp; Account recovery.
+                    Sign in to your account or use Sign Up &amp; Account recovery.
                   </p>
                 </div>
 
@@ -360,7 +360,7 @@ export default function LoginPage() {
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     }`}
                   >
-                    Passkey
+                    Sign in
                   </button>
                   <button
                     type="button"
