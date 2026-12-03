@@ -3,6 +3,7 @@ import type {
   ActiveSessionRead,
   AdminAttendanceResponse,
   AdminCalendarResponse,
+  AdminDsarQueueResponse,
   AdminPresenceOverviewResponse,
   AdminRoomMessageRead,
   AdminRoomMessageType,
@@ -18,15 +19,18 @@ import type {
   ControlDomain,
   ControlTestRead,
   DashboardSummaryResponse,
+  DsarRequestRead,
   EvidenceItemRead,
   FindingRead,
   FindingSeverity,
   GovernanceStatusResponse,
   InternalMessageRead,
   MessagesOverviewResponse,
+  PrivacyConsentReceiptRead,
   RoleElevationResult,
   SubmissionType,
   TestExecutionResult,
+  UserPrivacyOverviewResponse,
   UserRole,
   UserSummary,
 } from "@/types/grc";
@@ -513,5 +517,79 @@ export function postAdminRoomMessage(payload: {
 export function toggleAdminRoomPin(messageId: string): Promise<AdminRoomMessageRead> {
   return requestJson<AdminRoomMessageRead>(`/api/grc/admin/room/messages/${messageId}/pin`, {
     method: "PATCH",
+  });
+}
+
+export function fetchUserPrivacyOverview(): Promise<UserPrivacyOverviewResponse> {
+  return requestJson<UserPrivacyOverviewResponse>("/api/grc/privacy/overview");
+}
+
+export function signPrivacyAgreement(payload: {
+  signed_name: string;
+  accepted_data_processing: boolean;
+  accepted_confidentiality: boolean;
+  accepted_data_rights: boolean;
+}): Promise<PrivacyConsentReceiptRead> {
+  return requestJson<PrivacyConsentReceiptRead>("/api/grc/privacy/consent", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function requestDsarDataExport(payload: {
+  verification_method: "PASSKEY_SESSION" | "EMAIL_OTP";
+  otp_code?: string;
+}): Promise<DsarRequestRead> {
+  return requestJson<DsarRequestRead>("/api/grc/privacy/dsar/export", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function downloadDsarDataExport(requestId: string): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(`/api/grc/privacy/dsar/${requestId}/download`);
+}
+
+export function deletePersonalData(payload: {
+  confirmation_phrase: string;
+  otp_code?: string;
+}): Promise<{ status: string; deleted_messages_count: number; message: string }> {
+  return requestJson<{ status: string; deleted_messages_count: number; message: string }>(
+    "/api/grc/privacy/delete-data",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function deleteMyAccount(payload: {
+  confirmation_phrase: string;
+  otp_code?: string;
+}): Promise<{ status: string; message: string }> {
+  return requestJson<{ status: string; message: string }>(
+    "/api/grc/privacy/delete-account",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function fetchAdminDsarQueue(): Promise<AdminDsarQueueResponse> {
+  return requestJson<AdminDsarQueueResponse>("/api/grc/admin/dsar");
+}
+
+export function decideDsarExportRequest(
+  requestId: string,
+  payload: { decision: "APPROVE_RELEASE" | "REJECT"; reason?: string }
+): Promise<DsarRequestRead> {
+  return requestJson<DsarRequestRead>(`/api/grc/admin/dsar/${requestId}/decide`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleUserDpoDesignation(
+  userId: string,
+  isDpo: boolean
+): Promise<UserSummary> {
+  return requestJson<UserSummary>(`/api/grc/super-admin/users/${userId}/dpo`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_dpo: isDpo }),
   });
 }

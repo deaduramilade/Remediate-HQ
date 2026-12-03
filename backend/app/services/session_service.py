@@ -103,6 +103,33 @@ class _MemoryUser:
     recovery_breakglass_code_hash: str | None = None
     recovery_breakglass_expires_at: datetime | None = None
     recovery_breakglass_approved_by: UUID | None = None
+    is_dpo: bool = False
+    is_deleted: bool = False
+    privacy_consent_version: str | None = None
+    privacy_consent_signed_at: datetime | None = None
+
+
+CURRENT_PRIVACY_AGREEMENT_VERSION = "v1.0"
+
+
+def _requires_privacy_consent(email: str, consent_version: str | None) -> bool:
+    if email.strip().lower().endswith("@paybridge.ng"):
+        return False
+    return (consent_version or "").strip() != CURRENT_PRIVACY_AGREEMENT_VERSION
+
+
+def _db_user_to_read(user: User) -> AuthenticatedUserRead:
+    base = AuthenticatedUserRead.model_validate(user)
+    return base.model_copy(
+        update={
+            "is_dpo": bool(getattr(user, "is_dpo", False)),
+            "privacy_consent_version": getattr(user, "privacy_consent_version", None),
+            "privacy_consent_signed_at": getattr(user, "privacy_consent_signed_at", None),
+            "requires_privacy_consent": _requires_privacy_consent(
+                user.email, getattr(user, "privacy_consent_version", None)
+            ),
+        }
+    )
 
 
 @dataclass
@@ -215,8 +242,10 @@ def list_directory_users() -> list[UserSummary]:
                         full_name=u.full_name,
                         role=u.role,  # type: ignore[arg-type]
                         domain_specialty=u.domain_specialty,
+                        is_dpo=bool(getattr(u, "is_dpo", False)),
                     )
                     for u in sorted(rows, key=lambda item: item.full_name)
+                    if not getattr(u, "is_deleted", False)
                 ]
         except SQLAlchemyError:
             pass
@@ -224,7 +253,9 @@ def list_directory_users() -> list[UserSummary]:
             db.close()
 
     with _memory_store.lock:
-        users = [u for u in _memory_store.users_by_id.values() if u.is_active]
+        users = [
+            u for u in _memory_store.users_by_id.values() if u.is_active and not u.is_deleted
+        ]
         return [
             UserSummary(
                 id=u.id,
@@ -232,6 +263,7 @@ def list_directory_users() -> list[UserSummary]:
                 full_name=u.full_name,
                 role=u.role,  # type: ignore[arg-type]
                 domain_specialty=u.domain_specialty,
+                is_dpo=bool(u.is_dpo),
             )
             for u in sorted(users, key=lambda item: item.full_name)
         ]
@@ -472,6 +504,10 @@ def _ensure_session_lock_column(engine: Any) -> None:
             ("recovery_breakglass_code_hash", "VARCHAR(255)"),
             ("recovery_breakglass_expires_at", ts_type),
             ("recovery_breakglass_approved_by", uuid_type),
+            ("is_dpo", bool_false),
+            ("is_deleted", bool_false),
+            ("privacy_consent_version", "VARCHAR(32)"),
+            ("privacy_consent_signed_at", ts_type),
         ]
 
         with engine.begin() as conn:
@@ -1028,6 +1064,12 @@ def _mem_user_to_read(mem_user: _MemoryUser) -> AuthenticatedUserRead:
         compromise_locked=mem_user.compromise_locked,
         compromise_locked_at=mem_user.compromise_locked_at,
         compromise_lock_reason=mem_user.compromise_lock_reason,
+        is_dpo=mem_user.is_dpo,
+        privacy_consent_version=mem_user.privacy_consent_version,
+        privacy_consent_signed_at=mem_user.privacy_consent_signed_at,
+        requires_privacy_consent=_requires_privacy_consent(
+            mem_user.email, mem_user.privacy_consent_version
+        ),
     )
 
 
@@ -1091,7 +1133,7 @@ def _resolve_or_provision_user(
                     detail="Account is inactive. Contact an administrator.",
                 )
 
-            return AuthenticatedUserRead.model_validate(user), is_new_user
+            return _db_user_to_read(user), is_new_user
         except SQLAlchemyError as exc:
             db.rollback()
             if not _is_dev_environment(settings):
@@ -1590,7 +1632,7 @@ def validate_session_token(
             remaining_seconds = max(0, int((expires_at - now).total_seconds()))
             info = SessionInfoResponse(
                 session_id=sess.id,
-                user=AuthenticatedUserRead.model_validate(user),
+                user=_db_user_to_read(user),
                 auth_provider=sess.auth_provider,  # type: ignore[arg-type]
                 created_at=sess.created_at,
                 expires_at=expires_at,
@@ -2429,7 +2471,7 @@ def update_account_settings(
             _apply_to_obj(user, record_changes=True)
             db.commit()
             db.refresh(user)
-            updated_user = AuthenticatedUserRead.model_validate(user)
+            updated_user = _db_user_to_read(user)
             if changes:
                 _record_audit_log(
                     db=db,

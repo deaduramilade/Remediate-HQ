@@ -1541,6 +1541,11 @@ async def create_multimodal_intake(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Read-only auditors cannot initiate evidence requests or intake cases.",
         )
+    if getattr(session.user, "requires_privacy_consent", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please sign the Data Use & Privacy Agreement before submitting cases or uploading data.",
+        )
 
     validated_link: str | None = None
     if payload.external_link and payload.external_link.strip():

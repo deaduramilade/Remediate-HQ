@@ -123,6 +123,10 @@ class AuthenticatedUserRead(BaseModel):
     compromise_locked: bool = False
     compromise_locked_at: datetime | None = None
     compromise_lock_reason: str | None = None
+    is_dpo: bool = False
+    privacy_consent_version: str | None = None
+    privacy_consent_signed_at: datetime | None = None
+    requires_privacy_consent: bool = False
 
 
 class UserSummary(BaseModel):
@@ -133,6 +137,8 @@ class UserSummary(BaseModel):
     full_name: str
     role: UserRole
     domain_specialty: str | None = None
+    is_dpo: bool = False
+    aliases: list[str] = Field(default_factory=list)
 
 
 class SessionInfoResponse(BaseModel):
@@ -1081,3 +1087,110 @@ class AdminRoomOverviewResponse(BaseModel):
     messages: list[AdminRoomMessageRead]
     work_progress_tracker: list[MemberWorkProgressRead]
     generated_at: datetime
+
+
+DsarRequestType = Literal["DATA_EXPORT", "DELETE_PERSONAL_DATA", "DELETE_ACCOUNT"]
+DsarStatus = Literal[
+    "PENDING_APPROVAL",
+    "APPROVED_RELEASED",
+    "DOWNLOADED",
+    "REJECTED",
+    "EXPIRED",
+    "COMPLETED",
+]
+
+
+class PrivacyConsentSignRequest(BaseModel):
+    """Digital signature submission for the RemediateHQ Data Use & Privacy Agreement."""
+
+    signed_name: str = Field(..., min_length=2, max_length=150)
+    accepted_data_processing: bool
+    accepted_confidentiality: bool
+    accepted_data_rights: bool
+
+
+class PrivacyConsentReceiptRead(BaseModel):
+    """Immutable signed consent receipt."""
+
+    id: UUID
+    user_id: UUID
+    agreement_version: str
+    signed_name: str
+    accepted_data_processing: bool
+    accepted_confidentiality: bool
+    accepted_data_rights: bool
+    signed_at: datetime
+
+
+class DsarExportRequestCreate(BaseModel):
+    """User-verified Data Export (DSAR) request."""
+
+    verification_method: Literal["PASSKEY_SESSION", "EMAIL_OTP"] = "PASSKEY_SESSION"
+    otp_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class DsarDecisionRequest(BaseModel):
+    """Super-Admin or DPO decision to approve/release or reject a DSAR export request."""
+
+    decision: Literal["APPROVE_RELEASE", "REJECT"]
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class DsarRequestRead(BaseModel):
+    """Serialized DSAR request with 7-day release window and daily reminder tracking."""
+
+    id: UUID
+    user_id: UUID
+    user_name: str
+    user_email: str
+    user_role: UserRole
+    request_type: DsarRequestType
+    status: DsarStatus
+    verified_method: str
+    requested_at: datetime
+    approved_by_id: UUID | None = None
+    approved_by_name: str | None = None
+    approved_at: datetime | None = None
+    rejection_reason: str | None = None
+    release_expires_at: datetime | None = None
+    days_remaining: int | None = None
+    downloaded_at: datetime | None = None
+    reminder_count: int = 0
+    last_reminder_at: datetime | None = None
+
+
+class UserPrivacyOverviewResponse(BaseModel):
+    """User's own privacy agreement status, receipts, and DSAR export history."""
+
+    current_agreement_version: str
+    requires_consent: bool
+    latest_consent: PrivacyConsentReceiptRead | None = None
+    dsar_requests: list[DsarRequestRead]
+
+
+class AdminDsarQueueResponse(BaseModel):
+    """DSAR queue view: read-only for ADMINs, actionable (Approve & Release / Reject) for SUPER_ADMIN & DPO."""
+
+    can_approve: bool
+    requests: list[DsarRequestRead]
+    dpo_users: list[UserSummary]
+
+
+class DeletePersonalDataRequest(BaseModel):
+    """Verified erasure of caller's personal messages and optional profile metadata."""
+
+    confirmation_phrase: str = Field(..., min_length=6, max_length=64)
+    otp_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class DeleteAccountRequest(BaseModel):
+    """Verified permanent account deletion with cryptographic pseudonymization preserving GRC audit logs."""
+
+    confirmation_phrase: str = Field(..., min_length=6, max_length=64)
+    otp_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class DpoAssignmentRequest(BaseModel):
+    """Super-Admin toggle to designate or remove a user as Data Protection Officer (DPO)."""
+
+    is_dpo: bool

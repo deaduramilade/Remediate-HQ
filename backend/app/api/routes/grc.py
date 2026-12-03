@@ -13,6 +13,7 @@ from app.schemas.grc import (
     ActiveSessionRead,
     AdminAttendanceResponse,
     AdminCalendarResponse,
+    AdminDsarQueueResponse,
     AdminPresenceOverviewResponse,
     AdminRoomMessageCreate,
     AdminRoomMessageRead,
@@ -32,6 +33,12 @@ from app.schemas.grc import (
     ControlTestRead,
     ControlUpdateRequest,
     DashboardSummaryResponse,
+    DeleteAccountRequest,
+    DeletePersonalDataRequest,
+    DpoAssignmentRequest,
+    DsarDecisionRequest,
+    DsarExportRequestCreate,
+    DsarRequestRead,
     EvidenceItemRead,
     EvidenceReviewDecisionRequest,
     EvidenceSubmissionCreate,
@@ -47,11 +54,14 @@ from app.schemas.grc import (
     MultiModalIntakeRequest,
     NotificationEventRead,
     OwnerOverrideRequest,
+    PrivacyConsentReceiptRead,
+    PrivacyConsentSignRequest,
     SessionInfoResponse,
     SuperAdminRoleUpdateRequest,
+    UserPrivacyOverviewResponse,
     UserSummary,
 )
-from app.services import grc_service
+from app.services import grc_service, privacy_service
 from app.services.admin_room_service import (
     get_admin_room_overview,
     post_admin_room_message,
@@ -611,3 +621,93 @@ def pin_toggle_admin_room_message(
 ) -> AdminRoomMessageRead:
     """Pin or unpin an operational note in the Admin Command Room."""
     return toggle_admin_room_pin(session, message_id)
+
+
+@router.get("/privacy/overview", response_model=UserPrivacyOverviewResponse)
+async def read_user_privacy_overview(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> UserPrivacyOverviewResponse:
+    """Return user's Data Use & Privacy Agreement receipt and DSAR export history."""
+    return privacy_service.get_user_privacy_overview(session)
+
+
+@router.post("/privacy/consent", response_model=PrivacyConsentReceiptRead, status_code=201)
+def sign_user_privacy_consent(
+    payload: PrivacyConsentSignRequest,
+    request: Request,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> PrivacyConsentReceiptRead:
+    """Digitally sign the RemediateHQ Data Use & Privacy Agreement (v1.0)."""
+    return privacy_service.sign_privacy_agreement(
+        session,
+        payload,
+        client_ip=_extract_client_ip(request),
+        user_agent=_extract_user_agent(request),
+    )
+
+
+@router.post("/privacy/dsar/export", response_model=DsarRequestRead, status_code=201)
+async def submit_dsar_export_request(
+    payload: DsarExportRequestCreate,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> DsarRequestRead:
+    """Request verified personal data export; immediately alerts all Super-Admins & DPOs."""
+    return await privacy_service.request_data_export(session, payload)
+
+
+@router.get("/privacy/dsar/{request_id}/download")
+def download_dsar_export_package(
+    request_id: UUID,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> dict[str, object]:
+    """Authenticated download of caller's approved 7-day data bundle; stops daily reminders."""
+    return privacy_service.download_released_dsar_data(session, request_id)
+
+
+@router.post("/privacy/delete-data")
+async def erase_my_personal_data(
+    payload: DeletePersonalDataRequest,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> dict[str, object]:
+    """Verified erasure of caller's personal messages and optional profile metadata."""
+    return await privacy_service.delete_my_personal_data(session, payload)
+
+
+@router.post("/privacy/delete-account")
+async def erase_my_account_permanently(
+    payload: DeleteAccountRequest,
+    response: Response,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> dict[str, str]:
+    """Verified permanent account deletion with pseudonymization preserving GRC audit logs."""
+    result = await privacy_service.delete_my_account(session, payload)
+    clear_session_cookie(response)
+    return result
+
+
+@router.get("/admin/dsar", response_model=AdminDsarQueueResponse)
+def read_admin_dsar_queue(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> AdminDsarQueueResponse:
+    """List DSAR queue: read-only for ADMINs, actionable for SUPER_ADMIN & designated DPOs."""
+    return privacy_service.get_admin_dsar_queue(session)
+
+
+@router.post("/admin/dsar/{request_id}/decide", response_model=DsarRequestRead)
+async def decide_admin_dsar_request(
+    request_id: UUID,
+    payload: DsarDecisionRequest,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> DsarRequestRead:
+    """Super-Admin or designated DPO approves/releases 7-day data export or rejects with reason."""
+    return await privacy_service.decide_dsar_export(session, request_id, payload)
+
+
+@router.patch("/super-admin/users/{user_id}/dpo", response_model=UserSummary)
+async def toggle_user_dpo_designation(
+    user_id: UUID,
+    payload: DpoAssignmentRequest,
+    session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+) -> UserSummary:
+    """Super-Admin assigns or revokes Data Protection Officer (DPO) approval authority."""
+    return await privacy_service.set_user_dpo_status(session, user_id, payload.is_dpo)

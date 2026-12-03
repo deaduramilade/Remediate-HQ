@@ -1,6 +1,7 @@
 """RemediateHQ FastAPI service entrypoint."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 import logging
 from typing import AsyncIterator
@@ -14,15 +15,32 @@ from app.api.routes.grc import router as grc_router
 from app.core.config import get_settings
 from app.schemas.grc import HealthResponse
 from app.services.grc_service import warmup_store_on_startup
+from app.services.privacy_service import process_daily_dsar_reminders
 
 logger = logging.getLogger("remediatehq.api")
 settings = get_settings()
 
 
+async def _dsar_daily_reminder_loop() -> None:
+    """Periodic background sweep sending daily reminders for uncollected 7-day DSAR exports."""
+    while True:
+        try:
+            await process_daily_dsar_reminders()
+        except Exception as exc:
+            logger.warning("DSAR daily reminder sweep error (non-fatal): %s", exc)
+        await asyncio.sleep(6 * 3600)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     warmup_store_on_startup()
-    yield
+    reminder_task = asyncio.create_task(_dsar_daily_reminder_loop())
+    try:
+        yield
+    finally:
+        reminder_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await reminder_task
 
 
 app = FastAPI(

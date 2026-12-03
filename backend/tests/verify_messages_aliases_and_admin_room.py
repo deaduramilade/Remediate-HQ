@@ -24,11 +24,13 @@ from app.schemas.grc import (
     ContactAliasCreate,
     InternalMessageCreate,
     MultiModalIntakeRequest,
+    PrivacyConsentSignRequest,
 )
-from app.services import admin_room_service, grc_service, message_service
+from app.services import admin_room_service, grc_service, message_service, privacy_service
 from app.services.session_service import (
     _resolve_or_provision_user,
     create_user_session,
+    validate_session_token,
 )
 
 
@@ -66,9 +68,19 @@ async def run_all() -> None:
     _, holder_session = create_user_session(
         email=real_holder.email, auth_provider="PASSKEY", full_name=real_holder.full_name
     )
-    _, user_session = create_user_session(
+    user_token, user_session = create_user_session(
         email=regular_user.email, auth_provider="EMAIL_OTP", full_name=regular_user.full_name
     )
+    privacy_service.sign_privacy_agreement(
+        user_session,
+        PrivacyConsentSignRequest(
+            signed_name=regular_user.full_name,
+            accepted_data_processing=True,
+            accepted_confidentiality=True,
+            accepted_data_rights=True,
+        ),
+    )
+    user_session = validate_session_token(user_token)
 
     # 2. Explicitly link fictitious @paybridge.ng alias to real_holder
     print("CHECK 1: users & sessions provisioned", flush=True)

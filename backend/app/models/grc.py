@@ -31,6 +31,10 @@ class User(Base):
     recovery_breakglass_code_hash: Mapped[str | None] = mapped_column(String(255))
     recovery_breakglass_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recovery_breakglass_approved_by: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    is_dpo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    privacy_consent_version: Mapped[str | None] = mapped_column(String(32))
+    privacy_consent_signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -332,3 +336,50 @@ class AdminRoomMessage(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class UserPrivacyConsent(Base):
+    """Immutable digital signature record for the RemediateHQ Data Use & Privacy Agreement."""
+
+    __tablename__ = "user_privacy_consents"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    agreement_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    signed_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    accepted_data_processing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    accepted_confidentiality: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    accepted_data_rights: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    ip_hash: Mapped[str | None] = mapped_column(String(128))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+    signed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class DsarRequest(Base):
+    """Verified Data Subject Access & Erasure Request with 7-day release window and daily reminders."""
+
+    __tablename__ = "dsar_requests"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    request_type: Mapped[str] = mapped_column(String(32), nullable=False, default="DATA_EXPORT")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING_APPROVAL")
+    verified_method: Mapped[str] = mapped_column(String(32), nullable=False, default="PASSKEY_SESSION")
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    approved_by_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    release_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    downloaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminder_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

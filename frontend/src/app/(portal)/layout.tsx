@@ -33,6 +33,7 @@ import {
   PortalSessionProvider,
   usePortalSession,
 } from "@/components/auth/PortalSessionProvider";
+import { PrivacyConsentModal } from "@/components/auth/PrivacyConsentModal";
 import { RecoveryStepUpGate } from "@/components/auth/RecoveryStepUpGate";
 import { SessionLockedGate } from "@/components/auth/SessionLockedGate";
 import { fetchMessagesOverview } from "@/lib/grc-client";
@@ -474,6 +475,17 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
 
         <AssuranceDisclaimerFooter />
         <AdminPresenceCornerBanner />
+        {!isSessionLocked &&
+          !session.requires_recovery_step_up &&
+          !session.user.requires_passkey_enrollment &&
+          session.user.requires_privacy_consent && (
+            <PrivacyConsentModal
+              session={session}
+              onSigned={async () => {
+                await refreshSession({ silent: true });
+              }}
+            />
+          )}
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import {
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { ContactAliasesCard } from "@/components/admin/ContactAliasesCard";
+import { DsarQueueCard } from "@/components/admin/DsarQueueCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
@@ -29,6 +30,7 @@ import {
   GrcApiError,
   issueSuperAdminBreakglass,
   revokeSessionKillSwitch,
+  toggleUserDpoDesignation,
   unlockCompromiseAccount,
   updateUserRoleSuperAdmin,
 } from "@/lib/grc-client";
@@ -130,6 +132,26 @@ export default function SuperAdminPage() {
       await loadData();
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Role update failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDpoToggle(user: UserSummary) {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const nextState = !user.is_dpo;
+      const updated = await toggleUserDpoDesignation(user.id, nextState);
+      setFeedback(
+        updated.is_dpo
+          ? `Designated ${updated.full_name} as Data Protection Officer (DPO). They will receive DSAR alerts and can approve data releases.`
+          : `Revoked Data Protection Officer (DPO) authority from ${updated.full_name}.`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to update DPO designation.");
     } finally {
       setSubmitting(false);
     }
@@ -468,6 +490,20 @@ export default function SuperAdminPage() {
                             >
                               Apply
                             </button>
+                            {(u.role === "ADMIN" || u.role === "SUPER_ADMIN") && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => void handleDpoToggle(u)}
+                                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition disabled:opacity-50 ${
+                                  u.is_dpo
+                                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-300"
+                                    : "border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-300"
+                                }`}
+                              >
+                                {u.is_dpo ? "DPO Active" : "Assign DPO"}
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -477,6 +513,9 @@ export default function SuperAdminPage() {
               </tbody>
             </table>
           </section>
+
+          {/* Data Privacy & DSAR Release Queue (Super-Admin + DPO) */}
+          <DsarQueueCard />
 
           {/* Admin Command Room: Live Chat, Pinned Notes & Automated Work Tracker */}
           <AdminCommandRoom />

@@ -24,6 +24,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { PrivacyDataRightsPanel } from "@/components/settings/PrivacyDataRightsPanel";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
@@ -1181,6 +1182,9 @@ export default function SettingsPage() {
           )}
         </section>
       )}
+
+      {/* NDPA 2023 & GDPR: Signed Agreement Receipt, DSAR Export & Account Erasure */}
+      <PrivacyDataRightsPanel session={session} />
     </div>
   );
 }

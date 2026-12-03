@@ -53,6 +53,10 @@ export interface AuthenticatedUser {
   compromise_locked?: boolean;
   compromise_locked_at?: string | null;
   compromise_lock_reason?: string | null;
+  is_dpo?: boolean;
+  privacy_consent_version?: string | null;
+  privacy_consent_signed_at?: string | null;
+  requires_privacy_consent?: boolean;
 }
 
 export interface UserSummary {
@@ -61,6 +65,7 @@ export interface UserSummary {
   full_name: string;
   role: UserRole;
   domain_specialty: string | null;
+  is_dpo?: boolean;
   aliases?: string[];
 }
 
@@ -651,4 +656,58 @@ export interface AdminRoomOverviewResponse {
   messages: AdminRoomMessageRead[];
   work_progress_tracker: MemberWorkProgressRead[];
   generated_at: string;
+}
+
+export type DsarRequestType = "DATA_EXPORT" | "DELETE_PERSONAL_DATA" | "DELETE_ACCOUNT";
+export type DsarStatus =
+  | "PENDING_APPROVAL"
+  | "APPROVED_RELEASED"
+  | "DOWNLOADED"
+  | "REJECTED"
+  | "EXPIRED"
+  | "COMPLETED";
+
+export interface PrivacyConsentReceiptRead {
+  id: string;
+  user_id: string;
+  agreement_version: string;
+  signed_name: string;
+  accepted_data_processing: boolean;
+  accepted_confidentiality: boolean;
+  accepted_data_rights: boolean;
+  signed_at: string;
+}
+
+export interface DsarRequestRead {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  user_role: UserRole;
+  request_type: DsarRequestType;
+  status: DsarStatus;
+  verified_method: string;
+  requested_at: string;
+  approved_by_id?: string | null;
+  approved_by_name?: string | null;
+  approved_at?: string | null;
+  rejection_reason?: string | null;
+  release_expires_at?: string | null;
+  days_remaining?: number | null;
+  downloaded_at?: string | null;
+  reminder_count: number;
+  last_reminder_at?: string | null;
+}
+
+export interface UserPrivacyOverviewResponse {
+  current_agreement_version: string;
+  requires_consent: boolean;
+  latest_consent: PrivacyConsentReceiptRead | null;
+  dsar_requests: DsarRequestRead[];
+}
+
+export interface AdminDsarQueueResponse {
+  can_approve: boolean;
+  requests: DsarRequestRead[];
+  dpo_users: UserSummary[];
 }
