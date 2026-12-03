@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 
 declare global {
   interface Window {
@@ -137,22 +137,12 @@ export function TurnstileGate({
 
   if (hasRealKey) {
     return (
-      <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-950">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            Cloudflare Turnstile Verification
-          </span>
-          <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-            {token ? "VERIFIED" : "REQUIRED"}
-          </span>
-        </div>
-
+      <div className="flex flex-col items-center justify-center">
         <div ref={containerRef} className="min-h-[65px]" />
 
         {scriptError && (
-          <p className="mt-2.5 text-xs text-rose-600 dark:text-rose-400">
-            Unable to load Cloudflare Turnstile challenge script. Check network or CSP settings.
+          <p className="mt-2.5 text-center text-xs text-rose-600 dark:text-rose-400">
+            Unable to load verification challenge. Check network or browser settings.
           </p>
         )}
       </div>
