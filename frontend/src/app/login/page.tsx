@@ -52,6 +52,8 @@ export default function LoginPage() {
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [nextPath, setNextPath] = useState<string>("/dashboard");
+  const [autoRedirectSeconds, setAutoRedirectSeconds] = useState<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -61,6 +63,15 @@ export default function LoginPage() {
         setAuthTab("otp");
       } else if (tabParam === "passkey") {
         setAuthTab("passkey");
+      }
+      const rawNext = params.get("next");
+      if (
+        rawNext &&
+        rawNext.startsWith("/") &&
+        !rawNext.startsWith("//") &&
+        !rawNext.startsWith("/login")
+      ) {
+        setNextPath(rawNext);
       }
     }
 
@@ -97,6 +108,40 @@ export default function LoginPage() {
   const isActiveSessionLocked = Boolean(
     activeSession && (activeSession.is_locked || liveLockSeconds <= 0)
   );
+
+  const canAutoProceed = Boolean(
+    activeSession &&
+      !isActiveSessionLocked &&
+      !isLoggingOut &&
+      !activeSession.user.requires_passkey_enrollment &&
+      !activeSession.is_otp_recovery
+  );
+
+  function navigateHard(path: string) {
+    if (typeof window !== "undefined") {
+      window.location.assign(path);
+    }
+  }
+
+  useEffect(() => {
+    if (!canAutoProceed) {
+      setAutoRedirectSeconds(null);
+      return;
+    }
+    setAutoRedirectSeconds(10);
+    const intervalId = window.setInterval(() => {
+      setAutoRedirectSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          window.clearInterval(intervalId);
+          window.location.assign(nextPath);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [canAutoProceed, nextPath]);
 
   async function handleResumeSession() {
     if (!resumeTurnstileToken || isResuming) return;
@@ -289,37 +334,44 @@ export default function LoginPage() {
                       Resume This Session
                     </button>
                   ) : activeSession.user.requires_passkey_enrollment ? (
-                    <Link
-                      href="/settings?enroll_passkey=1"
+                    <button
+                      type="button"
+                      onClick={() => navigateHard("/settings?enroll_passkey=1")}
                       className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                     >
                       Enroll First Passkey
                       <ArrowRight className="h-4 w-4" />
-                    </Link>
+                    </button>
                   ) : activeSession.is_otp_recovery ? (
                     <>
-                      <Link
-                        href="/settings?enroll_passkey=1"
+                      <button
+                        type="button"
+                        onClick={() => navigateHard("/settings?enroll_passkey=1")}
                         className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                       >
                         Enroll New Permanent Passkey
                         <ArrowRight className="h-4 w-4" />
-                      </Link>
-                      <Link
-                        href="/dashboard"
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateHard(nextPath)}
                         className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
                         Temporary Single-Session Access
-                      </Link>
+                      </button>
                     </>
                   ) : (
-                    <Link
-                      href="/dashboard"
+                    <button
+                      type="button"
+                      onClick={() => navigateHard(nextPath)}
                       className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:text-sm dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
                     >
                       Continue to Dashboard
+                      {autoRedirectSeconds !== null && autoRedirectSeconds > 0
+                        ? ` (${autoRedirectSeconds}s)`
+                        : ""}
                       <ArrowRight className="h-4 w-4" />
-                    </Link>
+                    </button>
                   )}
                   <button
                     type="button"

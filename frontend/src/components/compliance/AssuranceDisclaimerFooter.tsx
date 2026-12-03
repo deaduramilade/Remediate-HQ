@@ -72,6 +72,7 @@ export function AssuranceDisclaimerFooter() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     className="transition hover:text-slate-900 dark:hover:text-white"
                   >
                     {item.label}
@@ -91,6 +92,7 @@ export function AssuranceDisclaimerFooter() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     className={`transition hover:text-slate-900 dark:hover:text-white ${
                       item.href === "/login"
                         ? "font-semibold text-emerald-700 dark:text-emerald-400"
@@ -114,6 +116,7 @@ export function AssuranceDisclaimerFooter() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     className="transition hover:text-slate-900 dark:hover:text-white"
                   >
                     {item.label}

@@ -47,7 +47,9 @@ export function middleware(request: NextRequest) {
   if (!sessionCookie || !sessionCookie.trim()) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectRes = NextResponse.redirect(loginUrl);
+    redirectRes.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    return redirectRes;
   }
 
   const res = NextResponse.next();
