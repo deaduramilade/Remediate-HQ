@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import logging
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from threading import Lock
@@ -636,16 +639,21 @@ async def decide_dsar_export(
         approver_title = "Data Protection Officer (DPO)" if caller.user.is_dpo and caller.user.role != "SUPER_ADMIN" else "Super-Admin"
         if payload.decision == "APPROVE_RELEASE":
             exp_wat = expires_at.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+            zip_filename, zip_bytes, _ = build_dsar_export_zip_for_user(
+                serialized.user_id, request_id, now=now
+            )
             await message_service.dispatch_system_case_notification(
                 caller.user.id,
                 [target_user_email],
-                "Your RemediateHQ Data Export Has Been Approved & Released (7-Day Window)",
+                "Your RemediateHQ Data Export Has Been Approved & Released (.zip Attached)",
                 (
                     f"Your Data Export (DSAR) request was approved and released by {caller.user.full_name} ({approver_title}).\n"
-                    f"Sign in and open Settings -> Privacy & Data Rights to download your authenticated data bundle.\n"
-                    f"- Available until: {exp_wat} (7 days)\n"
-                    f"- Daily reminders will be sent until you collect your data."
+                    f"- Your zipped personal data folder ({zip_filename}) is attached directly to this email.\n"
+                    f"- You can also download the .zip package anytime from your RemediateHQ Dashboard or Settings.\n"
+                    f"- Dashboard download window expires: {exp_wat} (7 days)\n"
+                    f"- Daily reminders will be sent until you confirm collection on your Dashboard."
                 ),
+                attachments=[(zip_filename, zip_bytes, "application/zip")],
             )
         else:
             await message_service.dispatch_system_case_notification(
@@ -662,10 +670,175 @@ async def decide_dsar_export(
     return serialized
 
 
+def _collect_user_dsar_bundle(
+    target_user_id: UUID,
+    request_id: UUID,
+    now: datetime,
+) -> dict[str, Any]:
+    """Assemble a user's complete personal data bundle (NDPA 2023 & GDPR Art. 15/20)."""
+    settings = get_settings()
+    all_users = list_directory_users()
+    users_by_id = {u.id: u for u in all_users}
+    target_user = users_by_id.get(target_user_id)
+
+    # Latest consent receipt
+    latest_consent: dict[str, Any] | None = None
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            c_row = db.execute(
+                select(UserPrivacyConsent)
+                .where(UserPrivacyConsent.user_id == target_user_id)
+                .order_by(UserPrivacyConsent.signed_at.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            if c_row is not None:
+                latest_consent = _serialize_consent(c_row).model_dump(mode="json")
+        except SQLAlchemyError:
+            pass
+        finally:
+            db.close()
+    if latest_consent is None:
+        with _privacy_store.lock:
+            c_matches = [c for c in _privacy_store.consents if c.user_id == target_user_id]
+            if c_matches:
+                c_matches.sort(key=lambda x: x.signed_at, reverse=True)
+                latest_consent = _serialize_consent(c_matches[0]).model_dump(mode="json")
+
+    # Submitted cases
+    all_ev = grc_service.list_evidence_items()
+    submitted_cases = [
+        ev.model_dump(mode="json")
+        for ev in all_ev
+        if ev.requested_by == target_user_id
+    ]
+
+    # Personal messages (inbox + sent)
+    inbox_msgs: list[dict[str, Any]] = []
+    sent_msgs: list[dict[str, Any]] = []
+    db = _open_db_session(settings)
+    loaded_msgs_from_db = False
+    if db is not None:
+        try:
+            m_rows = db.execute(
+                select(InternalMessage)
+                .where(
+                    or_(
+                        InternalMessage.recipient_id == target_user_id,
+                        InternalMessage.sender_id == target_user_id,
+                    )
+                )
+                .order_by(InternalMessage.created_at.desc())
+                .limit(200)
+            ).scalars().all()
+            for r in m_rows:
+                item = message_service._serialize_message(r, users_by_id).model_dump(mode="json")
+                if r.recipient_id == target_user_id:
+                    inbox_msgs.append(item)
+                if r.sender_id == target_user_id:
+                    sent_msgs.append(item)
+            loaded_msgs_from_db = True
+        except SQLAlchemyError:
+            pass
+        finally:
+            db.close()
+    if not loaded_msgs_from_db:
+        with message_service._msg_store.lock:
+            ordered = sorted(
+                message_service._msg_store.messages, key=lambda m: m.created_at, reverse=True
+            )
+            for m in ordered:
+                if m.recipient_id == target_user_id:
+                    inbox_msgs.append(
+                        message_service._serialize_message(m, users_by_id).model_dump(mode="json")
+                    )
+                if m.sender_id == target_user_id:
+                    sent_msgs.append(
+                        message_service._serialize_message(m, users_by_id).model_dump(mode="json")
+                    )
+
+    return {
+        "platform": "RemediateHQ · PayBridge NG Edition",
+        "export_generated_at": now.isoformat(),
+        "dsar_request_id": str(request_id),
+        "compliance_basis": "NDPA 2023 & GDPR Art. 15/20 Authenticated Data Subject Export",
+        "account_profile": {
+            "id": str(target_user_id),
+            "email": target_user.email if target_user else "unknown",
+            "full_name": target_user.full_name if target_user else "Platform User",
+            "role": target_user.role if target_user else "USER",
+            "is_dpo": bool(target_user.is_dpo) if target_user else False,
+            "domain_specialty": target_user.domain_specialty if target_user else None,
+        },
+        "signed_privacy_agreement": latest_consent,
+        "submitted_cases": submitted_cases,
+        "messages": {
+            "inbox": inbox_msgs,
+            "sent": sent_msgs,
+        },
+    }
+
+
+def build_dsar_export_zip_for_user(
+    target_user_id: UUID,
+    request_id: UUID,
+    now: datetime | None = None,
+) -> tuple[str, bytes, dict[str, Any]]:
+    """Build a zipped folder containing structured JSON files + README for a user's DSAR export."""
+    ts = now or datetime.now(timezone.utc)
+    bundle = _collect_user_dsar_bundle(target_user_id, request_id, ts)
+    short_id = str(request_id).split("-")[0]
+    folder = f"remediatehq-data-export-{short_id}"
+    zip_filename = f"{folder}.zip"
+
+    wat_stamp = ts.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+    profile = bundle["account_profile"]
+    readme_text = (
+        "RemediateHQ — Authenticated Data Subject Access Export (DSAR)\n"
+        "=============================================================\n"
+        f"Account Holder : {profile['full_name']} ({profile['email']})\n"
+        f"Assigned Role  : {profile['role']}\n"
+        f"Request ID     : {request_id}\n"
+        f"Generated At   : {wat_stamp}\n"
+        "Legal Basis    : NDPA 2023 & GDPR Articles 15 & 20\n\n"
+        "Included Files:\n"
+        "  1. account_profile.json          — Account identity & role metadata\n"
+        "  2. privacy_consent_receipt.json  — Signed Data Use & Privacy Agreement receipt\n"
+        "  3. submitted_cases.json          — Cases & evidence submissions you initiated\n"
+        "  4. messages_inbox_and_sent.json  — Your internal platform messages\n"
+        "  5. complete_bundle.json          — Unified machine-readable archive\n"
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"{folder}/README.txt", readme_text)
+        zf.writestr(
+            f"{folder}/account_profile.json",
+            json.dumps(bundle["account_profile"], indent=2),
+        )
+        zf.writestr(
+            f"{folder}/privacy_consent_receipt.json",
+            json.dumps(bundle["signed_privacy_agreement"], indent=2),
+        )
+        zf.writestr(
+            f"{folder}/submitted_cases.json",
+            json.dumps(bundle["submitted_cases"], indent=2),
+        )
+        zf.writestr(
+            f"{folder}/messages_inbox_and_sent.json",
+            json.dumps(bundle["messages"], indent=2),
+        )
+        zf.writestr(
+            f"{folder}/complete_bundle.json",
+            json.dumps(bundle, indent=2),
+        )
+    return zip_filename, buf.getvalue(), bundle
+
+
 def download_released_dsar_data(
     caller: SessionInfoResponse,
     request_id: UUID,
-) -> dict[str, Any]:
+) -> tuple[str, bytes, dict[str, Any]]:
     """Authenticated download of caller's approved DSAR bundle; marks collected so daily reminders stop."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
@@ -754,36 +927,8 @@ def download_released_dsar_data(
             summary="User collected approved DSAR data package; daily reminders stopped.",
         )
 
-    # Assemble authenticated personal data package
-    privacy_overview = get_user_privacy_overview(caller)
-    my_cases = grc_service.list_my_submitted_cases(caller)
-    my_messages = message_service.get_messages_overview(caller)
-
-    return {
-        "platform": "RemediateHQ · PayBridge NG Edition",
-        "export_generated_at": now.isoformat(),
-        "dsar_request_id": str(request_id),
-        "compliance_basis": "NDPA 2023 & GDPR Art. 15/20 Authenticated Data Subject Export",
-        "account_profile": {
-            "id": str(caller.user.id),
-            "email": caller.user.email,
-            "full_name": caller.user.full_name,
-            "role": caller.user.role,
-            "is_dpo": bool(caller.user.is_dpo),
-            "domain_specialty": caller.user.domain_specialty,
-            "privacy_consent_version": caller.user.privacy_consent_version,
-        },
-        "signed_privacy_agreement": (
-            privacy_overview.latest_consent.model_dump(mode="json")
-            if privacy_overview.latest_consent
-            else None
-        ),
-        "submitted_cases": [c.model_dump(mode="json") for c in my_cases],
-        "messages": {
-            "inbox": [m.model_dump(mode="json") for m in my_messages.inbox],
-            "sent": [m.model_dump(mode="json") for m in my_messages.sent],
-        },
-    }
+    # Assemble authenticated zipped personal data folder
+    return build_dsar_export_zip_for_user(caller.user.id, request_id, now=now)
 
 
 async def process_daily_dsar_reminders(now_override: datetime | None = None) -> int:

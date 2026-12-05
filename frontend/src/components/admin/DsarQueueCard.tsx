@@ -54,7 +54,7 @@ export function DsarQueueCard() {
         decision: "APPROVE_RELEASE",
       });
       setNotice(
-        `Approved & released 7-day data export for ${updated.user_name} (${updated.user_email}). Daily reminders are active until collected.`
+        `Approved & released zipped data export (.zip) to ${updated.user_name}'s email (${updated.user_email}) and Dashboard. Daily reminders are active for 7 days until collected.`
       );
       await loadQueue();
     } catch (err) {
@@ -215,7 +215,7 @@ export function DsarQueueCard() {
                     ) : (
                       <CheckCircle2 className="h-3.5 w-3.5" />
                     )}
-                    Approve &amp; Release Data
+                    Approve &amp; Release Data (.zip)
                   </button>
                   <input
                     type="text"

@@ -97,13 +97,17 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
     setError(null);
     setNotice(null);
     try {
-      const bundle = await downloadDsarDataExport(requestId);
-      triggerJsonDownload(
-        `remediatehq-my-data-${requestId.slice(0, 8)}.json`,
-        bundle
-      );
+      const { blob, filename } = await downloadDsarDataExport(requestId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
       setNotice(
-        "Your approved personal data package has been downloaded. Daily collection reminders have been stopped."
+        `Downloaded ${filename}. Daily collection reminders have been stopped automatically.`
       );
       await loadOverview();
     } catch (err) {
@@ -293,7 +297,7 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-[11px] font-semibold text-obsidian-950 hover:bg-emerald-400 disabled:opacity-50"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            Download Released Data
+                            Download Released Data (.zip)
                           </button>
                         )}
                       </div>

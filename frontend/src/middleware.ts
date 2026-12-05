@@ -10,6 +10,7 @@ const PROTECTED_PREFIXES = [
   "/reports",
   "/audit-log",
   "/messages",
+  "/dsar",
   "/admin",
   "/super-admin",
   "/settings",

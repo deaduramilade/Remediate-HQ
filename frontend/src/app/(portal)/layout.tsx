@@ -8,6 +8,7 @@ import {
   ArrowRight,
   BarChart3,
   Clock,
+  FileArchive,
   FileCheck2,
   FlaskConical,
   FolderPlus,
@@ -44,6 +45,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   roles?: UserRole[];
+  allowDpo?: boolean;
 }
 
 const GRC_OPERATIONAL_ROLES: UserRole[] = [
@@ -64,6 +66,13 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/findings", label: "Findings & CAPA", icon: AlertTriangle, roles: GRC_OPERATIONAL_ROLES },
   { href: "/reports", label: "Reports", icon: BarChart3, roles: GRC_OPERATIONAL_ROLES },
   { href: "/audit-log", label: "Audit Log", icon: ScrollText, roles: GRC_OPERATIONAL_ROLES },
+  {
+    href: "/dsar",
+    label: "Data Requests",
+    icon: FileArchive,
+    roles: ["ADMIN", "SUPER_ADMIN"],
+    allowDpo: true,
+  },
   {
     href: "/admin",
     label: "Admin Console",
@@ -141,7 +150,9 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (!item.roles) return true;
-    return session ? item.roles.includes(session.user.role) : false;
+    if (!session) return false;
+    if (item.allowDpo && session.user.is_dpo) return true;
+    return item.roles.includes(session.user.role);
   });
 
   useEffect(() => {

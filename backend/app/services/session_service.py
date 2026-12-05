@@ -771,8 +771,9 @@ async def send_transactional_email(
     subject: str,
     body: str,
     settings: Settings | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> bool:
-    """Send transactional email via Resend or SMTP when configured; log safely in dev sandbox."""
+    """Send transactional email (with optional binary attachments) via Resend or SMTP."""
     cfg = settings or get_settings()
     clean_recipients = [r.strip().lower() for r in recipients if r and r.strip()]
     if not clean_recipients:
@@ -785,18 +786,27 @@ async def send_transactional_email(
         and not resend_key.startswith("re_dummy")
         and cfg.EMAIL_FROM_ADDRESS
     ):
+        resend_payload: dict[str, object] = {
+            "from": cfg.EMAIL_FROM_ADDRESS,
+            "to": clean_recipients,
+            "subject": subject,
+            "text": body,
+        }
+        if attachments:
+            resend_payload["attachments"] = [
+                {
+                    "filename": fname,
+                    "content": base64.b64encode(raw_bytes).decode("ascii"),
+                }
+                for fname, raw_bytes, _mime in attachments
+            ]
         try:
             status_code, resp_body = await _http_request_json(
                 "POST",
                 "https://api.resend.com/emails",
                 headers={"Authorization": f"Bearer {resend_key}"},
-                json_data={
-                    "from": cfg.EMAIL_FROM_ADDRESS,
-                    "to": clean_recipients,
-                    "subject": subject,
-                    "text": body,
-                },
-                timeout_seconds=10.0,
+                json_data=resend_payload,
+                timeout_seconds=15.0,
             )
         except RuntimeError as exc:
             logger.error("Resend API unreachable: %s", exc)
@@ -829,6 +839,15 @@ async def send_transactional_email(
         msg["From"] = cfg.EMAIL_FROM_ADDRESS or cfg.SMTP_USER
         msg["To"] = ", ".join(clean_recipients)
         msg.set_content(body)
+        if attachments:
+            for fname, raw_bytes, mime_type in attachments:
+                maintype, _, subtype = (mime_type or "application/octet-stream").partition("/")
+                msg.add_attachment(
+                    raw_bytes,
+                    maintype=maintype or "application",
+                    subtype=subtype or "octet-stream",
+                    filename=fname,
+                )
         try:
             with smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=10) as smtp:
                 smtp.starttls()

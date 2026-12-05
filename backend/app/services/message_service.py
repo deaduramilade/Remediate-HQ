@@ -797,6 +797,7 @@ async def dispatch_system_case_notification(
     recipient_emails: list[str],
     subject: str,
     body: str,
+    attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> list[str]:
     """Deliver a case/task notification both to each recipient's /messages inbox AND real primary email (with alias relay)."""
     settings = get_settings()
@@ -881,7 +882,13 @@ async def dispatch_system_case_notification(
             f"Open your RemediateHQ Messages Inbox:\n{app_url}/messages\n"
         )
         try:
-            await send_transactional_email([primary.email], clean_subject, email_body, settings=settings)
+            await send_transactional_email(
+                [primary.email],
+                clean_subject,
+                email_body,
+                settings=settings,
+                attachments=attachments,
+            )
         except Exception as exc:
             logger.warning("Case notification email failed safely: %s", exc)
 

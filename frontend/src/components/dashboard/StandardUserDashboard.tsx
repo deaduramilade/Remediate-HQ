@@ -12,6 +12,7 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
+import { DsarDashboardBanner } from "@/components/dashboard/DsarDashboardBanner";
 import { LiveCaseFlashcards } from "@/components/dashboard/LiveCaseFlashcards";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
@@ -64,6 +65,9 @@ export function StandardUserDashboard({ session }: StandardUserDashboardProps) {
 
   return (
     <div className="space-y-6">
+      {/* Released DSAR .zip Download Banner (when approved by Super-Admin or DPO) */}
+      <DsarDashboardBanner session={session} />
+
       {/* Welcome & Primary CTA Banner */}
       <section className="rounded-2xl border border-emerald-500/25 bg-white/95 p-6 shadow-sm backdrop-blur-md dark:border-emerald-500/20 dark:bg-[#0D1017]/85">
         <div className="flex flex-wrap items-start justify-between gap-4">

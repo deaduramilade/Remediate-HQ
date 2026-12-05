@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import os
 import sys
+import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,10 +39,17 @@ from app.services.session_service import (
 
 
 async def run_all() -> None:
-    sent_emails: list[tuple[list[str], str]] = []
+    sent_emails: list[tuple[list[str], str, list[str]]] = []
 
-    async def _spy_email(recipients: list[str], subject: str, body: str, settings=None):
-        sent_emails.append((list(recipients), subject))
+    async def _spy_email(
+        recipients: list[str],
+        subject: str,
+        body: str,
+        settings=None,
+        attachments=None,
+    ):
+        att_names = [a[0] for a in (attachments or [])]
+        sent_emails.append((list(recipients), subject, att_names))
         return "sent_spy"
 
     message_service.send_transactional_email = _spy_email  # type: ignore[assignment]
@@ -165,7 +174,17 @@ async def run_all() -> None:
     sent_day2 = await privacy_service.process_daily_dsar_reminders(now_override=day2)
     assert sent_day2 == 1
 
-    bundle = privacy_service.download_released_dsar_data(user_sess, dsar.id)
+    zip_filename, zip_bytes, bundle = privacy_service.download_released_dsar_data(user_sess, dsar.id)
+    assert zip_filename.endswith(".zip")
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        names = zf.namelist()
+        assert any(n.endswith("README.txt") for n in names)
+        assert any(n.endswith("account_profile.json") for n in names)
+        assert any(n.endswith("complete_bundle.json") for n in names)
+    assert any(
+        "jane.privacy@gmail.com" in recs and any(fn.endswith(".zip") for fn in atts)
+        for recs, _subj, atts in sent_emails
+    ), "Approved DSAR email must include the .zip attachment!"
     assert bundle["account_profile"]["email"] == "jane.privacy@gmail.com"
     assert bundle["signed_privacy_agreement"]["agreement_version"] == "v1.0"
 

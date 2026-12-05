@@ -546,8 +546,33 @@ export function requestDsarDataExport(payload: {
   });
 }
 
-export function downloadDsarDataExport(requestId: string): Promise<Record<string, unknown>> {
-  return requestJson<Record<string, unknown>>(`/api/grc/privacy/dsar/${requestId}/download`);
+export async function downloadDsarDataExport(
+  requestId: string
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/grc/privacy/dsar/${requestId}/download`,
+    {
+      method: "GET",
+      credentials: "include",
+    }
+  );
+  if (!response.ok) {
+    let message = `DSAR download failed (HTTP ${response.status}).`;
+    try {
+      const data = (await response.json()) as { detail?: string };
+      if (typeof data.detail === "string" && data.detail.trim()) {
+        message = data.detail;
+      }
+    } catch {
+      // Keep fallback message
+    }
+    throw new GrcApiError(message, response.status);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || `remediatehq-data-export-${requestId.slice(0, 8)}.zip`;
+  const blob = await response.blob();
+  return { blob, filename };
 }
 
 export function deletePersonalData(payload: {

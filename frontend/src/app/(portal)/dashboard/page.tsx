@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { DsarDashboardBanner } from "@/components/dashboard/DsarDashboardBanner";
 import { LiveCaseFlashcards } from "@/components/dashboard/LiveCaseFlashcards";
 import { StandardUserDashboard } from "@/components/dashboard/StandardUserDashboard";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -289,6 +290,9 @@ export default function DashboardPage() {
 
   return (
     <div className="w-full space-y-6">
+      {/* DSAR Released .zip Download (Users) + Pending DSAR Approvals (Super-Admin / DPO) */}
+      {session && <DsarDashboardBanner session={session} />}
+
       {/* Live Case & Deadline Flashcard Deck (Option A Top Strip) */}
       <LiveCaseFlashcards
         role={session?.user.role ?? "CONTROL_OWNER"}

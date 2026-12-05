@@ -659,9 +659,18 @@ async def submit_dsar_export_request(
 def download_dsar_export_package(
     request_id: UUID,
     session: SessionInfoResponse = Depends(get_current_session),
-) -> dict[str, object]:
-    """Authenticated download of caller's approved 7-day data bundle; stops daily reminders."""
-    return privacy_service.download_released_dsar_data(session, request_id)
+) -> Response:
+    """Authenticated .zip folder download of caller's approved 7-day data bundle; stops daily reminders."""
+    zip_filename, zip_bytes, _ = privacy_service.download_released_dsar_data(session, request_id)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{zip_filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.post("/privacy/delete-data")
