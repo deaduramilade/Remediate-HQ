@@ -188,12 +188,55 @@ export function submitEvidenceVersion(
     entry_notes?: string;
     external_link?: string;
     original_filename?: string;
+    attachment_content_base64?: string;
+    attachment_mime_type?: string;
   }
 ): Promise<EvidenceItemRead> {
-  return requestJson<EvidenceItemRead>(`/api/grc/evidence/${evidenceId}/submissions`, {
-    method: "POST",
-    body: JSON.stringify(payload),
+  return requestJson<EvidenceItemRead>(
+    `/api/grc/evidence/${encodeURIComponent(evidenceId)}/submissions`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read selected file."));
+    reader.readAsDataURL(file);
   });
+}
+
+export async function downloadEvidenceAttachmentBytes(
+  evidenceId: string,
+  versionNumber: number,
+  fallbackFilename?: string
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/grc/evidence/${encodeURIComponent(evidenceId)}/versions/${versionNumber}/artifact`,
+    { method: "GET", credentials: "include" }
+  );
+  if (!response.ok) {
+    let message = `Attachment download failed (HTTP ${response.status}).`;
+    try {
+      const data = (await response.json()) as { detail?: string };
+      if (typeof data.detail === "string" && data.detail.trim()) message = data.detail;
+    } catch {
+      // Keep fallback message
+    }
+    throw new GrcApiError(message, response.status);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || fallbackFilename || `${evidenceId}-v${versionNumber}`;
+  return { blob: await response.blob(), filename };
 }
 
 export function submitEvidenceReview(

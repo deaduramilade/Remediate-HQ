@@ -77,9 +77,9 @@
 * **Controls Library:** `GET /api/grc/controls`, `POST /api/grc/controls` (`ADMIN`/`SUPER_ADMIN`/`EVIDENCE_REVIEWER`), `PUT /api/grc/controls/{control_id}` (`ADMIN`/`SUPER_ADMIN` metadata edit — never alters `effectiveness_status`).
 * **Evidence Intake, Versions & Protected Downloads:**
   * `GET /api/grc/evidence`, `POST /api/grc/intake` (multi-modal intake + auto-assignment + Admin/Owner alerts), `PATCH /api/grc/intake/{evidence_id}/assign` (`ADMIN_OWNER_OVERRIDE`).
-  * `POST /api/grc/evidence/{evidence_id}/submissions` (appends `v(n+1)` preserving `v1..vn`), `POST /api/grc/evidence/{evidence_id}/review` (blocks self-approval `403`, requires `reviewer_comment` on rejection `400`, never marks control `Effective`).
-  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/download` (RBAC + owner check -> signed URL & SHA-256 digest, or `403` + `ATTACHMENT_ACCESS_DENIED`).
-  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/artifact` (streams protected binary bytes with `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, or `403` + `ATTACHMENT_ACCESS_DENIED`).
+  * `POST /api/grc/evidence/{evidence_id}/submissions` (appends `v(n+1)` preserving `v1..vn` + reviewer comments; requires signed privacy agreement; standard `USER` restricted to own unaccepted cases -> `403` on other users' cases, `409` on `Accepted` cases), `POST /api/grc/evidence/{evidence_id}/review` (blocks `USER` & `READ_ONLY_AUDITOR` `403`, blocks self-approval `403`, requires `reviewer_comment` on rejection `400`, never marks control `Effective`).
+  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/download` (RBAC + owner/submitter check -> signed URL & SHA-256 digest, or `403` + `ATTACHMENT_ACCESS_DENIED`).
+  * `GET /api/grc/evidence/{evidence_id}/versions/{version_number}/artifact` (streams protected binary bytes for authorized GRC roles, task owners, or original case submitters with `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, or `403` + `ATTACHMENT_ACCESS_DENIED`).
 * **Testing, CAPA, Reports & Consoles:**
   * `GET/POST /api/grc/testing` (independent testing; blocks owner self-testing `403`).
   * `GET/POST /api/grc/findings`, `POST /api/grc/findings/{id}/remediate`, `/verify` (triggers `CASE_COMPLETED_WITH_SOLUTION` email to `raised_by`), `/reopen` (blocks owner self-closure/reopen `403`).

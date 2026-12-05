@@ -2,7 +2,7 @@
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
 > **Phase:** Production Live on Railway (`https://remediatehq.tech`) · Full Security, Messaging, DSAR & Privacy Suite Complete  
-> **Last Verified:** `2026-12-03` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Last Verified:** `2026-12-06` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -50,19 +50,24 @@
   - Built the **Admin Command Room** (`admin_room_messages`, live Admin chatroom, pinned operational notes, and 100% automated per-person work progress tracker) mounted on `/admin` and `/super-admin`, plus **Live Case & Deadline Flashcards** (`LiveCaseFlashcards.tsx`) at the top of `/dashboard` and the `USER` dashboard, and constrained `SessionLockedGate` to centered `max-w-md` proportions (`f67e67b`).
 - **Step 13 — Mandatory Signed Data Use & Privacy Agreement (`v1.0`), 7-Day DSAR + Daily Reminders, DPO Authority & Verified Erasure (`2026-12-03`):**
   - Implemented `user_privacy_consents` + centered `PrivacyConsentModal` (`NDPA 2023 & GDPR v1.0`, 3 checkboxes + matching Full Name digital signature, API `403` upload gate until signed) and `/settings` Privacy & Data Rights hub (`PrivacyDataRightsPanel.tsx`) (`61a4209`).
-  - Implemented `dsar_requests` with **7-day release window**, automated **daily collection reminders** (periodic FastAPI lifespan sweeper stopping automatically upon download), **designated DPO (`is_dpo`)** approval authority alongside `SUPER_ADMIN`, **read-only Admin DSAR queue** (`403` on release attempt), verified personal data deletion, and permanent account deletion with **cryptographic pseudonymization** + Last Super-Admin Guard.
+  - Implemented `dsar_requests` with **7-day release window**, automated **daily collection reminders** (periodic FastAPI lifespan sweeper stopping automatically upon download), **designated DPO (`is_dpo`)** approval authority alongside `SUPER_ADMIN`, **read-only Admin DSAR queue** (`403` on release attempt), `.zip` bundle delivery via Resend/SMTP attachments + dedicated `/dsar` console & Dashboard banners (`92b96f5`), verified personal data deletion, and permanent account deletion with **cryptographic pseudonymization** + Last Super-Admin Guard.
+- **Step 14 — Gap-Closure Items #1 & #2 (`2026-12-06`):**
+  - **Item #1 — Self-Service Role Upgrade / GRC Access Requests (`2a5e329`):** Added `role_upgrade_requests`, `role_request_service.py`, `/settings` `RoleUpgradeRequestCard`, and `/admin` + `/super-admin` `RoleUpgradeQueueCard` with strict privilege-hierarchy guards, SoD (`403`), and automatic session revocation on approval.
+  - **Item #2 — `/cases` Submitter Replacement Proof (`v2+`) & Submitter Attachment Download:** Added `CaseReplacementForm.tsx` inside the `/cases` slide-over drawer (base64 file upload up to 8 MB, notes, and `https://` link preserving `v1..vn` + reviewer comments), authenticated **Download** buttons for submitters' own attachments (`requested_by` / `submitted_by` authorized in `authorize_attachment_download`, unrelated users blocked `403` + `ATTACHMENT_ACCESS_DENIED`), mandatory privacy-consent enforcement on replacement uploads, `USER` ownership & post-acceptance (`409 Conflict`) guards, and hardened `review_evidence_item` to block standard `USER` roles outright (`403`).
 
-### Latest Verified Checks (`2026-12-03`)
+### Latest Verified Checks (`2026-12-06`)
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites (6/6 Green — 37/37 Assertions Passing):**
+- **Backend Regression Suites (8/8 Green — 50/50 Assertions Passing):**
+  - `backend/tests/verify_case_replacement_and_downloads.py` (`7/7` PASS)
+  - `backend/tests/verify_role_upgrade_requests.py` (`6/6` PASS)
   - `backend/tests/verify_privacy_dsar_and_dpo.py` (`6/6` PASS)
   - `backend/tests/verify_messages_aliases_and_admin_room.py` (`5/5` PASS)
   - `backend/tests/verify_recovery_and_lockdown.py` (`5/5` PASS)
   - `backend/tests/verify_session_ttl_clamp.py` (`4/4` PASS)
   - `backend/tests/verify_session_turnstile_lock.py` (`7/7` PASS)
   - `backend/tests/verify_account_presence_worktime.py` (`10/10` PASS)
-- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`20/20` routes incl. `/cases`, `/messages`, and runtime `ƒ /api/[...path]`, `exit code 0`).
+- **Frontend Verification:** `npx tsc --noEmit` (`exit code 0`) and `npm --prefix frontend run build` (`21/21` routes incl. `/cases`, `/dsar`, `/messages`, and runtime `ƒ /api/[...path]`, `exit code 0`).
 
 ---
 

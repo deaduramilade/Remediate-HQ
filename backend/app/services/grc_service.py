@@ -1838,10 +1838,24 @@ def submit_evidence_version(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Read-only auditors cannot submit evidence versions.",
         )
+    if getattr(session.user, "requires_privacy_consent", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please sign the Data Use & Privacy Agreement before uploading replacement evidence.",
+        )
 
     validated_link: str | None = None
     if payload.external_link and payload.external_link.strip():
         validated_link = validate_https_evidence_url(payload.external_link)
+    if not (
+        (payload.entry_notes and payload.entry_notes.strip())
+        or validated_link
+        or (payload.original_filename and payload.original_filename.strip())
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide replacement notes, a file attachment, or an HTTPS link.",
+        )
 
     users_by_id = _user_lookup()
     today = _today_wat()
@@ -1855,6 +1869,17 @@ def submit_evidence_version(
             rec = _grc_store.evidence.get(evidence_id)
             if rec is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+            if session.user.role == "USER":
+                if rec.requested_by != session.user.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Standard users can only submit replacement proof on their own cases.",
+                    )
+                if rec.status == "Accepted":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="This case is already Accepted. Submit a new case if additional follow-up is required.",
+                    )
 
             next_version = rec.current_version + 1
             stored_key: str | None = None
@@ -1947,10 +1972,10 @@ async def review_evidence_item(
     session: SessionInfoResponse,
 ) -> EvidenceItemRead:
     """Review evidence submission (SoD enforced; never auto-marks control Effective)."""
-    if session.user.role == "READ_ONLY_AUDITOR":
+    if session.user.role in ("READ_ONLY_AUDITOR", "USER"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Read-only auditors cannot approve or reject evidence.",
+            detail="Only authorized GRC reviewers and administrators can approve or reject evidence.",
         )
 
     users_by_id = _user_lookup()
@@ -2838,6 +2863,8 @@ def authorize_attachment_download(
             is_authorized = (
                 session.user.role in ("EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN")
                 or session.user.id == ev.owner_id
+                or session.user.id == ev.requested_by
+                or session.user.id == version.submitted_by
             )
 
             if not is_authorized:

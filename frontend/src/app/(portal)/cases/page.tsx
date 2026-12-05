@@ -6,6 +6,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   FileText,
   FolderPlus,
@@ -19,10 +20,13 @@ import {
   X,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { CaseReplacementForm } from "@/components/cases/CaseReplacementForm";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
+  downloadEvidenceAttachmentBytes,
   fetchMySubmittedCases,
   GrcApiError,
+  readFileAsBase64,
   submitMultimodalIntake,
 } from "@/lib/grc-client";
 import type { ControlDomain, EvidenceItemRead, SubmissionType } from "@/types/grc";
@@ -60,19 +64,6 @@ function defaultDueDateIso(daysAhead = 7): string {
   return dt.toISOString().slice(0, 10);
 }
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      const commaIdx = result.indexOf(",");
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error("Could not read selected file."));
-    reader.readAsDataURL(file);
-  });
-}
-
 function caseStageIndex(status: string): number {
   if (status === "Accepted") return 3;
   if (status === "Under Review") return 2;
@@ -87,6 +78,36 @@ export default function CasesPage() {
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [selectedCase, setSelectedCase] = useState<EvidenceItemRead | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+
+  async function handleDownloadAttachment(
+    evidenceId: string,
+    versionNumber: number,
+    fallbackFilename?: string
+  ) {
+    const key = `${evidenceId}-v${versionNumber}`;
+    if (downloadingKey) return;
+    setDownloadingKey(key);
+    try {
+      const { blob, filename } = await downloadEvidenceAttachmentBytes(
+        evidenceId,
+        versionNumber,
+        fallbackFilename
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Unable to download attachment.");
+    } finally {
+      setDownloadingKey(null);
+    }
+  }
 
   // Submission form state
   const [title, setTitle] = useState("");
@@ -660,10 +681,31 @@ export default function CasesPage() {
                         </p>
                       )}
                       {ver.original_filename && (
-                        <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                          <Paperclip className="h-3 w-3" />
-                          {ver.original_filename}
-                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                            <Paperclip className="h-3 w-3" />
+                            {ver.original_filename}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={downloadingKey === `${selectedCase.id}-v${ver.version_number}`}
+                            onClick={() =>
+                              void handleDownloadAttachment(
+                                selectedCase.id,
+                                ver.version_number,
+                                ver.original_filename || undefined
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-900 dark:text-emerald-400"
+                          >
+                            {downloadingKey === `${selectedCase.id}-v${ver.version_number}` ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Download className="h-3 w-3" />
+                            )}
+                            Download
+                          </button>
+                        </div>
                       )}
                       {ver.external_link && (
                         <a
@@ -690,6 +732,19 @@ export default function CasesPage() {
                   ))}
                 </div>
               </div>
+
+              {!isReadOnlyAuditor && selectedCase.status !== "Accepted" && (
+                <CaseReplacementForm
+                  caseItem={selectedCase}
+                  onUpdated={(updated) => {
+                    setSelectedCase(updated);
+                    setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+                    setSuccessNotice(
+                      `Submitted replacement proof v${updated.current_version} for ${updated.id}. Prior versions and reviewer comments remain preserved.`
+                    );
+                  }}
+                />
+              )}
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-4 dark:border-white/[0.08]">
