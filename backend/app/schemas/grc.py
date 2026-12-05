@@ -919,6 +919,38 @@ class RecoveryStepUpVerifyPayload(BaseModel):
     turnstile_token: str | None = Field(default=None, max_length=4096)
 
 
+class BreakglassRequestCreate(BaseModel):
+    """Optional reason submitted by a locked-out user requesting dual-control break-glass approval."""
+
+    reason: str | None = Field(default=None, max_length=240)
+
+
+class BreakglassRequestRead(BaseModel):
+    """Pending or resolved dual-control break-glass recovery request shown in Super-Admin Command Center."""
+
+    id: UUID
+    user_id: UUID
+    user_email: str
+    user_name: str
+    user_role: UserRole
+    reason: str | None = None
+    client_ip: str | None = None
+    device_label: str | None = None
+    status: Literal["PENDING", "APPROVED", "REJECTED"]
+    decided_by_email: str | None = None
+    decision_note: str | None = None
+    created_at: datetime
+    decided_at: datetime | None = None
+
+
+class BreakglassDecisionRequest(BaseModel):
+    """Independent Super-Admin decision on a pending break-glass request."""
+
+    decision: Literal["APPROVE", "REJECT"]
+    send_email: bool = True
+    decision_note: str | None = Field(default=None, max_length=300)
+
+
 class BreakglassVoucherResponse(BaseModel):
     """Short-lived 15-minute single-use break-glass voucher issued by an independent Super-Admin."""
 
@@ -928,6 +960,7 @@ class BreakglassVoucherResponse(BaseModel):
     voucher_code: str
     expires_at: datetime
     approved_by_email: str
+    emailed_to_user: bool = False
     message: str
 
 
@@ -943,10 +976,11 @@ class CompromiseLockedAccountRead(BaseModel):
 
 
 class CompromiseMonitoringOverviewResponse(BaseModel):
-    """Super-Admin live compromise monitoring board for restricted recovery sessions & locked accounts."""
+    """Super-Admin live compromise monitoring board for restricted recovery sessions, break-glass queue & locked accounts."""
 
     monitored_recovery_sessions: list[ActiveSessionRead]
     locked_accounts: list[CompromiseLockedAccountRead]
+    pending_breakglass_requests: list[BreakglassRequestRead] = Field(default_factory=list)
 
 
 class CompromiseUnlockResponse(BaseModel):

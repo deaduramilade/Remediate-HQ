@@ -21,6 +21,8 @@ from app.schemas.grc import (
     AdminUserInviteRequest,
     AttachmentDownloadResponse,
     AuditLogRead,
+    BreakglassDecisionRequest,
+    BreakglassRequestRead,
     BreakglassVoucherResponse,
     CompromiseMonitoringOverviewResponse,
     CompromiseUnlockResponse,
@@ -79,8 +81,9 @@ from app.services.message_service import (
     send_internal_message,
 )
 from app.services.recovery_service import (
+    decide_breakglass_request,
     get_compromise_monitoring_overview,
-    issue_super_admin_breakglass_voucher,
+    issue_and_email_breakglass_voucher,
     trigger_compromise_lockdown,
     unlock_compromise_locked_account,
 )
@@ -469,12 +472,26 @@ def super_admin_compromise_monitoring(
     "/super-admin/users/{user_id}/recovery-breakglass",
     response_model=BreakglassVoucherResponse,
 )
-def super_admin_issue_breakglass(
+async def super_admin_issue_breakglass(
     user_id: UUID,
+    send_email: bool = Query(default=True),
     session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
 ) -> BreakglassVoucherResponse:
-    """Dual-control Super-Admin approval: issue a 15-minute single-use break-glass recovery voucher (SoD enforced)."""
-    return issue_super_admin_breakglass_voucher(session, user_id)
+    """Dual-control Super-Admin approval: issue & email a 15-minute single-use break-glass voucher (SoD enforced)."""
+    return await issue_and_email_breakglass_voucher(session, user_id, send_email=send_email)
+
+
+@router.post(
+    "/super-admin/breakglass-requests/{request_id}/decide",
+    response_model=BreakglassVoucherResponse | BreakglassRequestRead,
+)
+async def super_admin_decide_breakglass_request(
+    request_id: UUID,
+    payload: BreakglassDecisionRequest,
+    session: SessionInfoResponse = Depends(require_roles("SUPER_ADMIN")),
+) -> BreakglassVoucherResponse | BreakglassRequestRead:
+    """Approve (+ 1-click email voucher) or reject a pending dual-control break-glass request (SoD enforced)."""
+    return await decide_breakglass_request(session, request_id, payload)
 
 
 @router.post(

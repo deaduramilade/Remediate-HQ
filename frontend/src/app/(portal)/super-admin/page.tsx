@@ -7,10 +7,12 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Mail,
   PowerOff,
   ShieldAlert,
   ShieldCheck,
   Unlock,
+  XCircle,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
@@ -24,6 +26,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { PresenceCards } from "@/components/ui/presence-cards";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
+  decideBreakglassRequest,
   fetchCompromiseMonitoring,
   fetchDirectoryUsers,
   fetchSuperAdminGovernance,
@@ -61,6 +64,8 @@ export default function SuperAdminPage() {
   const [governance, setGovernance] = useState<GovernanceStatusResponse | null>(null);
   const [monitoring, setMonitoring] = useState<CompromiseMonitoringOverviewResponse | null>(null);
   const [issuedVoucher, setIssuedVoucher] = useState<BreakglassVoucherResponse | null>(null);
+  const [rejectingReqId, setRejectingReqId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -180,14 +185,42 @@ export default function SuperAdminPage() {
     setError(null);
     setFeedback(null);
     try {
-      const voucher = await issueSuperAdminBreakglass(userId);
+      const voucher = await issueSuperAdminBreakglass(userId, true);
       setIssuedVoucher(voucher);
-      setFeedback(
-        `Issued 15-minute single-use break-glass voucher for ${voucher.target_user_email}.`
-      );
+      setFeedback(voucher.message);
       await loadData();
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Failed to issue break-glass voucher.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDecideBreakglass(requestId: string, decision: "APPROVE" | "REJECT") {
+    if (decision === "REJECT" && rejectReason.trim().length < 5) {
+      setError("Provide a rejection reason (at least 5 characters).");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await decideBreakglassRequest(requestId, {
+        decision,
+        send_email: true,
+        decision_note: decision === "REJECT" ? rejectReason.trim() : undefined,
+      });
+      if ("voucher_code" in res) {
+        setIssuedVoucher(res);
+        setFeedback(res.message);
+      } else {
+        setFeedback(`Declined break-glass request for ${res.user_email} and notified the requester.`);
+      }
+      setRejectingReqId(null);
+      setRejectReason("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to process break-glass request.");
     } finally {
       setSubmitting(false);
     }
@@ -254,15 +287,23 @@ export default function SuperAdminPage() {
                     Compromise Monitoring &amp; Dual-Control Break-Glass
                   </div>
                   <h2 className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Active Passkey-Recovery Sessions ({monitoring.monitored_recovery_sessions.length}) &amp; Locked Accounts ({monitoring.locked_accounts.length})
+                    Pending Break-Glass ({monitoring.pending_breakglass_requests?.length ?? 0}) · Recovery Sessions ({monitoring.monitored_recovery_sessions.length}) · Locked ({monitoring.locked_accounts.length})
                   </h2>
                 </div>
               </div>
 
               {issuedVoucher && (
                 <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-50 p-3 text-xs text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
-                  <div className="font-mono text-[11px] font-semibold uppercase">
-                    15-Minute Single-Use Break-Glass Voucher for {issuedVoucher.target_user_email}
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-semibold uppercase">
+                    <span>
+                      15-Minute Single-Use Break-Glass Voucher for {issuedVoucher.target_user_email}
+                    </span>
+                    {issuedVoucher.emailed_to_user && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-300">
+                        <Mail className="h-3 w-3" />
+                        Emailed directly
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <code className="rounded bg-white px-2.5 py-1 font-mono text-sm font-bold text-slate-900 dark:bg-obsidian-950 dark:text-emerald-300">
@@ -280,13 +321,90 @@ export default function SuperAdminPage() {
                 </div>
               )}
 
-              {monitoring.monitored_recovery_sessions.length === 0 &&
+              {(monitoring.pending_breakglass_requests?.length ?? 0) === 0 &&
+              monitoring.monitored_recovery_sessions.length === 0 &&
               monitoring.locked_accounts.length === 0 ? (
                 <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                  No accounts are currently under Restricted Passkey Recovery monitoring or Compromise Lockdown.
+                  No pending break-glass requests, active Restricted Passkey Recovery sessions, or Compromise Lockdowns.
                 </p>
               ) : (
                 <div className="mt-3 space-y-2.5">
+                  {(monitoring.pending_breakglass_requests ?? []).map((req) => {
+                    const isSelf = session?.user.id === req.user_id;
+                    const isRejecting = rejectingReqId === req.id;
+                    return (
+                      <div
+                        key={req.id}
+                        className="space-y-2 rounded-lg border border-emerald-500/35 bg-emerald-50/60 px-3.5 py-2.5 text-xs dark:bg-emerald-500/10"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              BREAK-GLASS REQUEST · {req.user_name}{" "}
+                              <span className="font-mono text-[11px] text-emerald-800 dark:text-emerald-300">
+                                ({req.user_role})
+                              </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                              {req.user_email} · {req.device_label || "Unknown device"} ({req.client_ip || "unknown IP"})
+                            </div>
+                            {req.reason && (
+                              <p className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
+                                Note: {req.reason}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={submitting || isSelf || isRestrictedRecovery}
+                              title={
+                                isSelf
+                                  ? "Segregation of Duties: cannot approve your own break-glass request"
+                                  : "Approve & email 15-minute single-use voucher directly"
+                              }
+                              onClick={() => void handleDecideBreakglass(req.id, "APPROVE")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                            >
+                              <Mail className="h-3 w-3" />
+                              Approve &amp; Email Voucher
+                            </button>
+                            <button
+                              type="button"
+                              disabled={submitting || isSelf || isRestrictedRecovery}
+                              onClick={() => {
+                                setRejectingReqId(isRejecting ? null : req.id);
+                                setRejectReason("");
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300"
+                            >
+                              <XCircle className="h-3 w-3" />
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                        {isRejecting && (
+                          <div className="flex flex-wrap items-center gap-2 border-t border-emerald-500/20 pt-2">
+                            <input
+                              type="text"
+                              value={rejectReason}
+                              onChange={(e) => setRejectReason(e.target.value)}
+                              placeholder="Mandatory rejection reason (min 5 chars)..."
+                              className="h-8 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              disabled={submitting || rejectReason.trim().length < 5}
+                              onClick={() => void handleDecideBreakglass(req.id, "REJECT")}
+                              className="h-8 rounded-lg bg-rose-700 px-3 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                            >
+                              Confirm Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                   {monitoring.monitored_recovery_sessions.map((ms) => {
                     const isSelf = session?.user.id === ms.user_id;
                     return (

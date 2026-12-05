@@ -85,7 +85,7 @@
   * `GET/POST /api/grc/findings`, `POST /api/grc/findings/{id}/remediate`, `/verify` (triggers `CASE_COMPLETED_WITH_SOLUTION` email to `raised_by`), `/reopen` (blocks owner self-closure/reopen `403`).
   * `GET /api/grc/reports/export?type=evidence_index|assurance_report&format=csv|pdf` (CWE-1236-safe CSV or `%PDF-1.4` matching live filtered dashboard totals + non-certification disclaimer).
   * `GET /api/grc/audit-logs`, `GET /api/grc/notifications`, `POST /api/grc/admin/users` (standard roles only; `403` on Admin/Super-Admin targets).
-  * `PATCH /api/grc/super-admin/users/{id}/role` (`SUPER_ADMIN` only; revokes prior 24h sessions), `GET/DELETE /api/grc/super-admin/sessions/{id}`, `GET /api/grc/super-admin/governance`.
+  * `PATCH /api/grc/super-admin/users/{id}/role` (`SUPER_ADMIN` only; revokes prior 24h sessions), `GET/DELETE /api/grc/super-admin/sessions/{id}`, `GET /api/grc/super-admin/governance`, `GET /api/grc/super-admin/compromise-monitoring` (includes `pending_breakglass_requests`, `monitored_recovery_sessions`, and `locked_accounts`), `POST /api/grc/super-admin/users/{id}/recovery-breakglass?send_email=true`, `POST /api/grc/super-admin/breakglass-requests/{id}/decide` (strict SoD `403`, 1-click voucher email or reasoned rejection).
 * **Admin Collaboration, Attendance & Calendar (`ADMIN` / `SUPER_ADMIN` -> `403` for Standard Users):**
   * `GET /api/grc/admin/presence`: Online/locked/offline presence badges, active module routes, 70-cell activity heatmap, live movement flow, and 15m login/logout banner feed (strictly excludes private work hours).
   * `GET /api/grc/admin/attendance`: Private login/logout attendance ledger, session worked duration, device summary, and key actions executed per session for `session.user.id` only.

@@ -539,6 +539,22 @@ export interface RecoveryCodesGeneratedResponse {
   message: string;
 }
 
+export interface BreakglassRequestRead {
+  id: string;
+  user_id: string;
+  user_email: string;
+  user_name: string;
+  user_role: UserRole;
+  reason: string | null;
+  client_ip: string | null;
+  device_label: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  decided_by_email: string | null;
+  decision_note: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
 export interface BreakglassVoucherResponse {
   target_user_id: string;
   target_user_email: string;
@@ -546,6 +562,7 @@ export interface BreakglassVoucherResponse {
   voucher_code: string;
   expires_at: string;
   approved_by_email: string;
+  emailed_to_user?: boolean;
   message: string;
 }
 
@@ -561,6 +578,7 @@ export interface CompromiseLockedAccountRead {
 export interface CompromiseMonitoringOverviewResponse {
   monitored_recovery_sessions: ActiveSessionRead[];
   locked_accounts: CompromiseLockedAccountRead[];
+  pending_breakglass_requests: BreakglassRequestRead[];
 }
 
 export interface CompromiseUnlockResponse {

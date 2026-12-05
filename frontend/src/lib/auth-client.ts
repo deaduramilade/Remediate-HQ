@@ -377,7 +377,8 @@ export async function verifyRecoveryStepUpCode(
   return (await response.json()) as SessionInfoResponse;
 }
 
-export async function requestRecoveryBreakglass(): Promise<{
+export async function requestRecoveryBreakglass(reason?: string): Promise<{
+  request_id?: string;
   status: string;
   notified_super_admins: number;
   message: string;
@@ -385,11 +386,14 @@ export async function requestRecoveryBreakglass(): Promise<{
   const response = await fetch(`${getApiBaseUrl()}/api/auth/recovery/request-breakglass`, {
     method: "POST",
     credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason?.trim() || undefined }),
   });
   if (!response.ok) {
     throw new AuthApiError(await parseErrorDetail(response), response.status);
   }
   return (await response.json()) as {
+    request_id?: string;
     status: string;
     notified_super_admins: number;
     message: string;

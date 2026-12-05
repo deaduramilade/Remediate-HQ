@@ -14,8 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
-from app.models.grc import User, UserRecoveryCode, UserSession
+from app.models.grc import BreakGlassRequest, User, UserRecoveryCode, UserSession
 from app.schemas.grc import (
+    BreakglassDecisionRequest,
+    BreakglassRequestRead,
     BreakglassVoucherResponse,
     CompromiseLockedAccountRead,
     CompromiseMonitoringOverviewResponse,
@@ -28,6 +30,7 @@ from app.services.session_service import (
     RECOVERY_MAX_FAILED_ATTEMPTS,
     WAT_TZ,
     _DEV_EPHEMERAL_PEPPER,
+    _MemoryBreakGlassRequest,
     _MemoryRecoveryCode,
     _is_dev_environment,
     _memory_store,
@@ -476,45 +479,146 @@ async def verify_recovery_step_up(
     return validate_session_token(raw_token, allow_locked=True, allow_unverified_recovery=False)
 
 
+def _sanitize_note(raw: str | None, max_len: int = 240) -> str | None:
+    if not raw:
+        return None
+    cleaned = "".join(ch for ch in raw.strip() if ch.isprintable() and ch not in "<>{}")
+    return cleaned[:max_len] or None
+
+
+def _serialize_breakglass_request(rec: BreakGlassRequest | _MemoryBreakGlassRequest) -> BreakglassRequestRead:
+    return BreakglassRequestRead(
+        id=rec.id,
+        user_id=rec.user_id,
+        user_email=rec.user_email,
+        user_name=rec.user_name,
+        user_role=rec.user_role,  # type: ignore[arg-type]
+        reason=rec.reason,
+        client_ip=rec.client_ip,
+        device_label=rec.device_label,
+        status=rec.status,  # type: ignore[arg-type]
+        decided_by_email=rec.decided_by_email,
+        decision_note=rec.decision_note,
+        created_at=rec.created_at,
+        decided_at=rec.decided_at,
+    )
+
+
 async def request_breakglass_recovery(
     session: SessionInfoResponse,
     *,
+    reason: str | None = None,
     client_ip: str | None = None,
     user_agent: str | None = None,
 ) -> dict[str, object]:
-    """Notify independent Super-Admins that a user lost both passkey & recovery codes and needs dual-control break-glass."""
+    """Queue a pending dual-control break-glass request and alert independent Super-Admins."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
     wat_stamp = now.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
     device_label = summarize_user_agent(user_agent)
     ip_label = (client_ip or "unknown").strip()[:64]
+    clean_reason = _sanitize_note(reason, 240)
+    req_id = uuid4()
 
     db = _open_db_session(settings)
-    try:
+    if db is not None:
+        try:
+            existing = db.execute(
+                select(BreakGlassRequest).where(
+                    BreakGlassRequest.user_id == session.user.id,
+                    BreakGlassRequest.status == "PENDING",
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="You already have a pending break-glass request awaiting Super-Admin review.",
+                )
+            db.add(
+                BreakGlassRequest(
+                    id=req_id,
+                    user_id=session.user.id,
+                    user_email=session.user.email,
+                    user_name=session.user.full_name,
+                    user_role=session.user.role,
+                    reason=clean_reason,
+                    client_ip=ip_label,
+                    device_label=device_label,
+                    status="PENDING",
+                    created_at=now,
+                )
+            )
+            db.commit()
+            _record_audit_log(
+                db=db,
+                actor_id=session.user.id,
+                actor_role=session.user.role,
+                action="RECOVERY_BREAKGLASS_REQUESTED",
+                target_type="user",
+                target_id=str(session.user.id)[:40],
+                summary=f"Queued dual-control Super-Admin break-glass request ({session.user.email}, IP: {ip_label}).",
+            )
+        except HTTPException:
+            raise
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to queue break-glass request.",
+            ) from exc
+        finally:
+            db.close()
+    else:
+        with _memory_store.lock:
+            if any(
+                r.user_id == session.user.id and r.status == "PENDING"
+                for r in _memory_store.break_glass_requests
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="You already have a pending break-glass request awaiting Super-Admin review.",
+                )
+            _memory_store.break_glass_requests.append(
+                _MemoryBreakGlassRequest(
+                    id=req_id,
+                    user_id=session.user.id,
+                    user_email=session.user.email,
+                    user_name=session.user.full_name,
+                    user_role=session.user.role,
+                    reason=clean_reason,
+                    client_ip=ip_label,
+                    device_label=device_label,
+                    status="PENDING",
+                    decided_by_id=None,
+                    decided_by_email=None,
+                    decision_note=None,
+                    created_at=now,
+                    decided_at=None,
+                )
+            )
         _record_audit_log(
-            db=db,
+            db=None,
             actor_id=session.user.id,
             actor_role=session.user.role,
             action="RECOVERY_BREAKGLASS_REQUESTED",
             target_type="user",
             target_id=str(session.user.id)[:40],
-            summary=f"Requested dual-control Super-Admin break-glass voucher ({session.user.email}, IP: {ip_label}).",
+            summary=f"Queued dual-control Super-Admin break-glass request ({session.user.email}, IP: {ip_label}).",
         )
-    finally:
-        if db is not None:
-            db.close()
 
     recipients = _super_admin_emails(exclude_user_id=session.user.id)
     if recipients:
         subject = f"RemediateHQ Break-Glass Recovery Request — {session.user.full_name} ({session.user.role})"
+        reason_line = f"Reason: {clean_reason}\n" if clean_reason else ""
         body = (
             f"Dual-Control Recovery Approval Requested\n\n"
             f"User: {session.user.full_name} ({session.user.email})\n"
             f"Role: {session.user.role}\n"
+            f"{reason_line}"
             f"Time: {wat_stamp}\n"
             f"Client: {device_label} ({ip_label})\n\n"
-            "Verify this user's identity out-of-band (phone/in-person) before issuing a 15-minute "
-            "single-use break-glass voucher from the Super-Admin Command Center."
+            "Verify this user's identity out-of-band, then open the Super-Admin Command Center (/super-admin) "
+            "to approve & email a 15-minute single-use break-glass voucher or reject the request."
         )
         try:
             await send_transactional_email(recipients, subject, body, settings=settings)
@@ -522,11 +626,12 @@ async def request_breakglass_recovery(
             logger.warning("Break-glass request email failed safely: %s", exc)
 
     return {
+        "request_id": str(req_id),
         "status": "requested",
         "notified_super_admins": len(recipients),
         "message": (
-            "Independent Super-Admins have been alerted. Contact a Super-Admin out-of-band to "
-            "verify your identity and receive a 15-minute single-use break-glass voucher."
+            "Your break-glass request is queued for independent Super-Admin review. "
+            "Once approved, your 15-minute single-use voucher will be emailed directly to you."
         ),
     }
 
@@ -572,6 +677,17 @@ def issue_super_admin_breakglass_voucher(
             user.recovery_breakglass_approved_by = actor.user.id
             target_email = user.email
             target_name = user.full_name
+            pending_reqs = db.execute(
+                select(BreakGlassRequest).where(
+                    BreakGlassRequest.user_id == target_user_id,
+                    BreakGlassRequest.status == "PENDING",
+                )
+            ).scalars().all()
+            for req_row in pending_reqs:
+                req_row.status = "APPROVED"
+                req_row.decided_by_id = actor.user.id
+                req_row.decided_by_email = actor.user.email
+                req_row.decided_at = now
             db.commit()
             _record_audit_log(
                 db=db,
@@ -605,6 +721,12 @@ def issue_super_admin_breakglass_voucher(
             mem_user.recovery_breakglass_approved_by = actor.user.id
             target_email = mem_user.email
             target_name = mem_user.full_name
+            for req_row in _memory_store.break_glass_requests:
+                if req_row.user_id == target_user_id and req_row.status == "PENDING":
+                    req_row.status = "APPROVED"
+                    req_row.decided_by_id = actor.user.id
+                    req_row.decided_by_email = actor.user.email
+                    req_row.decided_at = now
         _record_audit_log(
             db=None,
             actor_id=actor.user.id,
@@ -625,11 +747,187 @@ def issue_super_admin_breakglass_voucher(
         voucher_code=voucher,
         expires_at=expires_at,
         approved_by_email=actor.user.email,
+        emailed_to_user=False,
         message=(
             "Deliver this single-use voucher out-of-band after verifying the user's identity. "
             "It expires in 15 minutes and burns immediately on use."
         ),
     )
+
+
+async def issue_and_email_breakglass_voucher(
+    actor: SessionInfoResponse,
+    target_user_id: UUID,
+    *,
+    send_email: bool = True,
+) -> BreakglassVoucherResponse:
+    """Issue a 15-minute single-use break-glass voucher (SoD enforced) and optionally email it directly."""
+    res = issue_super_admin_breakglass_voucher(actor, target_user_id)
+    if not send_email:
+        return res
+
+    settings = get_settings()
+    exp_wat = res.expires_at.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+    subject = "RemediateHQ — Your 15-Minute Single-Use Break-Glass Recovery Voucher"
+    body = (
+        f"Hello {res.target_user_name},\n\n"
+        f"An independent Super-Admin ({actor.user.email}) has approved your dual-control "
+        "break-glass recovery request.\n\n"
+        f"Single-Use Voucher Code: {res.voucher_code}\n"
+        f"Expires At: {exp_wat} (15 minutes, single-use)\n\n"
+        "Enter this code at the Layer-2 Recovery Verification Gate on RemediateHQ. "
+        "It burns immediately upon use. If you did not request this voucher, contact a Super-Admin immediately."
+    )
+    emailed = False
+    try:
+        await send_transactional_email([res.target_user_email], subject, body, settings=settings)
+        emailed = True
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Break-glass voucher email failed safely: %s", exc)
+
+    return res.model_copy(
+        update={
+            "emailed_to_user": emailed,
+            "message": (
+                f"15-minute single-use voucher issued and emailed directly to {res.target_user_email}."
+                if emailed
+                else res.message
+            ),
+        }
+    )
+
+
+async def decide_breakglass_request(
+    actor: SessionInfoResponse,
+    request_id: UUID,
+    payload: BreakglassDecisionRequest,
+) -> BreakglassVoucherResponse | BreakglassRequestRead:
+    """Independent Super-Admin decision on a queued break-glass request (strict SoD)."""
+    if actor.user.role != "SUPER_ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a Super-Admin can decide break-glass recovery requests.",
+        )
+    if actor.is_restricted_recovery:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sessions under Restricted Recovery Mode cannot decide break-glass requests.",
+        )
+
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    clean_note = _sanitize_note(payload.decision_note, 300)
+
+    if payload.decision == "REJECT" and (not clean_note or len(clean_note) < 5):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide a written reason (at least 5 characters) when rejecting a break-glass request.",
+        )
+
+    target_user_id: UUID | None = None
+    target_email = ""
+    target_name = ""
+    rejected_read: BreakglassRequestRead | None = None
+
+    db = _open_db_session(settings)
+    if db is not None:
+        try:
+            row = db.get(BreakGlassRequest, request_id)
+            if row is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Break-glass request not found.")
+            if row.status != "PENDING":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Request is already {row.status}.")
+            if row.user_id == actor.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Segregation of Duties violation: a Super-Admin cannot decide their own break-glass request.",
+                )
+            target_user_id = row.user_id
+            target_email = row.user_email
+            target_name = row.user_name
+            if payload.decision == "REJECT":
+                row.status = "REJECTED"
+                row.decided_by_id = actor.user.id
+                row.decided_by_email = actor.user.email
+                row.decision_note = clean_note
+                row.decided_at = now
+                db.commit()
+                _record_audit_log(
+                    db=db,
+                    actor_id=actor.user.id,
+                    actor_role=actor.user.role,
+                    action="SUPER_ADMIN_BREAKGLASS_REJECTED",
+                    target_type="user",
+                    target_id=str(row.user_id)[:40],
+                    summary=f"Rejected break-glass request for {target_email}: {clean_note}",
+                )
+                rejected_read = _serialize_breakglass_request(row)
+        except HTTPException:
+            raise
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to update break-glass request.",
+            ) from exc
+        finally:
+            db.close()
+    else:
+        with _memory_store.lock:
+            mem_row = next((r for r in _memory_store.break_glass_requests if r.id == request_id), None)
+            if mem_row is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Break-glass request not found.")
+            if mem_row.status != "PENDING":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Request is already {mem_row.status}.")
+            if mem_row.user_id == actor.user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Segregation of Duties violation: a Super-Admin cannot decide their own break-glass request.",
+                )
+            target_user_id = mem_row.user_id
+            target_email = mem_row.user_email
+            target_name = mem_row.user_name
+            if payload.decision == "REJECT":
+                mem_row.status = "REJECTED"
+                mem_row.decided_by_id = actor.user.id
+                mem_row.decided_by_email = actor.user.email
+                mem_row.decision_note = clean_note
+                mem_row.decided_at = now
+                rejected_read = _serialize_breakglass_request(mem_row)
+        if payload.decision == "REJECT":
+            _record_audit_log(
+                db=None,
+                actor_id=actor.user.id,
+                actor_role=actor.user.role,
+                action="SUPER_ADMIN_BREAKGLASS_REJECTED",
+                target_type="user",
+                target_id=str(target_user_id)[:40],
+                summary=f"Rejected break-glass request for {target_email}: {clean_note}",
+            )
+
+    if payload.decision == "APPROVE":
+        assert target_user_id is not None
+        return await issue_and_email_breakglass_voucher(
+            actor, target_user_id, send_email=payload.send_email
+        )
+
+    try:
+        await send_transactional_email(
+            [target_email],
+            "RemediateHQ — Break-Glass Recovery Request Declined",
+            (
+                f"Hello {target_name},\n\n"
+                f"Your dual-control break-glass recovery request was declined by Super-Admin {actor.user.email}.\n"
+                f"Reason: {clean_note}\n\n"
+                "Please contact your Super-Admin out-of-band to verify your identity."
+            ),
+            settings=settings,
+        )
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Break-glass rejection email failed safely: %s", exc)
+
+    assert rejected_read is not None
+    return rejected_read
 
 
 async def unlock_compromise_locked_account(
@@ -744,6 +1042,7 @@ def get_compromise_monitoring_overview() -> CompromiseMonitoringOverviewResponse
 
     settings = get_settings()
     locked_accounts: list[CompromiseLockedAccountRead] = []
+    pending_breakglass: list[BreakglassRequestRead] = []
     db = _open_db_session(settings)
     if db is not None:
         try:
@@ -761,6 +1060,12 @@ def get_compromise_monitoring_overview() -> CompromiseMonitoringOverviewResponse
                 )
                 for u in rows
             ]
+            bg_rows = db.execute(
+                select(BreakGlassRequest)
+                .where(BreakGlassRequest.status == "PENDING")
+                .order_by(BreakGlassRequest.created_at.desc())
+            ).scalars().all()
+            pending_breakglass = [_serialize_breakglass_request(r) for r in bg_rows]
         except SQLAlchemyError:
             pass
         finally:
@@ -779,8 +1084,18 @@ def get_compromise_monitoring_overview() -> CompromiseMonitoringOverviewResponse
                 for u in _memory_store.users_by_id.values()
                 if u.compromise_locked
             ]
+            pending_breakglass = [
+                _serialize_breakglass_request(r)
+                for r in sorted(
+                    _memory_store.break_glass_requests,
+                    key=lambda item: item.created_at,
+                    reverse=True,
+                )
+                if r.status == "PENDING"
+            ]
 
     return CompromiseMonitoringOverviewResponse(
         monitored_recovery_sessions=monitored,
         locked_accounts=locked_accounts,
+        pending_breakglass_requests=pending_breakglass,
     )

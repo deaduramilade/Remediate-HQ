@@ -294,5 +294,22 @@ CREATE TABLE IF NOT EXISTS role_upgrade_requests (
   decided_at TIMESTAMPTZ
 );
 
+CREATE TABLE IF NOT EXISTS break_glass_requests (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_email VARCHAR(255) NOT NULL,
+    user_name VARCHAR(140) NOT NULL,
+    user_role VARCHAR(40) NOT NULL,
+    reason TEXT,
+    client_ip VARCHAR(64),
+    device_label VARCHAR(120),
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+    decided_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_by_email VARCHAR(255),
+    decision_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    decided_at TIMESTAMPTZ
+);
+
 -- In production migrations, enforce immutability for the application DB role:
 -- REVOKE UPDATE, DELETE ON audit_logs FROM app_user;

@@ -12,6 +12,7 @@ from app.schemas.grc import (
     AdminWorkTimeResponse,
     LogoutResponse,
     OtpRequestPayload,
+    BreakglassRequestCreate,
     OtpRequestResponse,
     OtpVerifyPayload,
     PasskeyCredentialRead,
@@ -330,8 +331,11 @@ async def verify_recovery_code(
 
 
 @router.post("/recovery/request-breakglass")
-async def request_recovery_breakglass(request: Request) -> dict[str, object]:
-    """Alert independent Super-Admins to issue a 15-minute dual-control break-glass recovery voucher."""
+async def request_recovery_breakglass(
+    request: Request,
+    payload: BreakglassRequestCreate | None = None,
+) -> dict[str, object]:
+    """Queue a dual-control break-glass request and alert independent Super-Admins."""
     session = validate_session_token(
         _extract_session_token(request),
         allow_locked=True,
@@ -339,6 +343,7 @@ async def request_recovery_breakglass(request: Request) -> dict[str, object]:
     )
     return await request_breakglass_recovery(
         session,
+        reason=payload.reason if payload else None,
         client_ip=_extract_client_ip(request),
         user_agent=_extract_user_agent(request),
     )

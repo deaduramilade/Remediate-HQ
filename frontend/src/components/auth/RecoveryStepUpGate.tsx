@@ -32,6 +32,7 @@ export function RecoveryStepUpGate({
   onSignOut,
 }: RecoveryStepUpGateProps) {
   const [recoveryCode, setRecoveryCode] = useState("");
+  const [breakglassReason, setBreakglassReason] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [verifying, setVerifying] = useState(false);
@@ -83,8 +84,9 @@ export function RecoveryStepUpGate({
     setErrorMessage(null);
     setBreakglassNotice(null);
     try {
-      const res = await requestRecoveryBreakglass();
+      const res = await requestRecoveryBreakglass(breakglassReason);
       setBreakglassNotice(res.message);
+      setBreakglassReason("");
     } catch (err) {
       setErrorMessage(
         err instanceof AuthApiError
@@ -212,6 +214,14 @@ export function RecoveryStepUpGate({
         <p className="text-[11px] text-slate-600 dark:text-slate-400">
           Lost both your Passkey device <strong>and</strong> your offline recovery codes?
         </p>
+        <input
+          type="text"
+          maxLength={240}
+          value={breakglassReason}
+          onChange={(e) => setBreakglassReason(e.target.value)}
+          placeholder="Optional note for Super-Admin (e.g., replaced laptop / lost phone)"
+          className="mt-2 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-1.5 text-xs text-slate-900 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+        />
         <button
           type="button"
           onClick={handleRequestBreakglass}

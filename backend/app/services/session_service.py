@@ -178,6 +178,24 @@ PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
 PAYBRIDGE_SEED_EMAILS: frozenset[str] = frozenset(acct[0] for acct in PAYBRIDGE_SEED_ACCOUNTS)
 
 
+@dataclass
+class _MemoryBreakGlassRequest:
+    id: UUID
+    user_id: UUID
+    user_email: str
+    user_name: str
+    user_role: str
+    reason: str | None
+    client_ip: str | None
+    device_label: str | None
+    status: str
+    decided_by_id: UUID | None
+    decided_by_email: str | None
+    decision_note: str | None
+    created_at: datetime
+    decided_at: datetime | None
+
+
 class _InMemoryAuthStore:
     """Thread-safe development fallback store when PostgreSQL is not provisioned locally."""
 
@@ -192,6 +210,7 @@ class _InMemoryAuthStore:
         self.pending_full_names: dict[str, str] = {}
         self.audit_events: list[dict[str, str]] = []
         self.recovery_codes_by_user: dict[UUID, list[_MemoryRecoveryCode]] = {}
+        self.break_glass_requests: list[_MemoryBreakGlassRequest] = []
         self._seed_paybridge_accounts_locked()
 
     def _seed_paybridge_accounts_locked(self) -> None:
@@ -221,6 +240,7 @@ class _InMemoryAuthStore:
             self.pending_full_names.clear()
             self.audit_events.clear()
             self.recovery_codes_by_user.clear()
+            self.break_glass_requests.clear()
             self._seed_paybridge_accounts_locked()
 
 

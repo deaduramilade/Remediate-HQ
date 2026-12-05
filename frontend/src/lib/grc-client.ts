@@ -10,6 +10,7 @@ import type {
   AdminRoomOverviewResponse,
   AttachmentDownloadResponse,
   AuditLogRead,
+  BreakglassRequestRead,
   BreakglassVoucherResponse,
   CompromiseMonitoringOverviewResponse,
   CompromiseUnlockResponse,
@@ -465,10 +466,23 @@ export function fetchCompromiseMonitoring(): Promise<CompromiseMonitoringOvervie
   );
 }
 
-export function issueSuperAdminBreakglass(userId: string): Promise<BreakglassVoucherResponse> {
+export function issueSuperAdminBreakglass(
+  userId: string,
+  sendEmail = true
+): Promise<BreakglassVoucherResponse> {
   return requestJson<BreakglassVoucherResponse>(
-    `/api/grc/super-admin/users/${userId}/recovery-breakglass`,
+    `/api/grc/super-admin/users/${encodeURIComponent(userId)}/recovery-breakglass?send_email=${sendEmail ? "true" : "false"}`,
     { method: "POST" }
+  );
+}
+
+export function decideBreakglassRequest(
+  requestId: string,
+  payload: { decision: "APPROVE" | "REJECT"; send_email?: boolean; decision_note?: string }
+): Promise<BreakglassVoucherResponse | BreakglassRequestRead> {
+  return requestJson<BreakglassVoucherResponse | BreakglassRequestRead>(
+    `/api/grc/super-admin/breakglass-requests/${encodeURIComponent(requestId)}/decide`,
+    { method: "POST", body: JSON.stringify(payload) }
   );
 }
 
