@@ -1194,3 +1194,41 @@ class DpoAssignmentRequest(BaseModel):
     """Super-Admin toggle to designate or remove a user as Data Protection Officer (DPO)."""
 
     is_dpo: bool
+
+
+RoleUpgradeStatus = Literal["PENDING", "APPROVED", "DECLINED"]
+
+
+class RoleUpgradeRequestCreate(BaseModel):
+    """Self-service request to upgrade account role."""
+
+    requested_role: Literal[
+        "CONTROL_OWNER", "EVIDENCE_REVIEWER", "READ_ONLY_AUDITOR", "ADMIN", "SUPER_ADMIN"
+    ]
+    justification: str = Field(..., min_length=8, max_length=600)
+
+
+class RoleUpgradeDecisionRequest(BaseModel):
+    """Admin or Super-Admin approval/decline decision for a role upgrade request."""
+
+    decision: Literal["APPROVE", "DECLINE"]
+    decision_note: str | None = Field(default=None, max_length=500)
+
+
+class RoleUpgradeRequestRead(BaseModel):
+    """Serialized role upgrade request entry."""
+
+    id: UUID
+    user_id: UUID
+    user_name: str
+    user_email: str
+    current_role: UserRole
+    requested_role: UserRole
+    justification: str
+    status: RoleUpgradeStatus
+    decided_by_id: UUID | None = None
+    decided_by_name: str | None = None
+    decision_note: str | None = None
+    created_at: datetime
+    decided_at: datetime | None = None
+    can_decide: bool = False

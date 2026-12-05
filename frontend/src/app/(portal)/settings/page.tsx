@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { PrivacyDataRightsPanel } from "@/components/settings/PrivacyDataRightsPanel";
+import { RoleUpgradeRequestCard } from "@/components/settings/RoleUpgradeRequestCard";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
@@ -1182,6 +1183,9 @@ export default function SettingsPage() {
           )}
         </section>
       )}
+
+      {/* Self-Service GRC Role Upgrade Request (hidden for Super-Admin) */}
+      <RoleUpgradeRequestCard session={session} />
 
       {/* NDPA 2023 & GDPR: Signed Agreement Receipt, DSAR Export & Account Erasure */}
       <PrivacyDataRightsPanel session={session} />

@@ -280,5 +280,19 @@ CREATE TABLE IF NOT EXISTS dsar_requests (
   last_reminder_at TIMESTAMPTZ
 );
 
+-- 17. SELF-SERVICE ROLE UPGRADE / GRC ACCESS REQUESTS
+CREATE TABLE IF NOT EXISTS role_upgrade_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  current_role VARCHAR(40) NOT NULL,
+  requested_role VARCHAR(40) NOT NULL,
+  justification TEXT NOT NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+  decided_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  decision_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  decided_at TIMESTAMPTZ
+);
+
 -- In production migrations, enforce immutability for the application DB role:
 -- REVOKE UPDATE, DELETE ON audit_logs FROM app_user;

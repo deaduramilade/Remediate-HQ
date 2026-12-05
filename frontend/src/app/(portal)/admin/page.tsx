@@ -13,6 +13,7 @@ import {
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { DsarQueueCard } from "@/components/admin/DsarQueueCard";
+import { RoleUpgradeQueueCard } from "@/components/admin/RoleUpgradeQueueCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -430,6 +431,8 @@ export default function AdminPage() {
             </table>
           </section>
         </div>
+
+        <RoleUpgradeQueueCard />
 
         <DsarQueueCard />
 

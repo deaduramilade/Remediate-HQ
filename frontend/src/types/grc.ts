@@ -711,3 +711,22 @@ export interface AdminDsarQueueResponse {
   requests: DsarRequestRead[];
   dpo_users: UserSummary[];
 }
+
+export type RoleUpgradeStatus = "PENDING" | "APPROVED" | "DECLINED";
+
+export interface RoleUpgradeRequestRead {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  current_role: UserRole;
+  requested_role: UserRole;
+  justification: string;
+  status: RoleUpgradeStatus;
+  decided_by_id?: string | null;
+  decided_by_name?: string | null;
+  decision_note?: string | null;
+  created_at: string;
+  decided_at?: string | null;
+  can_decide: boolean;
+}

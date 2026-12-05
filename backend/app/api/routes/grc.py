@@ -56,12 +56,15 @@ from app.schemas.grc import (
     OwnerOverrideRequest,
     PrivacyConsentReceiptRead,
     PrivacyConsentSignRequest,
+    RoleUpgradeDecisionRequest,
+    RoleUpgradeRequestCreate,
+    RoleUpgradeRequestRead,
     SessionInfoResponse,
     SuperAdminRoleUpdateRequest,
     UserPrivacyOverviewResponse,
     UserSummary,
 )
-from app.services import grc_service, privacy_service
+from app.services import grc_service, privacy_service, role_request_service
 from app.services.admin_room_service import (
     get_admin_room_overview,
     post_admin_room_message,
@@ -720,3 +723,38 @@ async def toggle_user_dpo_designation(
 ) -> UserSummary:
     """Super-Admin assigns or revokes Data Protection Officer (DPO) approval authority."""
     return await privacy_service.set_user_dpo_status(session, user_id, payload.is_dpo)
+
+
+@router.get("/access-requests/mine", response_model=list[RoleUpgradeRequestRead])
+def read_my_access_requests(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> list[RoleUpgradeRequestRead]:
+    """List role upgrade requests submitted by caller."""
+    return role_request_service.list_my_role_requests(session)
+
+
+@router.post("/access-requests", response_model=RoleUpgradeRequestRead, status_code=201)
+async def submit_access_upgrade_request(
+    payload: RoleUpgradeRequestCreate,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> RoleUpgradeRequestRead:
+    """Submit a self-service GRC role upgrade request."""
+    return await role_request_service.create_role_upgrade_request(session, payload)
+
+
+@router.get("/admin/access-requests", response_model=list[RoleUpgradeRequestRead])
+def read_admin_access_requests(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> list[RoleUpgradeRequestRead]:
+    """List all role upgrade requests with per-row decision permissions."""
+    return role_request_service.list_admin_role_requests(session)
+
+
+@router.post("/admin/access-requests/{request_id}/decide", response_model=RoleUpgradeRequestRead)
+async def decide_admin_access_request(
+    request_id: UUID,
+    payload: RoleUpgradeDecisionRequest,
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> RoleUpgradeRequestRead:
+    """Approve (promotes + revokes old sessions) or decline a pending role upgrade request."""
+    return await role_request_service.decide_role_upgrade_request(session, request_id, payload)

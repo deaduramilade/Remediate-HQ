@@ -28,6 +28,7 @@ import type {
   MessagesOverviewResponse,
   PrivacyConsentReceiptRead,
   RoleElevationResult,
+  RoleUpgradeRequestRead,
   SubmissionType,
   TestExecutionResult,
   UserPrivacyOverviewResponse,
@@ -616,5 +617,33 @@ export function toggleUserDpoDesignation(
   return requestJson<UserSummary>(`/api/grc/super-admin/users/${userId}/dpo`, {
     method: "PATCH",
     body: JSON.stringify({ is_dpo: isDpo }),
+  });
+}
+
+export function fetchMyRoleRequests(): Promise<RoleUpgradeRequestRead[]> {
+  return requestJson<RoleUpgradeRequestRead[]>("/api/grc/access-requests/mine");
+}
+
+export function submitRoleUpgradeRequest(payload: {
+  requested_role: Exclude<UserRole, "USER">;
+  justification: string;
+}): Promise<RoleUpgradeRequestRead> {
+  return requestJson<RoleUpgradeRequestRead>("/api/grc/access-requests", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAdminRoleRequests(): Promise<RoleUpgradeRequestRead[]> {
+  return requestJson<RoleUpgradeRequestRead[]>("/api/grc/admin/access-requests");
+}
+
+export function decideRoleUpgradeRequest(
+  requestId: string,
+  payload: { decision: "APPROVE" | "DECLINE"; decision_note?: string }
+): Promise<RoleUpgradeRequestRead> {
+  return requestJson<RoleUpgradeRequestRead>(`/api/grc/admin/access-requests/${requestId}/decide`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }

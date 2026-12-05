@@ -16,6 +16,7 @@ import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { ContactAliasesCard } from "@/components/admin/ContactAliasesCard";
 import { DsarQueueCard } from "@/components/admin/DsarQueueCard";
+import { RoleUpgradeQueueCard } from "@/components/admin/RoleUpgradeQueueCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
@@ -513,6 +514,9 @@ export default function SuperAdminPage() {
               </tbody>
             </table>
           </section>
+
+          {/* Role Upgrade & Access Provisioning Queue */}
+          <RoleUpgradeQueueCard />
 
           {/* Data Privacy & DSAR Release Queue (Super-Admin + DPO) */}
           <DsarQueueCard />
