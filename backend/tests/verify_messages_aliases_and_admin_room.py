@@ -39,7 +39,9 @@ async def run_all() -> None:
     # Capture outbound transactional emails in-memory to verify alias email uniformity
     sent_emails: list[tuple[list[str], str]] = []
 
-    async def _spy_send_email(recipients: list[str], subject: str, body: str, settings=None):
+    async def _spy_send_email(
+        recipients: list[str], subject: str, body: str, settings=None, attachments=None
+    ):
         sent_emails.append((list(recipients), subject))
         return "sent_spy"
 

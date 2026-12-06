@@ -307,7 +307,7 @@ def sign_privacy_agreement(
 
 def generate_privacy_consent_receipt_pdf(caller: SessionInfoResponse) -> tuple[str, bytes]:
     """Build a formatted, printable %PDF-1.4 receipt for the caller's latest signed privacy agreement."""
-    from app.services.grc_service import _build_simple_pdf
+    from app.services.common import build_simple_pdf as _build_simple_pdf
 
     overview = get_user_privacy_overview(caller)
     receipt = overview.latest_consent

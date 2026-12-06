@@ -26,6 +26,7 @@ from app.schemas.grc import (
     RecoveryCodesGeneratedResponse,
     SessionInfoResponse,
 )
+from app.services.common import sanitize_plain_text as _sanitize_note
 from app.services.session_service import (
     RECOVERY_MAX_FAILED_ATTEMPTS,
     WAT_TZ,
@@ -477,13 +478,6 @@ async def verify_recovery_step_up(
         )
 
     return validate_session_token(raw_token, allow_locked=True, allow_unverified_recovery=False)
-
-
-def _sanitize_note(raw: str | None, max_len: int = 240) -> str | None:
-    if not raw:
-        return None
-    cleaned = "".join(ch for ch in raw.strip() if ch.isprintable() and ch not in "<>{}")
-    return cleaned[:max_len] or None
 
 
 def _serialize_breakglass_request(rec: BreakGlassRequest | _MemoryBreakGlassRequest) -> BreakglassRequestRead:
