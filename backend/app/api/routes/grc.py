@@ -58,6 +58,8 @@ from app.schemas.grc import (
     OwnerOverrideRequest,
     PrivacyConsentReceiptRead,
     PrivacyConsentSignRequest,
+    ReportEmailRequest,
+    ReportEmailResponse,
     RoleUpgradeDecisionRequest,
     RoleUpgradeRequestCreate,
     RoleUpgradeRequestRead,
@@ -331,6 +333,15 @@ def export_report(
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.post("/reports/email", response_model=ReportEmailResponse)
+async def email_report(
+    payload: ReportEmailRequest,
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> ReportEmailResponse:
+    """Email a live-filtered CSV or PDF compliance report as an attachment (RBAC, anti-relay & rate-limited)."""
+    return await grc_service.email_compliance_report(payload, session)
 
 
 @router.get(

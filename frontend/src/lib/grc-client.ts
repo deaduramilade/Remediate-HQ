@@ -733,3 +733,24 @@ export function decideRoleUpgradeRequest(
 export function fetchNotifications(limit = 30): Promise<NotificationEventRead[]> {
   return requestJson<NotificationEventRead[]>(`/api/grc/notifications?limit=${limit}`);
 }
+
+export function emailComplianceReport(payload: {
+  type: "evidence_index" | "assurance_report";
+  format: "csv" | "pdf";
+  owner_id?: string;
+  assessment_period?: string;
+  status?: string;
+  recipient_email?: string;
+  note?: string;
+}): Promise<{
+  filename: string;
+  format: "csv" | "pdf";
+  recipient_email: string;
+  delivery_status: string;
+  message: string;
+}> {
+  return requestJson("/api/grc/reports/email", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

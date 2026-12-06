@@ -50,6 +50,7 @@ Sessions are tracked server-side in `user_sessions` (SHA-256 token hash + `verif
 * **External Link & CSV Export Safety:**
   * Evidence links enforce `https://` protocol validation (`400` on `javascript:`, `data:`, `http://`).
   * CSV exports neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r` — CWE-1236).
+  * `POST /api/grc/reports/email` blocks standard `USER` accounts (`403`), restricts non-admin GRC roles to emailing their own verified address (`403`), blocks unregistered external addresses (`400` anti-relay), enforces `5/15m` rate limiting (`429`), sanitizes optional notes, and logs `REPORT_EMAILED`.
 * **Self-Service Account Updates, Personal Sessions & Admin Telemetry Isolation:**
   * `PATCH /api/auth/me` uses Pydantic `extra="forbid"` so `role`, `email`, and `is_active` cannot be injected; display names (`full_name`) strip non-printable control characters and reject `<`, `>`, `{`, `}`.
   * `DELETE /api/auth/sessions/{session_id}` strictly enforces `target.user_id == caller.user.id` (`403 Forbidden` on cross-user session IDs).

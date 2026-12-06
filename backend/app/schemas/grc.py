@@ -1266,3 +1266,25 @@ class RoleUpgradeRequestRead(BaseModel):
     created_at: datetime
     decided_at: datetime | None = None
     can_decide: bool = False
+
+
+class ReportEmailRequest(BaseModel):
+    """Request to email a live-filtered CSV or PDF compliance report as an attachment."""
+
+    type: Literal["evidence_index", "assurance_report"] = "assurance_report"
+    format: Literal["csv", "pdf"] = "pdf"
+    owner_id: UUID | None = None
+    assessment_period: str | None = Field(default=None, max_length=64)
+    status: str | None = Field(default=None, max_length=40)
+    recipient_email: str | None = Field(default=None, max_length=255)
+    note: str | None = Field(default=None, max_length=240)
+
+
+class ReportEmailResponse(BaseModel):
+    """Confirmation of emailed compliance report attachment."""
+
+    filename: str
+    format: Literal["csv", "pdf"]
+    recipient_email: str
+    delivery_status: str
+    message: str
