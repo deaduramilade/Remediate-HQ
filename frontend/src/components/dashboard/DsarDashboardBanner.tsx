@@ -17,6 +17,7 @@ import {
   fetchAdminDsarQueue,
   fetchUserPrivacyOverview,
   GrcApiError,
+  triggerBlobDownload,
 } from "@/lib/grc-client";
 import type {
   AdminDsarQueueResponse,
@@ -76,14 +77,7 @@ export function DsarDashboardBanner({ session }: DsarDashboardBannerProps) {
     setNotice(null);
     try {
       const { blob, filename } = await downloadDsarDataExport(req.id);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, filename);
       setNotice(
         `Downloaded ${filename}. Daily collection reminders have been stopped automatically.`
       );

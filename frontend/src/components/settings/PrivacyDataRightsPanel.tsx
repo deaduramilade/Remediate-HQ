@@ -19,6 +19,7 @@ import {
   fetchUserPrivacyOverview,
   GrcApiError,
   requestDsarDataExport,
+  triggerBlobDownload,
 } from "@/lib/grc-client";
 import type { SessionInfoResponse, UserPrivacyOverviewResponse } from "@/types/grc";
 
@@ -26,21 +27,10 @@ interface PrivacyDataRightsPanelProps {
   session: SessionInfoResponse;
 }
 
-function triggerBlobDownload(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
 function triggerJsonDownload(filename: string, payload: unknown) {
   triggerBlobDownload(
-    filename,
-    new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" })
+    new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+    filename
   );
 }
 
@@ -103,7 +93,7 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
     setNotice(null);
     try {
       const { blob, filename } = await downloadDsarDataExport(requestId);
-      triggerBlobDownload(filename, blob);
+      triggerBlobDownload(blob, filename);
       setNotice(
         `Downloaded ${filename}. Daily collection reminders have been stopped automatically.`
       );
@@ -122,7 +112,7 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
     setNotice(null);
     try {
       const { blob, filename } = await downloadPrivacyConsentReceiptPdf();
-      triggerBlobDownload(filename, blob);
+      triggerBlobDownload(blob, filename);
       setNotice(`Downloaded formatted PDF privacy receipt (${filename}).`);
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Failed to download PDF receipt.");

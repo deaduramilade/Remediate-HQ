@@ -216,17 +216,32 @@ export function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-export async function downloadEvidenceAttachmentBytes(
-  evidenceId: string,
-  versionNumber: number,
-  fallbackFilename?: string
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(objectUrl);
+}
+
+async function requestBlob(
+  path: string,
+  fallbackFilename: string,
+  errorLabel: string
 ): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/grc/evidence/${encodeURIComponent(evidenceId)}/versions/${versionNumber}/artifact`,
-    { method: "GET", credentials: "include" }
-  );
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: "GET",
+    credentials: "include",
+  });
   if (!response.ok) {
-    let message = `Attachment download failed (HTTP ${response.status}).`;
+    if (typeof window !== "undefined") {
+      if (response.status === 423) window.dispatchEvent(new CustomEvent("rhq:session-locked"));
+      else if (response.status === 401) window.dispatchEvent(new CustomEvent("rhq:session-expired"));
+    }
+    let message = `${errorLabel} (HTTP ${response.status}).`;
     try {
       const data = (await response.json()) as { detail?: string };
       if (typeof data.detail === "string" && data.detail.trim()) message = data.detail;
@@ -237,8 +252,20 @@ export async function downloadEvidenceAttachmentBytes(
   }
   const disposition = response.headers.get("content-disposition") || "";
   const match = disposition.match(/filename="([^"]+)"/i);
-  const filename = match?.[1] || fallbackFilename || `${evidenceId}-v${versionNumber}`;
+  const filename = match?.[1] || fallbackFilename;
   return { blob: await response.blob(), filename };
+}
+
+export function downloadEvidenceAttachmentBytes(
+  evidenceId: string,
+  versionNumber: number,
+  fallbackFilename?: string
+): Promise<{ blob: Blob; filename: string }> {
+  return requestBlob(
+    `/api/grc/evidence/${encodeURIComponent(evidenceId)}/versions/${versionNumber}/artifact`,
+    fallbackFilename || `${evidenceId}-v${versionNumber}`,
+    "Attachment download failed"
+  );
 }
 
 export function submitEvidenceReview(
@@ -364,36 +391,12 @@ export async function downloadComplianceReport(params: {
   if (params.assessment_period) query.set("assessment_period", params.assessment_period);
   if (params.status) query.set("status", params.status);
 
-  const response = await fetch(`${getApiBaseUrl()}/api/grc/reports/export?${query.toString()}`, {
-    method: "GET",
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    if (typeof window !== "undefined") {
-      if (response.status === 423) {
-        window.dispatchEvent(new CustomEvent("rhq:session-locked"));
-      } else if (response.status === 401) {
-        window.dispatchEvent(new CustomEvent("rhq:session-expired"));
-      }
-    }
-    throw new GrcApiError(`Report export failed (HTTP ${response.status}).`, response.status);
-  }
-
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") || "";
-  const match = disposition.match(/filename="([^"]+)"/);
-  const filename = match?.[1] || `remediatehq_${params.type}.${params.format}`;
-
-  const objectUrl = window.URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.URL.revokeObjectURL(objectUrl);
-
+  const { blob, filename } = await requestBlob(
+    `/api/grc/reports/export?${query.toString()}`,
+    `remediatehq_${params.type}.${params.format}`,
+    "Report export failed"
+  );
+  triggerBlobDownload(blob, filename);
   return { filename };
 }
 
@@ -605,57 +608,25 @@ export function requestDsarDataExport(payload: {
   });
 }
 
-export async function downloadDsarDataExport(
+export function downloadDsarDataExport(
   requestId: string
 ): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/grc/privacy/dsar/${requestId}/download`,
-    {
-      method: "GET",
-      credentials: "include",
-    }
+  return requestBlob(
+    `/api/grc/privacy/dsar/${encodeURIComponent(requestId)}/download`,
+    `remediatehq-data-export-${requestId.slice(0, 8)}.zip`,
+    "DSAR download failed"
   );
-  if (!response.ok) {
-    let message = `DSAR download failed (HTTP ${response.status}).`;
-    try {
-      const data = (await response.json()) as { detail?: string };
-      if (typeof data.detail === "string" && data.detail.trim()) {
-        message = data.detail;
-      }
-    } catch {
-      // Keep fallback message
-    }
-    throw new GrcApiError(message, response.status);
-  }
-  const disposition = response.headers.get("content-disposition") || "";
-  const match = disposition.match(/filename="([^"]+)"/i);
-  const filename = match?.[1] || `remediatehq-data-export-${requestId.slice(0, 8)}.zip`;
-  const blob = await response.blob();
-  return { blob, filename };
 }
 
-export async function downloadPrivacyConsentReceiptPdf(): Promise<{
+export function downloadPrivacyConsentReceiptPdf(): Promise<{
   blob: Blob;
   filename: string;
 }> {
-  const response = await fetch(`${getApiBaseUrl()}/api/grc/privacy/consent/receipt.pdf`, {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    let message = `Receipt download failed (HTTP ${response.status}).`;
-    try {
-      const data = (await response.json()) as { detail?: string };
-      if (typeof data.detail === "string" && data.detail.trim()) message = data.detail;
-    } catch {
-      // Keep fallback message
-    }
-    throw new GrcApiError(message, response.status);
-  }
-  const disposition = response.headers.get("content-disposition") || "";
-  const match = disposition.match(/filename="([^"]+)"/i);
-  const filename = match?.[1] || "remediatehq-privacy-receipt.pdf";
-  return { blob: await response.blob(), filename };
+  return requestBlob(
+    "/api/grc/privacy/consent/receipt.pdf",
+    "remediatehq-privacy-receipt.pdf",
+    "Receipt download failed"
+  );
 }
 
 export function deletePersonalData(payload: {

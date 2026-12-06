@@ -28,6 +28,7 @@ import {
   GrcApiError,
   readFileAsBase64,
   submitMultimodalIntake,
+  triggerBlobDownload,
 } from "@/lib/grc-client";
 import type { ControlDomain, EvidenceItemRead, SubmissionType } from "@/types/grc";
 
@@ -94,14 +95,7 @@ export default function CasesPage() {
         versionNumber,
         fallbackFilename
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, filename);
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Unable to download attachment.");
     } finally {
