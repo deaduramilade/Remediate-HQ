@@ -15,6 +15,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   downloadComplianceReport,
@@ -284,19 +285,8 @@ export default function ReportsPage() {
         </div>
       </section>
 
-      {feedback && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <AlertBanner variant="success" message={feedback} />
+      <AlertBanner variant="error" message={error} />
 
       {/* Report Type Tabs */}
       <div className="grid w-full grid-cols-1 gap-1 rounded-xl border border-[#E5E7EB] bg-white p-1 sm:inline-flex sm:w-auto dark:border-slate-800 dark:bg-obsidian-900">

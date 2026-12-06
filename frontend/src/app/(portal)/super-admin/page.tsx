@@ -24,6 +24,7 @@ import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLog
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { PresenceCards } from "@/components/ui/presence-cards";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   decideBreakglassRequest,
@@ -256,19 +257,8 @@ export default function SuperAdminPage() {
         </p>
       </div>
 
-      {feedback && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <AlertBanner variant="success" message={feedback} />
+      <AlertBanner variant="error" message={error} />
 
       {loading ? (
         <div className="flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white p-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-obsidian-900">

@@ -24,8 +24,10 @@ import {
   VolumeX,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { ActiveSessionsPanel } from "@/components/settings/ActiveSessionsPanel";
 import { PrivacyDataRightsPanel } from "@/components/settings/PrivacyDataRightsPanel";
 import { RoleUpgradeRequestCard } from "@/components/settings/RoleUpgradeRequestCard";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import {
@@ -480,19 +482,8 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {feedback && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <AlertBanner variant="success" message={feedback} />
+      <AlertBanner variant="error" message={error} />
 
       {/* TAB 1: Account Settings & Private Admin Work-Time Profile */}
       {activeTab === "account" && (
@@ -1058,130 +1049,14 @@ export default function SettingsPage() {
 
       {/* TAB 3: Personal Login Sessions Tracker */}
       {activeTab === "sessions" && (
-        <section className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white dark:border-slate-800 dark:bg-obsidian-900">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <Laptop className="h-4 w-4 text-emerald-500" />
-                Your Login Sessions ({sessions.length} Total)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Strict non-sliding limits ({session.lock_policy_minutes}m Turnstile check ·{" "}
-                {session.ttl_policy_hours}h max cap).
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadSessions()}
-              disabled={sessionsLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-850 dark:text-slate-200"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${sessionsLoading ? "animate-spin" : ""}`}
-              />
-              Refresh
-            </button>
-          </div>
-
-          {sessionsLoading ? (
-            <div className="flex items-center gap-2 p-6 text-xs text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
-              Loading your login sessions...
-            </div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E5E7EB] bg-[#FAFAFA] font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:bg-obsidian-950">
-                <tr>
-                  <th className="px-3 py-3 sm:px-5">Device &amp; Route</th>
-                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Created / Expires</th>
-                  <th className="hidden px-3 py-3 md:table-cell sm:px-5">Lock Window</th>
-                  <th className="px-3 py-3 sm:px-5">Status</th>
-                  <th className="px-3 py-3 sm:px-5">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB] dark:divide-slate-800">
-                {sessions.map((item) => (
-                  <tr key={item.session_id}>
-                    <td className="px-3 py-3 sm:px-5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          {item.device_summary}
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-500">
-                          ({item.auth_provider})
-                        </span>
-                        {item.is_current && (
-                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            CURRENT
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        Route: {item.current_route || "/dashboard"}
-                        {item.client_ip ? ` · IP: ${item.client_ip}` : ""}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-slate-500 md:hidden dark:text-slate-400">
-                        Started {new Date(item.created_at).toLocaleString()} · Left{" "}
-                        {formatShortRemaining(item.remaining_seconds)}
-                      </p>
-                    </td>
-                    <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">
-                      <div className="text-slate-800 dark:text-slate-200">
-                        {new Date(item.created_at).toLocaleString()}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {item.is_revoked
-                          ? "Ended"
-                          : `Ends in ${formatShortRemaining(item.remaining_seconds)} (${item.ttl_policy_hours}h max)`}
-                      </div>
-                    </td>
-                    <td className="hidden px-3 py-3 font-mono md:table-cell sm:px-5">
-                      {item.is_revoked
-                        ? "—"
-                        : item.is_locked
-                          ? "Locked (Turnstile)"
-                          : `${Math.floor(item.lock_remaining_seconds / 60)}m / ${item.lock_policy_minutes}m`}
-                    </td>
-                    <td className="px-3 py-3 sm:px-5">
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                          item.is_revoked
-                            ? "border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
-                            : item.is_locked
-                              ? "border-amber-500/30 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
-                              : "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-                        }`}
-                      >
-                        {item.is_revoked
-                          ? "Revoked / Expired"
-                          : item.is_locked
-                            ? "Locked"
-                            : "Active"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 sm:px-5">
-                      {!item.is_revoked && (
-                        <button
-                          type="button"
-                          disabled={revokingId === item.session_id}
-                          onClick={() => void handleRevokeSession(item)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-500/10 dark:text-rose-300"
-                        >
-                          {revokingId === item.session_id ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <PowerOff className="h-3 w-3" />
-                          )}
-                          {item.is_current ? "Sign Out" : "Revoke"}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+        <ActiveSessionsPanel
+          session={session}
+          sessions={sessions}
+          loading={sessionsLoading}
+          revokingId={revokingId}
+          onRefresh={() => void loadSessions()}
+          onRevoke={(item) => void handleRevokeSession(item)}
+        />
       )}
 
       {/* Self-Service GRC Role Upgrade Request (hidden for Super-Admin) */}
