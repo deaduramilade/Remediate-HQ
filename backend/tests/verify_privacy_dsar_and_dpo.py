@@ -107,6 +107,13 @@ async def run_all() -> None:
     except HTTPException as exc:
         assert exc.status_code == 403
 
+    # Unsigned user gets 404 when requesting PDF privacy receipt
+    try:
+        privacy_service.generate_privacy_consent_receipt_pdf(user_sess)
+        raise AssertionError("Expected 404 for unsigned PDF receipt")
+    except HTTPException as exc:
+        assert exc.status_code == 404
+
     receipt = privacy_service.sign_privacy_agreement(
         user_sess,
         PrivacyConsentSignRequest(
@@ -121,7 +128,18 @@ async def run_all() -> None:
     assert receipt.agreement_version == "v1.0"
     user_sess = validate_session_token(user_token)
     assert user_sess.user.requires_privacy_consent is False
-    print("PASS [1/6]: Mandatory Data Use & Privacy Agreement v1.0 gates uploads and unlocks after signature")
+
+    # Signed user downloads valid formatted %PDF-1.4 receipt; other unsigned user still gets 404
+    pdf_name, pdf_bytes = privacy_service.generate_privacy_consent_receipt_pdf(user_sess)
+    assert pdf_name == "remediatehq-privacy-receipt-v1.0.pdf"
+    assert pdf_bytes.startswith(b"%PDF-1.4") and b"%%EOF" in pdf_bytes
+    assert b"Jane Privacy User" in pdf_bytes and b"SHA256:" in pdf_bytes and b"ACCEPTED" in pdf_bytes
+    try:
+        privacy_service.generate_privacy_consent_receipt_pdf(ro_sess)
+        raise AssertionError("Expected 404 for unrelated unsigned admin requesting PDF receipt")
+    except HTTPException as exc:
+        assert exc.status_code == 404
+    print("PASS [1/6]: Mandatory Data Use & Privacy Agreement v1.0 gates uploads, unlocks, and exports formatted PDF receipt")
 
     # 2. Super-Admin designates DPO -> DPO receives authority + notification
     updated_dpo = await privacy_service.set_user_dpo_status(sa_sess, dpo_user.id, True)

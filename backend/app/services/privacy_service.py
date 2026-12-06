@@ -305,6 +305,67 @@ def sign_privacy_agreement(
     return _serialize_consent(mem_row)
 
 
+def generate_privacy_consent_receipt_pdf(caller: SessionInfoResponse) -> tuple[str, bytes]:
+    """Build a formatted, printable %PDF-1.4 receipt for the caller's latest signed privacy agreement."""
+    from app.services.grc_service import _build_simple_pdf
+
+    overview = get_user_privacy_overview(caller)
+    receipt = overview.latest_consent
+    if receipt is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No signed Data Use & Privacy Agreement receipt found for your account.",
+        )
+
+    signed_utc = _ensure_utc(receipt.signed_at)
+    signed_wat = signed_utc.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M:%S WAT")
+    signed_iso = signed_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
+    fingerprint_raw = (
+        f"{receipt.id}|{receipt.user_id}|{receipt.agreement_version}|"
+        f"{receipt.signed_name}|{signed_utc.isoformat()}"
+    )
+    digest = hashlib.sha256(fingerprint_raw.encode("utf-8")).hexdigest()[:32].upper()
+
+    lines = [
+        "REMEDIATEHQ - SIGNED DATA USE & PRIVACY AGREEMENT RECEIPT",
+        "========================================================================",
+        f"Receipt ID:        {receipt.id}",
+        f"Agreement Version: {receipt.agreement_version} (NDPA 2023 & GDPR Baseline)",
+        f"Receipt Digest:    SHA256:{digest}",
+        "",
+        "SIGNATORY DETAILS",
+        "------------------------------------------------------------------------",
+        f"Signed Full Name:  {receipt.signed_name}",
+        f"Account Email:     {caller.user.email}",
+        f"Assigned Role:     {caller.user.role}",
+        f"Signed At (WAT):   {signed_wat}",
+        f"Signed At (UTC):   {signed_iso}",
+        "",
+        "RECORDED ACKNOWLEDGEMENTS",
+        "------------------------------------------------------------------------",
+        f"[{'ACCEPTED' if receipt.accepted_data_processing else 'MISSING'}] 1. Data Processing & Compliance Assurance Storage",
+        "    Authorized processing of submitted compliance cases, evidence files,",
+        "    and audit telemetry for governance operations on RemediateHQ.",
+        "",
+        f"[{'ACCEPTED' if receipt.accepted_confidentiality else 'MISSING'}] 2. Confidentiality & Authorized Data Upload",
+        "    Confirmed right to upload submitted artifacts without exposing",
+        "    unauthorized third-party secrets or unconsented sensitive PII.",
+        "",
+        f"[{'ACCEPTED' if receipt.accepted_data_rights else 'MISSING'}] 3. NDPA 2023 & GDPR Data Subject Rights",
+        "    Acknowledged 7-day Super-Admin/DPO-approved DSAR .zip data export,",
+        "    verified personal data erasure, and pseudonymized account deletion.",
+        "",
+        "GOVERNANCE NOTICE",
+        "------------------------------------------------------------------------",
+        "RemediateHQ supports evidence tracking and compliance readiness; it does",
+        "not confer formal regulatory certification. Immutable audit logs retain",
+        "pseudonymized accountability records per NDPA 2023 & GDPR Art. 17(3)(b).",
+    ]
+    pdf_bytes = _build_simple_pdf(lines)
+    safe_ver = "".join(ch for ch in receipt.agreement_version if ch.isalnum() or ch in ".-_") or "v1"
+    return f"remediatehq-privacy-receipt-{safe_ver}.pdf", pdf_bytes
+
+
 def get_user_privacy_overview(caller: SessionInfoResponse) -> UserPrivacyOverviewResponse:
     """Return caller's signed privacy consent receipt and DSAR export history."""
     settings = get_settings()

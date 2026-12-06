@@ -15,6 +15,7 @@ import {
   deleteMyAccount,
   deletePersonalData,
   downloadDsarDataExport,
+  downloadPrivacyConsentReceiptPdf,
   fetchUserPrivacyOverview,
   GrcApiError,
   requestDsarDataExport,
@@ -25,10 +26,7 @@ interface PrivacyDataRightsPanelProps {
   session: SessionInfoResponse;
 }
 
-function triggerJsonDownload(filename: string, payload: unknown) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: "application/json",
-  });
+function triggerBlobDownload(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -37,6 +35,13 @@ function triggerJsonDownload(filename: string, payload: unknown) {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+function triggerJsonDownload(filename: string, payload: unknown) {
+  triggerBlobDownload(
+    filename,
+    new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" })
+  );
 }
 
 export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps) {
@@ -98,20 +103,29 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
     setNotice(null);
     try {
       const { blob, filename } = await downloadDsarDataExport(requestId);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(filename, blob);
       setNotice(
         `Downloaded ${filename}. Daily collection reminders have been stopped automatically.`
       );
       await loadOverview();
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Failed to download data package.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDownloadPdfReceipt() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { blob, filename } = await downloadPrivacyConsentReceiptPdf();
+      triggerBlobDownload(filename, blob);
+      setNotice(`Downloaded formatted PDF privacy receipt (${filename}).`);
+    } catch (err) {
+      setError(err instanceof GrcApiError ? err.message : "Failed to download PDF receipt.");
     } finally {
       setBusy(false);
     }
@@ -211,19 +225,30 @@ export function PrivacyDataRightsPanel({ session }: PrivacyDataRightsPanelProps)
                       {new Date(overview.latest_consent.signed_at).toLocaleString()}
                     </span>
                   </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      triggerJsonDownload(
-                        `remediatehq-privacy-consent-${overview.latest_consent?.agreement_version}.json`,
-                        overview.latest_consent
-                      )
-                    }
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200"
-                  >
-                    <Download className="h-3 w-3" />
-                    Receipt
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleDownloadPdfReceipt()}
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+                    >
+                      <Download className="h-3 w-3" />
+                      PDF Receipt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerJsonDownload(
+                          `remediatehq-privacy-consent-${overview.latest_consent?.agreement_version}.json`,
+                          overview.latest_consent
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200"
+                    >
+                      <Download className="h-3 w-3" />
+                      JSON
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">

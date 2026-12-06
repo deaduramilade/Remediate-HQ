@@ -633,6 +633,30 @@ export async function downloadDsarDataExport(
   return { blob, filename };
 }
 
+export async function downloadPrivacyConsentReceiptPdf(): Promise<{
+  blob: Blob;
+  filename: string;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/api/grc/privacy/consent/receipt.pdf`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    let message = `Receipt download failed (HTTP ${response.status}).`;
+    try {
+      const data = (await response.json()) as { detail?: string };
+      if (typeof data.detail === "string" && data.detail.trim()) message = data.detail;
+    } catch {
+      // Keep fallback message
+    }
+    throw new GrcApiError(message, response.status);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || "remediatehq-privacy-receipt.pdf";
+  return { blob: await response.blob(), filename };
+}
+
 export function deletePersonalData(payload: {
   confirmation_phrase: string;
   otp_code?: string;

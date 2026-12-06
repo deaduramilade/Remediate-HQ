@@ -96,7 +96,7 @@
   * `GET/POST/DELETE /api/grc/admin/contact-aliases` (`ADMIN`/`SUPER_ADMIN`): Links fictitious `@paybridge.ng` addresses to real Outlook/Gmail accounts and surfaces auto-detected exact name matches.
   * `GET /api/grc/admin/room`, `POST /api/grc/admin/room/messages`, `PATCH /api/grc/admin/room/messages/{id}/pin` (`ADMIN`/`SUPER_ADMIN`): Live Admin chatroom, pinned operational notes, and automated per-person work progress tracker.
 * **NDPA 2023 & GDPR Privacy Consent, 7-Day DSAR Queue, DPO Authority & Verified Erasure:**
-  * `GET /api/grc/privacy/overview`, `POST /api/grc/privacy/consent`: Digital signature & receipt retrieval for the Data Use & Privacy Agreement (`v1.0`).
+  * `GET /api/grc/privacy/overview`, `POST /api/grc/privacy/consent`, `GET /api/grc/privacy/consent/receipt.pdf`: Digital signature & JSON / printable `%PDF-1.4` receipt retrieval (with SHA-256 verification digest, `nosniff`, `no-store`) for the Data Use & Privacy Agreement (`v1.0`).
   * `POST /api/grc/privacy/dsar/export`, `GET /api/grc/privacy/dsar/{id}/download`: Verified DSAR export request (immediately alerts all `SUPER_ADMIN`s & `DPO`s) and authenticated 7-day download (marks collected & stops daily reminders).
   * `POST /api/grc/privacy/delete-data`, `POST /api/grc/privacy/delete-account`: Verified personal data erasure and permanent pseudonymized account deletion (enforcing Last Super-Admin Guard).
   * `GET /api/grc/admin/dsar` (`ADMIN` read-only; `SUPER_ADMIN` & `DPO` actionable), `POST /api/grc/admin/dsar/{id}/decide` (`SUPER_ADMIN` or `is_dpo` only -> `403` for non-DPO Admins), `PATCH /api/grc/super-admin/users/{id}/dpo` (`SUPER_ADMIN` only).

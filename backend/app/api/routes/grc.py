@@ -666,6 +666,23 @@ def sign_user_privacy_consent(
     )
 
 
+@router.get("/privacy/consent/receipt.pdf")
+def download_privacy_consent_receipt_pdf(
+    session: SessionInfoResponse = Depends(get_current_session),
+) -> Response:
+    """Download a formatted, printable PDF receipt for the caller's signed Data Use & Privacy Agreement."""
+    filename, pdf_bytes = privacy_service.generate_privacy_consent_receipt_pdf(session)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.post("/privacy/dsar/export", response_model=DsarRequestRead, status_code=201)
 async def submit_dsar_export_request(
     payload: DsarExportRequestCreate,
