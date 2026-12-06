@@ -30,6 +30,7 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { AssuranceDisclaimerFooter } from "@/components/compliance/AssuranceDisclaimerFooter";
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
 import { AdminPresenceCornerBanner } from "@/components/presence/AdminPresenceCornerBanner";
+import { NotificationBellDropdown } from "@/components/ui/NotificationBellDropdown";
 import {
   PortalSessionProvider,
   usePortalSession,
@@ -393,6 +394,17 @@ function PortalShellInner({ children }: { children: React.ReactNode }) {
                     · {formatAbsoluteTtl(absoluteRemainingSeconds)}
                   </span>
                 </Link>
+              )}
+
+              {session && (
+                <NotificationBellDropdown
+                  userId={session.user.id}
+                  userRole={session.user.role}
+                  disabled={
+                    isSessionLocked ||
+                    Boolean(session.is_restricted_recovery && !session.recovery_step_up_verified)
+                  }
+                />
               )}
 
               <ThemeToggle />

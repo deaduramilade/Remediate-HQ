@@ -27,6 +27,7 @@ import type {
   GovernanceStatusResponse,
   InternalMessageRead,
   MessagesOverviewResponse,
+  NotificationEventRead,
   PrivacyConsentReceiptRead,
   RoleElevationResult,
   RoleUpgradeRequestRead,
@@ -727,4 +728,8 @@ export function decideRoleUpgradeRequest(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function fetchNotifications(limit = 30): Promise<NotificationEventRead[]> {
+  return requestJson<NotificationEventRead[]>(`/api/grc/notifications?limit=${limit}`);
 }

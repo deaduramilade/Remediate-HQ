@@ -2659,20 +2659,60 @@ async def reopen_finding(
     return serialized
 
 
-def list_notifications() -> list[NotificationEventRead]:
+def list_notifications(
+    session: SessionInfoResponse | None = None,
+    limit: int = 40,
+) -> list[NotificationEventRead]:
+    """List automated notification dispatch log with role-scoped visibility & PII redaction."""
+    bounded_limit = max(1, min(limit, 100))
+    caller_emails: set[str] = set()
+    is_oversight_role = True
+    is_standard_user = False
+
+    if session is not None:
+        is_oversight_role = session.user.role in (
+            "ADMIN",
+            "SUPER_ADMIN",
+            "READ_ONLY_AUDITOR",
+            "EVIDENCE_REVIEWER",
+        )
+        is_standard_user = session.user.role == "USER"
+        if not is_oversight_role:
+            caller_emails.add(session.user.email.strip().lower())
+            try:
+                from app.services.message_service import get_user_alias_emails
+
+                for alias_email in get_user_alias_emails(session.user.id):
+                    caller_emails.add(alias_email.strip().lower())
+            except Exception:
+                pass  # Failsafe: stick strictly to caller's primary email
+
     with _grc_store.lock:
-        return [
-            NotificationEventRead(
-                id=n.id,
-                trigger_type=n.trigger_type,
-                recipients=list(n.recipients),
-                subject=n.subject,
-                summary=n.summary,
-                related_entity_id=n.related_entity_id,
-                created_at=n.created_at,
+        ordered = sorted(_grc_store.notifications, key=lambda x: x.created_at, reverse=True)
+        results: list[NotificationEventRead] = []
+        for n in ordered:
+            lowered_recips = {r.strip().lower() for r in n.recipients}
+            if not is_oversight_role and not (lowered_recips & caller_emails):
+                continue
+            safe_recipients = (
+                [session.user.email]
+                if (is_standard_user and session is not None)
+                else list(n.recipients)
             )
-            for n in sorted(_grc_store.notifications, key=lambda x: x.created_at, reverse=True)
-        ]
+            results.append(
+                NotificationEventRead(
+                    id=n.id,
+                    trigger_type=n.trigger_type,
+                    recipients=safe_recipients,
+                    subject=n.subject,
+                    summary=n.summary,
+                    related_entity_id=n.related_entity_id,
+                    created_at=n.created_at,
+                )
+            )
+            if len(results) >= bounded_limit:
+                break
+        return results
 
 
 NON_CERTIFICATION_DISCLAIMER = (

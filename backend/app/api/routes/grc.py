@@ -288,10 +288,11 @@ async def reopen_finding_route(
 
 @router.get("/notifications", response_model=list[NotificationEventRead])
 def read_notifications(
-    _session: SessionInfoResponse = Depends(get_current_session),
+    limit: int = Query(default=40, ge=1, le=100),
+    session: SessionInfoResponse = Depends(get_current_session),
 ) -> list[NotificationEventRead]:
-    """List automated notification dispatch log."""
-    return grc_service.list_notifications()
+    """List role-scoped automated notification dispatch log (PII-redacted for standard users)."""
+    return grc_service.list_notifications(session=session, limit=limit)
 
 
 @router.get("/audit-logs", response_model=list[AuditLogRead])

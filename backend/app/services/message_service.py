@@ -148,6 +148,13 @@ def _build_alias_lookup(
     return alias_to_primary, primary_to_aliases
 
 
+def get_user_alias_emails(user_id: UUID) -> set[str]:
+    """Return all linked alias emails (explicit or auto-matched) for a user."""
+    all_users = list_directory_users()
+    _, primary_to_aliases = _build_alias_lookup(all_users)
+    return {email.strip().lower() for email in primary_to_aliases.get(user_id, [])}
+
+
 def _sanitize_multiline_body(raw: str) -> str:
     cleaned = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
     for bad in ("<script", "</script", "<iframe", "<object", "javascript:"):
