@@ -69,6 +69,7 @@ export default function LoginPage() {
         rawNext &&
         rawNext.startsWith("/") &&
         !rawNext.startsWith("//") &&
+        !rawNext.includes("\\") &&
         !rawNext.startsWith("/login")
       ) {
         setNextPath(rawNext);

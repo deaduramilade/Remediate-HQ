@@ -72,7 +72,8 @@ if cors_origins:
         allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Content-Type", "Authorization", "Accept", "X-Requested-With"],
+        expose_headers=["Content-Disposition", "X-RHQ-Session-State"],
     )
 
 app.include_router(auth_router, prefix="/api/auth")

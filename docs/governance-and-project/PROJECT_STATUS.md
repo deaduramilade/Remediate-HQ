@@ -2,7 +2,7 @@
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
 > **Phase:** Production Live on Railway (`https://remediatehq.tech`) · Full Security, Messaging, DSAR & Privacy Suite Complete  
-> **Last Verified:** `2026-12-06` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Last Verified:** `2026-12-07` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -59,10 +59,15 @@
   - **Item #5 — Top-Bar Notification Bell Dropdown & Role-Scoped Notification Privacy (`54a0495`):** Hardened `GET /api/grc/notifications` (`list_notifications`) to scope standard `USER` & `CONTROL_OWNER` callers strictly to their own (and alias-linked) notifications with PII recipient redaction for `USER` roles, and mounted fail-forward `NotificationBellDropdown.tsx` in the portal top bar with unread badge tracking, `Escape`/click-outside dismissal, and smart deep links.
   - **Item #6 — Direct Report Email Attachments from `/reports`:** Added `POST /api/grc/reports/email` (`email_compliance_report`) to email live-filtered CSV/PDF Evidence Index & Assurance Reports as binary email attachments with strict RBAC (`403` for `USER` and non-admin cross-recipient sends), open-relay prevention (`400` on unregistered emails), `5/15m` rate limiting (`429`), transport failsafe (`503`), `REPORT_EMAILED` audit logging, and inline **Email** report controls on `/reports`.
 
-### Latest Verified Checks (`2026-12-06`)
+- **Step 15 — 3-Wave Codebase Slimming & 7-Point Security Audit Hardening (`2026-12-07`):**
+  - Completed 3 cleanup waves (`e45ad3a`, `4cdf6b4`, `80a1794`): deleted unused `ModulePlaceholder.tsx`, deduplicated `auth-client.ts` & `grc-client.ts` (`requestBlob`, `triggerBlobDownload`), slimmed Landing Page `page.tsx` (`638 -> 397` lines) + `landing-content.ts`, added shared `AlertBanner.tsx`, extracted `ActiveSessionsPanel.tsx`, and consolidated backend PDF/sanitization helpers into `common.py`.
+  - Remediated all 7 security audit findings (`a2fa26a`–Fix #7): gated internal GRC read/export routes against `USER` (`403`, verified by `verify_user_rbac_isolation.py`), added global HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, WebAuthn-safe `Permissions-Policy`), enforced strict `/api/[...path]` namespace allowlisting & traversal blocking, disabled production `/docs`/`/redoc`/`/openapi.json`, hardened client IP parsing against `X-Forwarded-For` spoofing + `20/15m` passkey IP burst rate limiting, masked production `500` errors, narrowed CORS `allow_headers`, and blocked backslash redirects on `/login`.
+
+### Latest Verified Checks (`2026-12-07`)
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites (11/11 Green — 66/66 Assertions Passing):**
+- **Backend Regression Suites (12/12 Green — 69/69 Assertions Passing):**
+  - `backend/tests/verify_user_rbac_isolation.py` (`3/3` PASS)
   - `backend/tests/verify_report_email_delivery.py` (`6/6` PASS)
   - `backend/tests/verify_notifications_scoping.py` (`4/4` PASS)
   - `backend/tests/verify_breakglass_queue_and_email.py` (`6/6` PASS)
