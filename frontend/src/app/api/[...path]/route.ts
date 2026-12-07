@@ -90,6 +90,7 @@ async function proxyToBackend(
     "content-type",
     "content-disposition",
     "cache-control",
+    "x-content-type-options",
     "x-rhq-session-state",
   ];
   for (const name of passthroughHeaders) {
@@ -97,6 +98,9 @@ async function proxyToBackend(
     if (val) {
       responseHeaders.set(name, val);
     }
+  }
+  if (!responseHeaders.has("x-content-type-options")) {
+    responseHeaders.set("x-content-type-options", "nosniff");
   }
 
   // Forward all Set-Cookie headers cleanly so HttpOnly SameSite=Lax cookies stick on the frontend domain
