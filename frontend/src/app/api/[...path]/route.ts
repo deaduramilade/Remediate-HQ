@@ -24,6 +24,36 @@ function resolveBackendOrigin(): string | null {
   return raw;
 }
 
+const ALLOWED_API_PREFIXES = new Set(["auth", "grc", "health"]);
+
+function validateProxySegments(rawSegments: string[] | undefined): string[] | null {
+  const segments = rawSegments ?? [];
+  if (segments.length === 0 || !ALLOWED_API_PREFIXES.has(segments[0])) {
+    return null;
+  }
+  for (const seg of segments) {
+    let decoded = seg;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      return null;
+    }
+    if (
+      !seg ||
+      seg === "." ||
+      seg === ".." ||
+      decoded.includes("..") ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      decoded.includes("@") ||
+      /[\x00-\x1f\x7f]/.test(decoded)
+    ) {
+      return null;
+    }
+  }
+  return segments;
+}
+
 async function proxyToBackend(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
@@ -41,7 +71,14 @@ async function proxyToBackend(
   }
 
   const { path } = await context.params;
-  const joinedPath = (path || []).join("/");
+  const safeSegments = validateProxySegments(path);
+  if (!safeSegments) {
+    return NextResponse.json(
+      { detail: "Blocked: invalid or disallowed API proxy path." },
+      { status: 400 }
+    );
+  }
+  const joinedPath = safeSegments.map((s) => encodeURIComponent(s)).join("/");
   const search = request.nextUrl.search || "";
   const targetUrl = `${backendOrigin}/api/${joinedPath}${search}`;
 
