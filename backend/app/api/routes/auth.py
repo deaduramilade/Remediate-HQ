@@ -32,6 +32,7 @@ from app.schemas.grc import (
     UserRole,
     UserSessionSummaryRead,
 )
+from app.services.common import enforce_ip_burst_rate_limit, extract_client_ip
 from app.services.passkey_service import (
     count_user_passkeys,
     create_passkey_login_options,
@@ -72,14 +73,8 @@ router = APIRouter(tags=["Authentication & Sessions"])
 
 
 def _extract_client_ip(request: Request) -> str:
-    """Resolve client IP preferring Cloudflare/proxy header when present."""
-    cf_ip = request.headers.get("cf-connecting-ip")
-    if cf_ip and cf_ip.strip():
-        return cf_ip.strip()
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for and forwarded_for.strip():
-        return forwarded_for.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """Resolve client IP safely without trusting spoofed left-side X-Forwarded-For entries."""
+    return extract_client_ip(request)
 
 
 def _extract_session_token(request: Request) -> str | None:
@@ -241,8 +236,9 @@ async def request_passkey_login_options(
     payload: PasskeyLoginOptionsRequest,
     request: Request,
 ) -> PasskeyLoginOptionsResponse:
-    """Verify Cloudflare Turnstile and issue a WebAuthn passwordless sign-in challenge."""
+    """Enforce IP burst limit + Cloudflare Turnstile and issue a WebAuthn sign-in challenge."""
     client_ip = _extract_client_ip(request)
+    enforce_ip_burst_rate_limit("passkey_login_options", client_ip, max_requests=20, window_seconds=900)
     await verify_turnstile_token(payload.turnstile_token, client_ip=client_ip)
     return create_passkey_login_options(email=payload.email)
 
