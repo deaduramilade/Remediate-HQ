@@ -84,6 +84,11 @@ app.include_router(grc_router, prefix="/api/grc")
 async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Log full traceback server-side and return structured JSON without leaking credentials."""
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    if _is_production:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error. Please retry or contact support."},
+        )
     exc_name = type(exc).__name__
     raw_msg = str(exc).strip().splitlines()[0] if str(exc).strip() else "Unexpected server error"
     # Strip any accidental DSN or credential strings from message
