@@ -104,6 +104,15 @@ from app.services.session_service import (
 router = APIRouter(tags=["GRC Assurance Workflows"])
 
 
+GRC_STAFF_ROLES: tuple[str, ...] = (
+    "CONTROL_OWNER",
+    "EVIDENCE_REVIEWER",
+    "READ_ONLY_AUDITOR",
+    "ADMIN",
+    "SUPER_ADMIN",
+)
+
+
 class TestExecutionResult(BaseModel):
     """Combined response returning the recorded effectiveness test and optional linked finding."""
 
@@ -116,7 +125,7 @@ def read_dashboard(
     owner_id: UUID | None = Query(default=None),
     assessment_period: str | None = Query(default=None),
     status: str | None = Query(default=None),
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> DashboardSummaryResponse:
     """Return pinned newest task, KPIs, filter metadata, and GRC posture."""
     return grc_service.get_dashboard_summary(
@@ -129,9 +138,9 @@ def read_dashboard(
 
 @router.get("/users", response_model=list[UserSummary])
 def read_users(
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[UserSummary]:
-    """List PayBridge NG owners, reviewers, and admins."""
+    """List PayBridge NG owners, reviewers, and admins (GRC staff only)."""
     return list_directory_users()
 
 
@@ -140,7 +149,7 @@ def read_controls(
     domain: str | None = Query(default=None),
     effectiveness_status: str | None = Query(default=None),
     owner_id: UUID | None = Query(default=None),
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[ControlDetail]:
     """List controls mapped to NIST CSF 2.0 with separate evidence & effectiveness states."""
     return grc_service.list_controls(
@@ -153,7 +162,7 @@ def read_controls(
 @router.post("/controls", response_model=ControlDetail, status_code=201)
 def register_control(
     payload: ControlCreate,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> ControlDetail:
     """Register a new security control."""
     return grc_service.create_control(payload, session)
@@ -164,7 +173,7 @@ def read_evidence(
     status: str | None = Query(default=None),
     assessment_period: str | None = Query(default=None),
     owner_id: UUID | None = Query(default=None),
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[EvidenceItemRead]:
     """List evidence items with full immutable version history."""
     return grc_service.list_evidence_items(
@@ -223,7 +232,7 @@ async def submit_evidence_review(
 
 @router.get("/testing", response_model=list[ControlTestRead])
 def read_control_tests(
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[ControlTestRead]:
     """List executed control effectiveness tests."""
     return grc_service.list_control_tests()
@@ -232,7 +241,7 @@ def read_control_tests(
 @router.post("/testing", response_model=TestExecutionResult, status_code=201)
 async def submit_control_test(
     payload: ControlTestExecuteRequest,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> TestExecutionResult:
     """Execute independent effectiveness test (SoD enforced) and raise linked finding if Ineffective."""
     test_rec, finding_rec = await grc_service.execute_control_test(payload, session)
@@ -243,7 +252,7 @@ async def submit_control_test(
 def read_findings(
     status: str | None = Query(default=None),
     owner_id: UUID | None = Query(default=None),
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[FindingRead]:
     """List audit findings and CAPAs."""
     return grc_service.list_findings(status_filter=status, owner_id=owner_id)
@@ -252,7 +261,7 @@ def read_findings(
 @router.post("/findings", response_model=FindingRead, status_code=201)
 async def raise_finding(
     payload: FindingCreateRequest,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> FindingRead:
     """Create a CAPA finding and trigger Admin & Owner notifications."""
     return await grc_service.create_finding(payload, session)
@@ -262,7 +271,7 @@ async def raise_finding(
 def remediate_finding(
     finding_id: str,
     payload: FindingRemediateRequest,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> FindingRead:
     """Submit remediation proof for an Open or Reopened finding."""
     return grc_service.submit_finding_remediation(finding_id, payload, session)
@@ -272,7 +281,7 @@ def remediate_finding(
 async def verify_finding(
     finding_id: str,
     payload: FindingVerifyRequest,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> FindingRead:
     """Verify & close finding (SoD enforced) and automatically email submitter with solution."""
     return await grc_service.verify_and_close_finding(finding_id, payload, session)
@@ -282,7 +291,7 @@ async def verify_finding(
 async def reopen_finding_route(
     finding_id: str,
     payload: FindingReopenRequest,
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> FindingRead:
     """Reopen inadequately remediated finding (SoD enforced) with mandatory reason."""
     return await grc_service.reopen_finding(finding_id, payload, session)
@@ -301,7 +310,7 @@ def read_notifications(
 def read_audit_logs(
     action: str | None = Query(default=None),
     target_type: str | None = Query(default=None),
-    _session: SessionInfoResponse = Depends(get_current_session),
+    _session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> list[AuditLogRead]:
     """Return immutable read-only audit trail."""
     return grc_service.list_audit_logs(action_filter=action, target_type=target_type)
@@ -314,7 +323,7 @@ def export_report(
     owner_id: UUID | None = Query(default=None),
     assessment_period: str | None = Query(default=None),
     status: str | None = Query(default=None),
-    session: SessionInfoResponse = Depends(get_current_session),
+    session: SessionInfoResponse = Depends(require_roles(*GRC_STAFF_ROLES)),
 ) -> Response:
     """Export Evidence Index or Assurance Report (CSV/PDF) with 100% live DB parity."""
     payload_bytes, media_type, filename = grc_service.export_compliance_report(
