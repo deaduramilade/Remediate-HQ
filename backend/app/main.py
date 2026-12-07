@@ -43,6 +43,8 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             await reminder_task
 
 
+_is_production = settings.ENVIRONMENT.strip().lower() == "production"
+
 app = FastAPI(
     title="RemediateHQ Compliance Assurance API",
     description=(
@@ -52,6 +54,9 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=_lifespan,
+    docs_url=None if _is_production else "/docs",
+    redoc_url=None if _is_production else "/redoc",
+    openapi_url=None if _is_production else "/openapi.json",
 )
 
 cors_origins = settings.cors_origins_list
