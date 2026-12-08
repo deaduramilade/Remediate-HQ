@@ -10,19 +10,22 @@ import base64
 import binascii
 import hashlib
 import hmac
-import io
+import logging
 import posixpath
 import re
 import secrets
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
 
 from app.core.config import Settings, get_settings
+from app.services.common import build_simple_pdf
+
+logger = logging.getLogger("remediatehq.storage")
 
 _DEV_STORAGE_SIGNING_SECRET = secrets.token_bytes(32)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -112,6 +115,38 @@ def _has_real_secret(value: str | None) -> bool:
     return not any(
         marker in lowered
         for marker in ("placeholder", "replace_with", "changeme", "dummy", "your-")
+    )
+
+
+def _is_r2_configured(settings: Settings) -> bool:
+    return (
+        _has_real_secret(settings.STORAGE_ENDPOINT_URL)
+        and _has_real_secret(settings.STORAGE_ACCESS_KEY_ID)
+        and _has_real_secret(settings.STORAGE_SECRET_ACCESS_KEY)
+        and bool(settings.STORAGE_BUCKET_NAME and settings.STORAGE_BUCKET_NAME.strip())
+    )
+
+
+def _get_r2_client(settings: Settings) -> Any | None:
+    """Build a Cloudflare R2 / S3v4 client when bucket credentials are configured."""
+    if not _is_r2_configured(settings):
+        return None
+    try:
+        import boto3
+        from botocore.config import Config
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cloudflare R2 is configured but boto3 is not installed.",
+        ) from exc
+
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.STORAGE_ENDPOINT_URL.strip(),  # type: ignore[union-attr]
+        aws_access_key_id=settings.STORAGE_ACCESS_KEY_ID.strip(),  # type: ignore[union-attr]
+        aws_secret_access_key=settings.STORAGE_SECRET_ACCESS_KEY.strip(),  # type: ignore[union-attr]
+        region_name=(settings.STORAGE_REGION or "auto").strip() or "auto",
+        config=Config(signature_version="s3v4"),
     )
 
 
@@ -263,6 +298,45 @@ def store_private_attachment(
         )
 
     settings = get_settings()
+    sha256_digest = hashlib.sha256(decoded_bytes).hexdigest()
+
+    r2_client = _get_r2_client(settings)
+    if r2_client is not None:
+        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
+        try:
+            r2_client.put_object(
+                Bucket=bucket,
+                Key=storage_key,
+                Body=decoded_bytes,
+                ContentType=resolved_mime,
+                Metadata={"sha256": sha256_digest, "original_filename": safe_name[:120]},
+            )
+        except Exception as exc:
+            logger.error("Cloudflare R2 upload failed for %s: %s", storage_key, exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to store attachment in private Cloudflare R2 bucket.",
+            ) from exc
+
+        # Best-effort local cache write for fast same-container reads
+        try:
+            base_dir = get_private_storage_base_dir(settings)
+            target_path = (base_dir / storage_key).resolve()
+            if target_path.is_relative_to(base_dir):
+                target_path.parent.mkdir(parents=True, exist_ok=True)
+                target_path.write_bytes(decoded_bytes)
+        except OSError:
+            pass
+
+        return StoredAttachment(
+            storage_key=storage_key,
+            original_filename=safe_name,
+            content_type=resolved_mime,
+            size_bytes=size_bytes,
+            sha256_digest=sha256_digest,
+            backend="s3_r2_configured",
+        )
+
     base_dir = get_private_storage_base_dir(settings)
     target_path = (base_dir / storage_key).resolve()
     if not target_path.is_relative_to(base_dir):
@@ -273,21 +347,14 @@ def store_private_attachment(
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_bytes(decoded_bytes)
-    sha256_digest = hashlib.sha256(decoded_bytes).hexdigest()
 
-    has_s3_config = (
-        _has_real_secret(settings.STORAGE_ENDPOINT_URL)
-        and _has_real_secret(settings.STORAGE_ACCESS_KEY_ID)
-        and _has_real_secret(settings.STORAGE_SECRET_ACCESS_KEY)
-        and bool(settings.STORAGE_BUCKET_NAME)
-    )
     return StoredAttachment(
         storage_key=storage_key,
         original_filename=safe_name,
         content_type=resolved_mime,
         size_bytes=size_bytes,
         sha256_digest=sha256_digest,
-        backend="s3_r2_configured" if has_s3_config else "private_local",
+        backend="private_local",
     )
 
 
@@ -315,49 +382,14 @@ def _validate_storage_key(storage_key: str) -> Path:
 
 def _build_seeded_fallback_pdf(storage_key: str, fallback_title: str) -> bytes:
     """Create a deterministic minimal PDF 1.4 artifact for pre-seeded PayBridge NG records."""
-    safe_lines = [
-        "RemediateHQ Protected Evidence Artifact (PayBridge NG)",
-        f"Title: {(fallback_title or 'Seeded Compliance Artifact')[:80]}",
-        f"Storage Key: {storage_key[:88]}",
-        "Note: Generated deterministic PDF placeholder for seeded PayBridge NG artifact.",
-    ]
-    commands = ["BT", "/F1 10 Tf", "40 740 Td", "16 TL"]
-    for idx, line in enumerate(safe_lines):
-        escaped = (
-            line.encode("latin-1", "replace")
-            .decode("latin-1")
-            .replace("\\", "\\\\")
-            .replace("(", "\\(")
-            .replace(")", "\\)")
-        )
-        commands.append(f"({escaped}) Tj" if idx == 0 else f"T* ({escaped}) Tj")
-    commands.append("ET")
-    stream_bytes = "\n".join(commands).encode("latin-1")
-
-    objects = [
-        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-        b"2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n",
-        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n",
-        f"5 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("latin-1")
-        + stream_bytes
-        + b"\nendstream\nendobj\n",
-    ]
-    out = io.BytesIO()
-    out.write(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj in objects:
-        offsets.append(out.tell())
-        out.write(obj)
-    xref_pos = out.tell()
-    out.write(f"xref\n0 {len(objects) + 1}\n".encode("latin-1"))
-    out.write(b"0000000000 65535 f \n")
-    for off in offsets[1:]:
-        out.write(f"{off:010d} 00000 n \n".encode("latin-1"))
-    out.write(
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1")
+    return build_simple_pdf(
+        [
+            "RemediateHQ Protected Evidence Artifact (PayBridge NG)",
+            f"Title: {(fallback_title or 'Seeded Compliance Artifact')[:80]}",
+            f"Storage Key: {storage_key[:88]}",
+            "Note: Generated deterministic PDF placeholder for seeded PayBridge NG artifact.",
+        ]
     )
-    return out.getvalue()
 
 
 def read_private_attachment(
@@ -365,11 +397,25 @@ def read_private_attachment(
     original_filename: str | None = None,
     fallback_title: str = "",
 ) -> tuple[bytes, str, str]:
-    """Read stored bytes + MIME type + SHA-256 digest from private storage."""
+    """Read stored bytes + MIME type + SHA-256 digest from Cloudflare R2 or private local storage."""
     target = _validate_storage_key(storage_key)
     leaf = original_filename or Path(storage_key).name
     ext = f".{leaf.rsplit('.', 1)[1].lower()}" if "." in leaf else ".pdf"
     mime = ALLOWED_ATTACHMENT_EXTENSIONS.get(ext, "application/octet-stream")
+
+    settings = get_settings()
+    r2_client = _get_r2_client(settings)
+    if r2_client is not None:
+        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
+        try:
+            obj = r2_client.get_object(Bucket=bucket, Key=storage_key.strip())
+            body = obj.get("Body")
+            data = body.read() if body is not None else b""
+            if data:
+                remote_mime = obj.get("ContentType") or mime
+                return data, remote_mime, hashlib.sha256(data).hexdigest()
+        except Exception as exc:
+            logger.debug("R2 get_object miss/fallback for %s: %s", storage_key, exc)
 
     if target.is_file():
         data = target.read_bytes()
@@ -386,13 +432,29 @@ def read_private_attachment(
 
 
 def get_stored_attachment_digest(storage_key: str) -> str | None:
-    """Return SHA-256 hex digest if file bytes exist in private local storage."""
+    """Return SHA-256 hex digest from local cache or Cloudflare R2 object metadata."""
     try:
         target = _validate_storage_key(storage_key)
     except HTTPException:
         return None
     if target.is_file():
         return hashlib.sha256(target.read_bytes()).hexdigest()
+
+    settings = get_settings()
+    try:
+        r2_client = _get_r2_client(settings)
+    except HTTPException:
+        return None
+    if r2_client is not None:
+        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
+        try:
+            head = r2_client.head_object(Bucket=bucket, Key=storage_key.strip())
+            meta = head.get("Metadata") or {}
+            digest = meta.get("sha256")
+            if isinstance(digest, str) and digest.strip():
+                return digest.strip()
+        except Exception:
+            return None
     return None
 
 

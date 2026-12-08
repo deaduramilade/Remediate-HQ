@@ -2,7 +2,7 @@
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
 > **Phase:** Production Live on Railway (`https://remediatehq.tech`) · Full Security, Messaging, DSAR & Privacy Suite Complete  
-> **Last Verified:** `2026-12-07` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Last Verified:** `2026-12-08` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -63,10 +63,13 @@
   - Completed 3 cleanup waves (`e45ad3a`, `4cdf6b4`, `80a1794`): deleted unused `ModulePlaceholder.tsx`, deduplicated `auth-client.ts` & `grc-client.ts` (`requestBlob`, `triggerBlobDownload`), slimmed Landing Page `page.tsx` (`638 -> 397` lines) + `landing-content.ts`, added shared `AlertBanner.tsx`, extracted `ActiveSessionsPanel.tsx`, and consolidated backend PDF/sanitization helpers into `common.py`.
   - Remediated all 7 security audit findings (`a2fa26a`–Fix #7): gated internal GRC read/export routes against `USER` (`403`, verified by `verify_user_rbac_isolation.py`), added global HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, WebAuthn-safe `Permissions-Policy`), enforced strict `/api/[...path]` namespace allowlisting & traversal blocking, disabled production `/docs`/`/redoc`/`/openapi.json`, hardened client IP parsing against `X-Forwarded-For` spoofing + `20/15m` passkey IP burst rate limiting, masked production `500` errors, narrowed CORS `allow_headers`, and blocked backslash redirects on `/login`.
 
-### Latest Verified Checks (`2026-12-07`)
+  - Wired live **Cloudflare R2 (`boto3` `s3v4`)** private object storage into `storage_service.py` (`put_object`, `get_object`, `head_object` SHA-256 metadata, fail-closed `503` on R2 write errors, automatic `private_local` fallback when R2 env vars are unset) + added `verify_r2_storage.py` (`4/4` PASS).
+
+### Latest Verified Checks (`2026-12-08`)
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites (12/12 Green — 69/69 Assertions Passing):**
+- **Backend Regression Suites (13/13 Green — 73/73 Assertions Passing):**
+  - `backend/tests/verify_r2_storage.py` (`4/4` PASS)
   - `backend/tests/verify_user_rbac_isolation.py` (`3/3` PASS)
   - `backend/tests/verify_report_email_delivery.py` (`6/6` PASS)
   - `backend/tests/verify_notifications_scoping.py` (`4/4` PASS)
