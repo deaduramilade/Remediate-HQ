@@ -186,20 +186,38 @@ PYTHONPATH=backend python -m app.db.seed --strict   # Run twice on live PostgreS
 
 ---
 
-## Project Contributors &amp; Active Participants (GRC208 Group 2)
+## Project Contributors &amp; Platform Roles (GRC208 Group 2)
 
-For academy leadership and instructor grading inspection, the table below lists active Group 2 participants, their official ICDFA / GitHub identifiers, and their active-phase deliverables:
+For academy leadership and instructor grading inspection, the tables below document each active Group 2 participant's official identifiers, assigned **RemediateHQ** platform role, session policy, and active-phase deliverables, followed by rostered members with zero recorded participation.
 
-| Participant Name | Student ID | ICDFA Email | GitHub Email | Active Phase Role &amp; Contributions |
+### Active Participants &amp; Assigned Platform Duties
+
+| Participant Name | Student ID | Email (ICDFA / Platform) | RemediateHQ Role &amp; Session Policy | Platform Duties, SoD Guardrails &amp; Capstone Deliverables |
 | :--- | :--- | :--- | :--- | :--- |
-| **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng` | `samokunribido@outlook.com` | UI/UX, Frontend/Full-Stack, Edge Security (`Turnstile`, `OTP`, `SSO`), Cloud Hosting &amp; Repo Setup |
-| **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | `grc2512799@student.icdfa.edu.ng` | Active Participant — GRC208 Capstone Group 2 Phase Execution &amp; Review |
-| **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | `gcr2512657@students.icdfa.edu.ng` | Slides &amp; Cybersecurity / GRC Support |
-| **Dolapo Olayimika Johnson** | `2025/GCR/12672` | `gcr2512672@students.icdfa.edu.ng` | `dollyjsonfumsy@gmail.com` | Backend/DB/Full-Stack (`FastAPI`, `SQLAlchemy`, `PostgreSQL`, `seed.py`, `storage_service.py`) |
-| **Ibrahim Abdullahi** | `2025/GCR/12720` | `gcr2512720@students.icdfa.edu.ng` | `amicdfa26176@membership.icdfa.edu.ng` | GRC/AML, Effectiveness Testing, SoD Verification &amp; Walkthrough Video |
-| **Oluwatimilehin Esther Adeleke** | `2025/GCR/12667` | `gcr2512667@students.icdfa.edu.ng` | `gcr2512667@students.icdfa.edu.ng` | Slides &amp; Capstone PDF Documentation |
+| **Samuel Adeoluwa Okunribido** | `2025/GCR/12878` | `gcr2512878@students.icdfa.edu.ng`<br>`samokunribido@outlook.com` | **`SUPER_ADMIN`**<br>`30m` Lock · `12h` Cap | Primary platform governance, role promotions, DSAR approval/release, break-glass queue, session kill-switch, live presence oversight. *(UI/UX, Frontend/Full-Stack, Edge Security, Cloud Hosting &amp; Repo Setup.)* |
+| **Dolapo Olayimika Johnson** | `2025/GCR/12672` | `gcr2512672@students.icdfa.edu.ng`<br>`dollyjsonfumsy@gmail.com` | **`SUPER_ADMIN` + `DPO`**<br>`30m` Lock · `12h` Cap | Independent co-Super-Admin for dual-control break-glass &amp; compromise-unlock SoD; designated **Data Protection Officer (DPO)** backup for 7-day DSAR releases. *(Backend API, FastAPI, SQLAlchemy, PostgreSQL, Storage &amp; Seeding.)* |
+| **Mohammed Nazir** | `2025/GRC/12799` | `grc2512799@student.icdfa.edu.ng` | **`ADMIN`**<br>`30m` Lock · `12h` Cap | Controls Library administration, task owner overrides (`ADMIN_OWNER_OVERRIDE`), standard role-upgrade approvals, Admin Command Room, read-only DSAR oversight, and assurance report exports. *(Active Phase Execution &amp; Review.)* |
+| **Ibrahim Abdullahi** | `2025/GCR/12720` | `gcr2512720@students.icdfa.edu.ng`<br>`amicdfa26176@membership.icdfa.edu.ng` | **`EVIDENCE_REVIEWER`**<br>`20m` Lock · `24h` Cap | Independent evidence review (`Accepted`/`Rejected` with mandatory comments), Control Effectiveness Testing (`/testing`), and CAPA verification/closure (`/findings`) under strict SoD (`403` on self-owned items). *(GRC/AML, SoD Verification &amp; Walkthrough Video.)* |
+| **Muhammad Ishaq** | `2025/GCR/12657` | `gcr2512657@students.icdfa.edu.ng` | **`CONTROL_OWNER`**<br>`20m` Lock · `24h` Cap | Owns Access Management &amp; Incident Handling controls; submits multi-modal evidence (`v1`/`v2+`) and executes CAPA remediations. Blocked (`403`) from self-approval or self-closure. *(Slides &amp; Cybersecurity/GRC Support.)* |
+| **Oluwatimilehin Esther Adeleke** | `2025/GCR/12667` | `gcr2512667@students.icdfa.edu.ng` | **`CONTROL_OWNER`**<br>`20m` Lock · `24h` Cap | Owns Governance &amp; Policy controls; submits compliance documentation (`v1`/`v2+`), remediates governance CAPAs, and exports audit-readiness reports. Blocked (`403`) from self-approval or self-closure. *(Slides &amp; Capstone PDF Documentation.)* |
+| **Peter Ibanda** *(Newly Joined — Dec 6, 2026)* | — | `ibanda.pita@gmail.com` | **`USER`** *(Maintained)*<br>`20m` Lock · `24h` Cap | Newly joined project meetings and registered on `2026-12-06`; maintains least-privilege standard **`USER`** access (Case Submission `/cases`, replacement proof `v2+`, Internal Messages `/messages`, and Privacy/DSAR rights `/settings`; blocked `403` from internal GRC modules). |
 
-* *Project Sponsor / Supervisor:* **Aminu Idris** (`GRC208 Capstone`)
+* *Project Sponsor / Course Supervisor:* **Aminu Idris** (`aminu.idris.149@icdfa.edu.ng`) — **`READ_ONLY_AUDITOR`** (`20m` Lock · `24h` Cap) for full read-only grading inspection across all controls, versioned evidence, tests, CAPAs, audit logs, and CSV/PDF exports (all write actions blocked `403`).
+
+### Rostered Non-Participating Members (Zero Recorded Activity)
+
+The following individuals were drafted onto the Group 2 roster but did not attend project meetings and recorded no contributions to code, documentation, testing, or deliverables:
+
+| Name | ICDFA Email | Attendance &amp; Contribution Status |
+| :--- | :--- | :--- |
+| **Aggyeman Emmanuel Atta Senior** | `gcr2512666@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Deborah Ikeoluwapo** | `grc2510228@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Hussaini** | `grc2510910@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Janet Jeremiah Akpan** | `grc2510519@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Mkavter Kevin** | `gcr2512718@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Muminat Lamidi** | `grc2510942@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Valerie Akpeme** | `grc2510717@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
+| **Zainab Ibrahim** | `grc2510050@students.icdfa.edu.ng` | No meetings attended · No recorded contributions |
 
 ---
 
