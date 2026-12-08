@@ -370,16 +370,19 @@ MAX_HEARTBEAT_CREDIT_SECONDS = 90
 MAX_AWAY_FLUSH_CREDIT_SECONDS = 300
 
 _ROUTE_ACTIVITY_LABELS: dict[str, str] = {
-    "/dashboard": "Overview Dashboard",
-    "/controls": "Controls Library",
-    "/evidence": "Evidence Vault & Review",
-    "/testing": "Control Effectiveness Testing",
-    "/findings": "Findings & CAPA Remediation",
-    "/reports": "Assurance Reports & Exports",
-    "/audit-log": "Immutable Audit Log",
-    "/admin": "Admin Console & Triage",
-    "/super-admin": "Super-Admin Governance",
-    "/settings": "Account & User Settings",
+    "/dashboard": "Monitoring Compliance Dashboard",
+    "/cases": "Managing Case Submissions",
+    "/messages": "Reading & Sending Internal Messages",
+    "/controls": "Managing Controls Library",
+    "/evidence": "Reviewing Evidence Vault",
+    "/testing": "Running Control Effectiveness Tests",
+    "/findings": "Triaging Findings & CAPA",
+    "/reports": "Generating Assurance Reports",
+    "/audit-log": "Inspecting Immutable Audit Log",
+    "/dsar": "Reviewing DSAR Data Export Queue",
+    "/admin": "Operating Admin Console & Triage",
+    "/super-admin": "Managing Super-Admin Governance",
+    "/settings": "Configuring Account & Sessions",
     "/login": "Sign-In Gate",
 }
 
@@ -447,7 +450,13 @@ def sanitize_route_and_activity(
         raw_route = "/dashboard"
     raw_route = raw_route[:120]
 
-    default_label = _ROUTE_ACTIVITY_LABELS.get(raw_route, "Compliance Workspace")
+    default_label = _ROUTE_ACTIVITY_LABELS.get(raw_route)
+    if default_label is None:
+        matched_prefix = next(
+            (label for prefix, label in _ROUTE_ACTIVITY_LABELS.items() if raw_route.startswith(f"{prefix}/")),
+            None,
+        )
+        default_label = matched_prefix or "Compliance Workspace"
     if activity and activity.strip():
         cleaned_act = _sanitize_text(activity, max_len=160)
         return raw_route, (cleaned_act or default_label)

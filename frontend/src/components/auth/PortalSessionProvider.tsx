@@ -426,21 +426,6 @@ export function PortalSessionProvider({
     };
   }, [session?.session_id, isSessionLocked, setTimerMode]);
 
-  // Reset to active_input and update live module route whenever navigation occurs
-  useEffect(() => {
-    if (!session || isSessionLocked) return;
-    staticAnchorMsRef.current = null;
-    awayAnchorMsRef.current = null;
-    setTimerMode("active_input");
-    lastActivePingMsRef.current = Date.now();
-    if (document.visibilityState === "visible") {
-      void sendPresenceHeartbeat(pathname, undefined, {
-        eventType: "active_input",
-        clientElapsedSeconds: 0,
-      }).catch(() => {});
-    }
-  }, [session?.session_id, isSessionLocked, pathname, setTimerMode]);
-
   const isPrivileged = Boolean(
     session && (session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN")
   );
@@ -456,6 +441,25 @@ export function PortalSessionProvider({
       // Ignore transient poll errors cleanly
     }
   }, [session, isSessionLocked, isPrivileged]);
+
+  // Reset to active_input, update live module route, and immediately sync Admin presence on navigation
+  useEffect(() => {
+    if (!session || isSessionLocked) return;
+    staticAnchorMsRef.current = null;
+    awayAnchorMsRef.current = null;
+    setTimerMode("active_input");
+    lastActivePingMsRef.current = Date.now();
+    if (document.visibilityState === "visible") {
+      void sendPresenceHeartbeat(pathname, undefined, {
+        eventType: "active_input",
+        clientElapsedSeconds: 0,
+      })
+        .then(() => {
+          if (isPrivileged) void refreshAdminPresence();
+        })
+        .catch(() => {});
+    }
+  }, [session?.session_id, isSessionLocked, pathname, setTimerMode, isPrivileged, refreshAdminPresence]);
 
   // Shared live Admin / Super-Admin presence poll (15s)
   useEffect(() => {

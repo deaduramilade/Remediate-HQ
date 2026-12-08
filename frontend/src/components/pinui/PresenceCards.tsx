@@ -81,12 +81,42 @@ const PITCH_X = 26.5;
 const PITCH_Y = 21;
 
 const WORKFLOW_LANES = [
-  { route: "/admin", label: "Admin Triage & Controls", spot: [108, 76] as Pt },
-  { route: "/super-admin", label: "Governance & Kill-Switch", spot: [298, 76] as Pt },
-  { route: "/evidence", label: "Evidence Vault Review", spot: [108, 146] as Pt },
-  { route: "/findings", label: "CAPA & Effectiveness", spot: [298, 146] as Pt },
-  { route: "/reports", label: "Assurance Reports", spot: [108, 214] as Pt },
-  { route: "/settings", label: "Account & Sessions", spot: [298, 214] as Pt },
+  {
+    route: "/admin",
+    matches: ["/admin", "/dashboard"],
+    label: "Admin Triage & Dashboard",
+    spot: [108, 76] as Pt,
+  },
+  {
+    route: "/super-admin",
+    matches: ["/super-admin", "/audit-log"],
+    label: "Governance & Audit Log",
+    spot: [298, 76] as Pt,
+  },
+  {
+    route: "/evidence",
+    matches: ["/evidence", "/cases"],
+    label: "Evidence Vault & Cases",
+    spot: [108, 146] as Pt,
+  },
+  {
+    route: "/findings",
+    matches: ["/findings", "/testing", "/controls"],
+    label: "Controls, Testing & CAPA",
+    spot: [298, 146] as Pt,
+  },
+  {
+    route: "/dsar",
+    matches: ["/dsar", "/reports", "/messages"],
+    label: "DSAR, Reports & Mail",
+    spot: [108, 214] as Pt,
+  },
+  {
+    route: "/settings",
+    matches: ["/settings"],
+    label: "Account & Sessions",
+    spot: [298, 214] as Pt,
+  },
 ];
 
 const CURSOR_PALETTE = [
@@ -100,9 +130,16 @@ const CURSOR_PALETTE = [
 
 const STOP = Symbol("stop");
 
+function laneForRoute(route: string | null | undefined) {
+  if (!route) return WORKFLOW_LANES[0];
+  return (
+    WORKFLOW_LANES.find((l) => l.matches.some((prefix) => route.startsWith(prefix))) ??
+    WORKFLOW_LANES[0]
+  );
+}
+
 function laneTargetForRoute(route: string | null | undefined): Pt {
-  const matched = WORKFLOW_LANES.find((l) => route?.startsWith(l.route));
-  return matched ? matched.spot : WORKFLOW_LANES[0].spot;
+  return laneForRoute(route).spot;
 }
 
 function formatRelativeSeen(iso: string | null | undefined): string {
@@ -160,15 +197,14 @@ export default function PresenceCards({
     [admins]
   );
 
-  // Use real active admins on stage, or up to 2 directory admins previewing idle spots
+  // Show cursors ONLY for truly live (online or locked) admins so offline users never look active
   const stageCursors = useMemo(() => {
-    const list = activeAdmins.length > 0 ? activeAdmins : admins.slice(0, 2);
-    return list.slice(0, 6).map((admin, idx) => ({
+    return activeAdmins.slice(0, 6).map((admin, idx) => ({
       ...admin,
       color: CURSOR_PALETTE[idx % CURSOR_PALETTE.length],
       firstName: admin.full_name.trim().split(/\s+/)[0] || admin.full_name,
     }));
-  }, [activeAdmins, admins]);
+  }, [activeAdmins]);
 
   const heatmap = useMemo(() => {
     const raw = presence?.activity_heatmap ?? [];
@@ -313,12 +349,12 @@ export default function PresenceCards({
       if (!autoplay || stageCursors.length === 0) return;
 
       const loops = stageCursors.map(async (cursor, idx) => {
-        await sleep(0.5 + idx * 0.6);
+        await sleep(0.35 + idx * 0.35);
         while (alive) {
           const slot = cursorEls.current[cursor.user_id];
           if (!slot?.el || !slot.arrow || !slot.ring) return;
 
-          // Visit current admin workflow lane
+          // Pinpoint cursor directly on this live admin's real active workspace lane
           const lanePt = laneTargetForRoute(cursor.current_route);
           const [wx, wy] = at("workflow", [
             lanePt[0] + (idx % 3) * 14 - 8,
@@ -328,26 +364,17 @@ export default function PresenceCards({
           check();
 
           if (cursor.status === "online") {
-            await animate(slot.arrow, { scale: 0.84 }, { duration: 0.12, ease: EASE_OUT });
+            await animate(slot.arrow, { scale: 0.88 }, { duration: 0.14, ease: EASE_OUT });
             animate(
               slot.ring,
-              { scale: [0.35, 1.45], opacity: [0.55, 0] },
-              { duration: 0.48, ease: EASE_OUT }
+              { scale: [0.35, 1.55], opacity: [0.6, 0] },
+              { duration: 0.55, ease: EASE_OUT }
             );
             await animate(slot.arrow, { scale: 1 }, SOFT);
             check();
           }
 
-          await sleep(1.4 + idx * 0.4);
-
-          // Hop across to an active heatmap cell
-          const targetIdx = (idx * 17 + Math.floor(Math.random() * 12)) % (COLS * ROWS);
-          const c = targetIdx % COLS;
-          const r = Math.floor(targetIdx / COLS);
-          const [hx, hy] = at("activity", [62 + c * PITCH_X, 66 + r * PITCH_Y]);
-          await animate(slot.el, { x: hx, y: hy }, TRAVEL);
-          check();
-          await sleep(1.8 + idx * 0.5);
+          await sleep(2.8 + idx * 0.4);
         }
       });
 
@@ -419,7 +446,7 @@ export default function PresenceCards({
   });
 
   const focusedAdmin: AdminPresenceMemberRead | undefined =
-    admins.find((a) => a.user_id === selectedAdminId) ?? admins[0];
+    admins.find((a) => a.user_id === selectedAdminId) ?? activeAdmins[0] ?? admins[0];
 
   return (
     <section className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-obsidian-900">
@@ -455,6 +482,75 @@ export default function PresenceCards({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Pinpointed Live Now Spotlight Strip */}
+      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.04] p-3 text-xs dark:border-emerald-500/25 dark:bg-emerald-950/20">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+            Currently Live ({activeAdmins.length})
+          </span>
+          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            Updates on every route switch &amp; 15s heartbeat
+          </span>
+        </div>
+
+        {activeAdmins.length === 0 ? (
+          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            No Admins or Super-Admins are actively online right now.
+          </p>
+        ) : (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {activeAdmins.map((live) => {
+              const lastAction = live.recent_movements[0];
+              return (
+                <button
+                  key={live.user_id}
+                  type="button"
+                  onClick={() => setSelectedAdminId(live.user_id)}
+                  className="flex flex-col gap-1 rounded-lg border border-emerald-500/30 bg-white/95 px-3 py-2 text-left transition hover:border-emerald-500 dark:bg-obsidian-950/90"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          live.status === "online" ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+                        }`}
+                      />
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {live.full_name}
+                      </span>
+                      {live.is_self && (
+                        <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white dark:bg-emerald-500 dark:text-obsidian-950">
+                          YOU
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                        {live.role}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                      {formatRelativeSeen(live.last_seen_at)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
+                      {live.current_route || "/dashboard"}
+                    </span>
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      {live.current_activity || "Active in portal"}
+                    </span>
+                  </div>
+                  {lastAction && (
+                    <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      Last action: {lastAction.action} · {lastAction.summary}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Interactive PinUI Collaborative Stage */}
@@ -548,8 +644,8 @@ export default function PresenceCards({
 
             <div className="ppres__lanes">
               {WORKFLOW_LANES.map((lane) => {
-                const occupying = activeAdmins.filter((a) =>
-                  a.current_route?.startsWith(lane.route)
+                const occupying = activeAdmins.filter(
+                  (a) => laneForRoute(a.current_route).route === lane.route
                 );
                 return (
                   <div
