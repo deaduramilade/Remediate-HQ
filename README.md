@@ -45,10 +45,14 @@
 
 ```mermaid
 flowchart LR
-    A["1. Detect &amp; Intake<br/>/controls · /evidence<br/>Auto-assign + Admin/Owner alerts"] --> B["2. Collect Evidence<br/>Immutable v1..vn stack<br/>EV-019 v1 Rejected + v2 kept"]
-    B --> C["3. Independent Test<br/>/testing (SoD 403 enforced)<br/>CTL-02 Accepted != Effective"]
-    C --> D["4. Remediate CAPA<br/>/findings<br/>FND-04 Overdue &amp; Reopened"]
-    D --> E["5. Verify &amp; Report<br/>Trigger 3 Submitter Email<br/>100% Parity CSV/PDF + Audit Log"]
+    A["1. Detect & Intake<br>Controls & Evidence<br>Auto-assign + Admin/Owner alerts"]
+    B["2. Collect Evidence<br>Immutable v1..vn stack<br>EV-019 v1 Rejected + v2 kept"]
+    C["3. Independent Test<br>Testing - SoD 403 enforced<br>CTL-02 Accepted ≠ Effective"]
+    D["4. Remediate CAPA<br>Findings & CAPA<br>FND-04 Overdue & Reopened"]
+    E["5. Verify & Report<br>Submitter Closure Email<br>100% Parity CSV/PDF + Audit Log"]
+
+    A --> B --> C --> D --> E
+    E -.->|Continuous Assurance| A
 ```
 
 ---
