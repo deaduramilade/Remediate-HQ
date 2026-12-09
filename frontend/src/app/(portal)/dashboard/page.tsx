@@ -293,9 +293,10 @@ export default function DashboardPage() {
       {/* DSAR Released .zip Download (Users) + Pending DSAR Approvals (Super-Admin / DPO) */}
       {session && <DsarDashboardBanner session={session} />}
 
-      {/* Live Case & Deadline Flashcard Deck (Option A Top Strip) */}
+      {/* Live Case & Deadline Flashcard Deck (Role-Scoped Priority View) */}
       <LiveCaseFlashcards
         role={session?.user.role ?? "CONTROL_OWNER"}
+        currentUserId={session?.user.id}
         evidenceItems={data.evidence_items}
         findings={data.findings}
         controls={data.controls}

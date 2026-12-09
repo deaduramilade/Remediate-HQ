@@ -19,6 +19,7 @@ import { AdminCommandRoom } from "@/components/admin/AdminCommandRoom";
 import { ContactAliasesCard } from "@/components/admin/ContactAliasesCard";
 import { DsarQueueCard } from "@/components/admin/DsarQueueCard";
 import { RoleUpgradeQueueCard } from "@/components/admin/RoleUpgradeQueueCard";
+import { StorageHealthCard } from "@/components/admin/StorageHealthCard";
 import { AdminWorkCalendar } from "@/components/calendar/AdminWorkCalendar";
 import { AdminAttendanceLogCard } from "@/components/presence/AdminAttendanceLogCard";
 import { AdminPresenceBadge } from "@/components/presence/AdminPresenceBadge";
@@ -725,6 +726,7 @@ export default function SuperAdminPage() {
             </table>
           </section>
 
+          <StorageHealthCard />
           <AdminWorkCalendar />
           <AdminAttendanceLogCard />
         </div>

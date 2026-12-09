@@ -38,8 +38,8 @@ export function SlideOverDrawer({
       aria-modal="true"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <aside className="relative z-10 flex h-full w-full max-w-full flex-col border-l border-[#E5E7EB] bg-white shadow-2xl sm:max-w-xl lg:max-w-2xl dark:border-slate-800 dark:bg-obsidian-900">
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4 dark:border-slate-800">
+      <aside className="relative z-10 flex h-full w-full max-w-full flex-col border-l border-[#E5E7EB] bg-white shadow-2xl sm:max-w-md lg:max-w-lg dark:border-slate-800 dark:bg-obsidian-900">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800">
           <div className="min-w-0 flex-1 space-y-1">
             {badge && <div className="flex flex-wrap items-center gap-2">{badge}</div>}
             <h2 className="break-words text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">

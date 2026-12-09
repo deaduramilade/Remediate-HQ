@@ -52,7 +52,7 @@ export function DsarDashboardBanner({ session }: DsarDashboardBannerProps) {
           privacyRes.dsar_requests.filter(
             (r) =>
               r.request_type === "DATA_EXPORT" &&
-              (r.status === "APPROVED_RELEASED" || r.status === "DOWNLOADED") &&
+              r.status === "APPROVED_RELEASED" &&
               (r.days_remaining === null ||
                 r.days_remaining === undefined ||
                 r.days_remaining > 0)
@@ -78,8 +78,10 @@ export function DsarDashboardBanner({ session }: DsarDashboardBannerProps) {
     try {
       const { blob, filename } = await downloadDsarDataExport(req.id);
       triggerBlobDownload(blob, filename);
+      // Immediately clear the download banner after successful download; user can request again in /settings
+      setMyExports((prev) => prev.filter((item) => item.id !== req.id));
       setNotice(
-        `Downloaded ${filename}. Daily collection reminders have been stopped automatically.`
+        `Downloaded ${filename}. Banner cleared — to request a fresh archive later, visit Settings → Privacy & Data Rights.`
       );
       await loadState();
     } catch (err) {
@@ -119,100 +121,105 @@ export function DsarDashboardBanner({ session }: DsarDashboardBannerProps) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="mx-auto max-w-5xl space-y-2.5">
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {notice && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span>{notice}</span>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{notice}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="shrink-0 font-mono text-[10px] font-semibold uppercase text-emerald-700 hover:underline dark:text-emerald-300"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      {/* User's Own Released DSAR .zip Download Banner */}
+      {/* Compact User DSAR .zip Download Strip (auto-clears after download) */}
       {myExports.map((req) => (
         <section
           key={req.id}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3.5 text-xs shadow-sm backdrop-blur-md dark:border-emerald-500/35 dark:bg-emerald-950/35"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs shadow-sm backdrop-blur-md dark:border-emerald-500/35 dark:bg-emerald-950/35"
         >
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
               <Download className="h-3.5 w-3.5" />
-              Your Released Data Export (.zip) Is Ready
-              {req.days_remaining !== null && req.days_remaining !== undefined && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px]">
-                  <Clock className="h-3 w-3" />
-                  {req.days_remaining}d left
-                </span>
-              )}
-            </div>
-            <p className="text-slate-700 dark:text-slate-200">
-              Approved by <strong>{req.approved_by_name || "Super-Admin / DPO"}</strong>. A
-              copy was also emailed to your address as a <span className="font-mono">.zip</span>{" "}
-              attachment.
-            </p>
+              DSAR Export Ready (.zip)
+            </span>
+            {req.days_remaining !== null && req.days_remaining !== undefined && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-800 dark:text-emerald-300">
+                <Clock className="h-2.5 w-2.5" />
+                {req.days_remaining}d left
+              </span>
+            )}
+            <span className="text-[11px] text-slate-600 dark:text-slate-300">
+              Approved by <strong>{req.approved_by_name || "Super-Admin / DPO"}</strong>
+            </span>
           </div>
           <button
             type="button"
             disabled={busyId === req.id}
             onClick={() => void handleDownloadZip(req)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
           >
             {busyId === req.id ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Download className="h-3.5 w-3.5" />
             )}
-            Download Data (.zip)
+            Download (.zip)
           </button>
         </section>
       ))}
 
-      {/* Super-Admin / DPO Pending DSAR Requests Card right on Dashboard */}
+      {/* Compact Super-Admin / DPO Pending Authority Strip */}
       {pendingApprovals.length > 0 && (
-        <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs shadow-sm backdrop-blur-md dark:border-amber-500/35 dark:bg-amber-950/30">
+        <section className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs shadow-sm backdrop-blur-md dark:border-amber-500/35 dark:bg-amber-950/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                <ShieldCheck className="h-4 w-4" />
-                {pendingApprovals.length} Pending DSAR Data Export Request
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {pendingApprovals.length} Pending DSAR Approval
                 {pendingApprovals.length > 1 ? "s" : ""}
-              </div>
-              <p className="mt-0.5 text-slate-700 dark:text-slate-300">
+              </span>
+              <span className="text-[11px] text-slate-600 dark:text-slate-300">
                 {adminQueue?.can_approve
-                  ? "Release the user's zipped data folder (.zip) to their email & Dashboard below, or manage all requests on the dedicated DSAR page."
-                  : "Read-only notice: Awaiting Super-Admin or DPO approval."}
-              </p>
+                  ? "Release zipped export below or open DSAR Center."
+                  : "Read-only: awaiting Super-Admin / DPO approval."}
+              </span>
             </div>
             <Link
               href="/dsar"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-white/90 px-3 text-xs font-semibold text-amber-900 hover:bg-white dark:bg-obsidian-900 dark:text-amber-200"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-amber-500/40 bg-white/90 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-white dark:bg-obsidian-900 dark:text-amber-200"
             >
-              Open DSAR Center
-              <ArrowRight className="h-3.5 w-3.5" />
+              DSAR Center
+              <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
 
-          <div className="mt-3 space-y-2">
+          <div className="mt-2 space-y-1.5">
             {pendingApprovals.slice(0, 3).map((req) => (
               <div
                 key={req.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-white/90 px-3.5 py-2.5 dark:bg-obsidian-950/85"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-white/90 px-3 py-1.5 dark:bg-obsidian-950/85"
               >
-                <div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {req.user_name}
-                  </span>{" "}
-                  <span className="font-mono text-[11px] text-slate-500">
-                    ({req.user_email})
                   </span>
-                  <span className="ml-2 font-mono text-[10px] text-amber-700 dark:text-amber-300">
-                    Verified via {req.verified_method}
+                  <span className="font-mono text-slate-500">({req.user_email})</span>
+                  <span className="font-mono text-[10px] text-amber-700 dark:text-amber-300">
+                    · {req.verified_method}
                   </span>
                 </div>
                 {adminQueue?.can_approve && (
@@ -220,14 +227,14 @@ export function DsarDashboardBanner({ session }: DsarDashboardBannerProps) {
                     type="button"
                     disabled={busyId === req.id}
                     onClick={() => void handleQuickRelease(req)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-obsidian-950 hover:bg-emerald-400 disabled:opacity-50"
+                    className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-500 px-2.5 text-[11px] font-semibold text-obsidian-950 hover:bg-emerald-400 disabled:opacity-50"
                   >
                     {busyId === req.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3 w-3" />
                     )}
-                    Approve &amp; Release Data (.zip)
+                    Release (.zip)
                   </button>
                 )}
               </div>

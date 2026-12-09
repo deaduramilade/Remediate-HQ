@@ -12,11 +12,13 @@ import binascii
 import hashlib
 import hmac
 import logging
+import os
 import posixpath
 import re
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -193,15 +195,71 @@ def _get_s3_client(settings: Settings) -> Any | None:
 
 
 def get_private_storage_base_dir(settings: Settings | None = None) -> Path:
-    """Resolve and create private local storage directory outside public web roots."""
+    """Resolve and create private storage directory (honoring Railway Persistent Volume mounts)."""
     cfg = settings or get_settings()
-    raw_dir = (cfg.PRIVATE_STORAGE_DIR or "storage/private").strip()
-    path = Path(raw_dir)
-    if not path.is_absolute():
-        path = _REPO_ROOT / path
+    raw_dir = (cfg.PRIVATE_STORAGE_DIR or "").strip()
+    railway_mount = (os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or "").strip()
+
+    if raw_dir and Path(raw_dir).is_absolute():
+        path = Path(raw_dir)
+    elif railway_mount:
+        # Automatically store on Railway's mounted Persistent Volume when available
+        path = Path(railway_mount) / "private"
+    else:
+        path = _REPO_ROOT / (raw_dir or "storage/private")
+
     resolved = path.resolve()
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved
+
+
+def get_storage_health_snapshot(settings: Settings | None = None) -> dict[str, Any]:
+    """Return live Railway Persistent Volume health & stored file inventory (zero secrets)."""
+    cfg = settings or get_settings()
+    railway_mount = (os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or "").strip() or None
+    base_dir = get_private_storage_base_dir(cfg)
+
+    writable = False
+    write_error: str | None = None
+    probe = base_dir / f".rhq_health_{secrets.token_hex(4)}.tmp"
+    try:
+        probe.write_bytes(b"ok")
+        probe.unlink(missing_ok=True)
+        writable = True
+    except OSError as exc:
+        write_error = f"{type(exc).__name__}: {exc}"
+
+    files: list[dict[str, Any]] = []
+    total_bytes = 0
+    try:
+        for item in base_dir.rglob("*"):
+            if item.is_file() and not item.name.startswith(".rhq_health_"):
+                st = item.stat()
+                total_bytes += st.st_size
+                rel = item.relative_to(base_dir).as_posix()
+                files.append(
+                    {
+                        "storage_key": rel,
+                        "size_bytes": st.st_size,
+                        "modified_at": datetime.fromtimestamp(
+                            st.st_mtime, tz=timezone.utc
+                        ).isoformat(),
+                    }
+                )
+    except OSError:
+        pass
+
+    files.sort(key=lambda r: r["modified_at"], reverse=True)
+    return {
+        "resolved_storage_dir": str(base_dir),
+        "railway_volume_mount_path": railway_mount,
+        "volume_writable": writable,
+        "volume_error": write_error,
+        "s3_configured": _is_s3_configured(cfg),
+        "stored_file_count": len(files),
+        "stored_bytes_total": total_bytes,
+        "recent_files": files[:15],
+    }
 
 
 def sanitize_attachment_filename(filename: str) -> str:

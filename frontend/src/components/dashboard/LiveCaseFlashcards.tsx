@@ -43,6 +43,7 @@ export interface FlashcardItem {
 
 interface LiveCaseFlashcardsProps {
   role: UserRole;
+  currentUserId?: string;
   evidenceItems: EvidenceItemRead[];
   findings?: FindingRead[];
   controls?: ControlDetail[];
@@ -83,17 +84,31 @@ function formatDeadlineBanner(dueDate: string, daysUntilDue: number): string {
 
 export function LiveCaseFlashcards({
   role,
+  currentUserId,
   evidenceItems,
   findings = [],
   controls = [],
 }: LiveCaseFlashcardsProps) {
+  const defaultScope: "priority" | "all" =
+    role === "SUPER_ADMIN" || role === "READ_ONLY_AUDITOR" ? "all" : "priority";
+  const [scope, setScope] = useState<"priority" | "all">(defaultScope);
   const [mode, setMode] = useState<"latest" | "deadlines">("latest");
   const [pageIdx, setPageIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const cards = useMemo<FlashcardItem[]>(() => {
+  const priorityLabel =
+    role === "EVIDENCE_REVIEWER"
+      ? "My Review Queue"
+      : role === "CONTROL_OWNER"
+        ? "My Assigned Cases"
+        : role === "SUPER_ADMIN"
+          ? "My Owned"
+          : "My Priority Queue";
+
+  const { priorityCards, allCards } = useMemo(() => {
     const controlMap = new Map(controls.map((c) => [c.id, c]));
-    const items: FlashcardItem[] = [];
+    const allItems: FlashcardItem[] = [];
+    const priorityItems: FlashcardItem[] = [];
 
     for (const ev of evidenceItems) {
       if (ev.status === "Accepted") continue;
@@ -113,7 +128,7 @@ export function LiveCaseFlashcards({
         urgency = "amber";
       }
 
-      items.push({
+      const card: FlashcardItem = {
         id: ev.id,
         kind: "CASE",
         badge,
@@ -128,8 +143,27 @@ export function LiveCaseFlashcards({
         urgency,
         createdAtMs: new Date(ev.created_at).getTime() || 0,
         openHref: role === "USER" ? "/cases" : "/evidence",
-        openLabel: "Open Case",
-      });
+        openLabel: role === "EVIDENCE_REVIEWER" ? "Review Case" : "Open Case",
+      };
+      allItems.push(card);
+
+      // Role-scoped priority screening (strict SoD for reviewers, ownership for owners)
+      const isMine = Boolean(currentUserId && ev.owner_id === currentUserId);
+      const isReviewableByMe =
+        (ev.status === "Submitted" || ev.status === "Under Review") &&
+        (!currentUserId || ev.owner_id !== currentUserId);
+
+      if (role === "EVIDENCE_REVIEWER" && isReviewableByMe) {
+        priorityItems.push(card);
+      } else if (role === "CONTROL_OWNER" && isMine) {
+        priorityItems.push(card);
+      } else if (role === "ADMIN" && (isMine || ev.status === "Submitted" || ev.status === "Under Review")) {
+        priorityItems.push(card);
+      } else if (role === "SUPER_ADMIN" && isMine) {
+        priorityItems.push(card);
+      } else if (role === "USER") {
+        priorityItems.push(card);
+      }
     }
 
     for (const f of findings) {
@@ -150,7 +184,7 @@ export function LiveCaseFlashcards({
             ? "OVERDUE"
             : f.status.toUpperCase();
 
-      items.push({
+      const card: FlashcardItem = {
         id: f.id,
         kind: "CAPA",
         badge: "CAPA",
@@ -165,14 +199,31 @@ export function LiveCaseFlashcards({
         createdAtMs: new Date(f.created_at).getTime() || 0,
         openHref: "/findings",
         openLabel: "Open CAPA",
-      });
+      };
+      allItems.push(card);
+
+      const isMyCapa = Boolean(currentUserId && f.owner_id === currentUserId);
+      if (role === "CONTROL_OWNER" && isMyCapa) {
+        priorityItems.push(card);
+      } else if (role === "ADMIN" && (isMyCapa || f.status === "Reopened" || days < 0)) {
+        priorityItems.push(card);
+      } else if (role === "SUPER_ADMIN" && isMyCapa) {
+        priorityItems.push(card);
+      }
     }
 
-    if (mode === "deadlines") {
-      return items.sort((a, b) => a.daysUntilDue - b.daysUntilDue);
-    }
-    return items.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  }, [evidenceItems, findings, controls, mode, role]);
+    const sortFn =
+      mode === "deadlines"
+        ? (a: FlashcardItem, b: FlashcardItem) => a.daysUntilDue - b.daysUntilDue
+        : (a: FlashcardItem, b: FlashcardItem) => b.createdAtMs - a.createdAtMs;
+
+    return {
+      priorityCards: [...priorityItems].sort(sortFn),
+      allCards: [...allItems].sort(sortFn),
+    };
+  }, [evidenceItems, findings, controls, mode, role, currentUserId]);
+
+  const cards = scope === "priority" ? priorityCards : allCards;
 
   const pageSize = 3;
   const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
@@ -180,7 +231,7 @@ export function LiveCaseFlashcards({
 
   useEffect(() => {
     setPageIdx(0);
-  }, [mode]);
+  }, [mode, scope]);
 
   useEffect(() => {
     if (paused || totalPages <= 1) return;
@@ -190,7 +241,7 @@ export function LiveCaseFlashcards({
     return () => window.clearInterval(id);
   }, [paused, totalPages]);
 
-  if (cards.length === 0) return null;
+  if (allCards.length === 0) return null;
 
   const visibleCards = cards.slice(
     safePageIdx * pageSize,
@@ -201,74 +252,116 @@ export function LiveCaseFlashcards({
     <section
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="rounded-2xl border border-[#E5E7EB] bg-white/95 p-4 shadow-sm backdrop-blur-xl sm:p-5 dark:border-white/[0.12] dark:bg-[#0B0E14]/85"
+      className="rounded-xl border border-[#E5E7EB] bg-white/95 p-3.5 shadow-sm backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#0B0E14]/85"
     >
-      {/* Flashcard Deck Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      {/* Compact Flashcard Deck Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
             <Zap className="h-3.5 w-3.5" />
           </span>
-          <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-slate-800 dark:text-slate-100">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-800 dark:text-slate-100">
             Live Case Flashcards
           </h2>
+
+          {/* Role-Scoped Queue vs. All Cases Toggle */}
+          {role !== "USER" && role !== "READ_ONLY_AUDITOR" && (
+            <div className="ml-1 inline-flex rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-0.5 text-[11px] dark:border-white/[0.10] dark:bg-obsidian-950">
+              <button
+                type="button"
+                onClick={() => setScope("priority")}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  scope === "priority"
+                    ? "bg-emerald-600 text-white shadow-sm dark:bg-emerald-500 dark:text-obsidian-950"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                }`}
+              >
+                {priorityLabel} ({priorityCards.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("all")}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  scope === "all"
+                    ? "bg-slate-900 text-white shadow-sm dark:bg-white/15 dark:text-slate-100"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                }`}
+              >
+                All Cases ({allCards.length})
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Mode Toggle */}
-        <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-0.5 text-xs dark:border-white/[0.10] dark:bg-obsidian-950">
-          <button
-            type="button"
-            onClick={() => setMode("latest")}
-            className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${
-              mode === "latest"
-                ? "bg-slate-900 text-white shadow-sm dark:bg-emerald-500 dark:text-obsidian-950"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-            }`}
-          >
-            Latest Assigned &amp; Submitted
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("deadlines")}
-            className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${
-              mode === "deadlines"
-                ? "bg-slate-900 text-white shadow-sm dark:bg-emerald-500 dark:text-obsidian-950"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-            }`}
-          >
-            Tightest Deadlines
-          </button>
-        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Sort Mode Toggle */}
+          <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-0.5 text-[11px] dark:border-white/[0.10] dark:bg-obsidian-950">
+            <button
+              type="button"
+              onClick={() => setMode("latest")}
+              className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                mode === "latest"
+                  ? "bg-slate-900 text-white shadow-sm dark:bg-emerald-500 dark:text-obsidian-950"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              }`}
+            >
+              Latest
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("deadlines")}
+              className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                mode === "deadlines"
+                  ? "bg-slate-900 text-white shadow-sm dark:bg-emerald-500 dark:text-obsidian-950"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              }`}
+            >
+              Deadlines
+            </button>
+          </div>
 
-        {/* Pagination Controls */}
-        <div className="flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-          <button
-            type="button"
-            onClick={() => setPageIdx((prev) => (prev - 1 + totalPages) % totalPages)}
-            disabled={totalPages <= 1}
-            aria-label="Previous flashcards"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.12] dark:bg-obsidian-900 dark:text-slate-200 dark:hover:bg-obsidian-850"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
-          <span>
-            <strong className="text-slate-900 dark:text-slate-100">{safePageIdx + 1}</strong> /{" "}
-            {totalPages}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPageIdx((prev) => (prev + 1) % totalPages)}
-            disabled={totalPages <= 1}
-            aria-label="Next flashcards"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.12] dark:bg-obsidian-900 dark:text-slate-200 dark:hover:bg-obsidian-850"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
+          {/* Pagination Controls */}
+          <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => setPageIdx((prev) => (prev - 1 + totalPages) % totalPages)}
+              disabled={totalPages <= 1}
+              aria-label="Previous flashcards"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.12] dark:bg-obsidian-900 dark:text-slate-200 dark:hover:bg-obsidian-850"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span>
+              <strong className="text-slate-900 dark:text-slate-100">{safePageIdx + 1}</strong>/
+              {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPageIdx((prev) => (prev + 1) % totalPages)}
+              disabled={totalPages <= 1}
+              aria-label="Next flashcards"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-white/[0.12] dark:bg-obsidian-900 dark:text-slate-200 dark:hover:bg-obsidian-850"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 3-Thumb Responsive Flashcard Grid */}
-      <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+      {visibleCards.length === 0 ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-slate-600 dark:border-white/[0.08] dark:bg-obsidian-950/60 dark:text-slate-300">
+          <span>No pending items in your {priorityLabel.toLowerCase()} right now.</span>
+          <button
+            type="button"
+            onClick={() => setScope("all")}
+            className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            View All Cases ({allCards.length}) →
+          </button>
+        </div>
+      ) : (
+        /* 3-Thumb Compact Responsive Flashcard Grid */
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {visibleCards.map((card) => {
           const Icon = pickDomainIcon(card.domainLabel, card.kind);
 
@@ -330,12 +423,12 @@ export function LiveCaseFlashcards({
                   </span>
                 </div>
 
-                {/* Visual Thumbnail Artwork Box */}
+                {/* Compact Visual Thumbnail Artwork Box */}
                 <div
-                  className={`mt-3 flex flex-col items-center justify-center rounded-lg border border-black/[0.06] bg-gradient-to-br px-3 py-4 text-center dark:border-white/[0.08] ${thumbGradient}`}
+                  className={`mt-2.5 flex items-center justify-center gap-2 rounded-lg border border-black/[0.06] bg-gradient-to-br px-3 py-2.5 text-center dark:border-white/[0.08] ${thumbGradient}`}
                 >
-                  <Icon className={`h-7 w-7 ${iconTone}`} />
-                  <p className="mt-2 truncate font-mono text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                  <Icon className={`h-5 w-5 shrink-0 ${iconTone}`} />
+                  <p className="truncate font-mono text-[11px] font-medium text-slate-700 dark:text-slate-300">
                     {card.domainLabel} · {card.subLabel}
                   </p>
                 </div>
@@ -388,7 +481,8 @@ export function LiveCaseFlashcards({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

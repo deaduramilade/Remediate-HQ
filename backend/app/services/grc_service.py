@@ -2898,11 +2898,20 @@ def authorize_attachment_download(
                 (v for v in ev.versions if v.version_number == version_number),
                 None,
             )
-            if version is None or not version.storage_key:
+            if version is None:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Protected attachment version not found.",
                 )
+
+            resolved_storage_key = (
+                version.storage_key
+                or f"evidence/{ev.id}/v{version.version_number}-summary.pdf"
+            )
+            resolved_filename = (
+                version.original_filename
+                or f"{ev.id}_v{version.version_number}_summary.pdf"
+            )
 
             users_by_id = _user_lookup()
             is_authorized = (
@@ -2955,7 +2964,7 @@ def authorize_attachment_download(
             _grc_store.audit_logs.append(allowed_rec)
 
             signed_url, ttl = build_signed_download_url(
-                storage_key=version.storage_key,
+                storage_key=resolved_storage_key,
                 evidence_id=ev.id,
                 version_number=version.version_number,
                 actor_id=session.user.id,
@@ -2963,12 +2972,12 @@ def authorize_attachment_download(
             return AttachmentDownloadResponse(
                 evidence_id=ev.id,
                 version_number=version.version_number,
-                original_filename=version.original_filename or f"{ev.id}_v{version.version_number}.pdf",
-                storage_key=version.storage_key,
+                original_filename=resolved_filename,
+                storage_key=resolved_storage_key,
                 signed_download_url=signed_url,
                 expires_in_seconds=ttl,
                 authorized_role=session.user.role,
-                sha256_digest=get_stored_attachment_digest(version.storage_key),
+                sha256_digest=get_stored_attachment_digest(resolved_storage_key),
             )
         except Exception:
             if db is not None:

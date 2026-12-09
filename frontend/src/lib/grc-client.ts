@@ -649,6 +649,25 @@ export function deleteMyAccount(payload: {
   );
 }
 
+export interface StorageHealthSnapshot {
+  resolved_storage_dir: string;
+  railway_volume_mount_path: string | null;
+  volume_writable: boolean;
+  volume_error: string | null;
+  s3_configured: boolean;
+  stored_file_count: number;
+  stored_bytes_total: number;
+  recent_files: {
+    storage_key: string;
+    size_bytes: number;
+    modified_at: string;
+  }[];
+}
+
+export function fetchStorageHealth(): Promise<StorageHealthSnapshot> {
+  return requestJson<StorageHealthSnapshot>("/api/grc/admin/storage-health");
+}
+
 export function fetchAdminDsarQueue(): Promise<AdminDsarQueueResponse> {
   return requestJson<AdminDsarQueueResponse>("/api/grc/admin/dsar");
 }

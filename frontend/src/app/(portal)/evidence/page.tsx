@@ -16,15 +16,16 @@ import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
+  downloadEvidenceAttachmentBytes,
   fetchControls,
   fetchDirectoryUsers,
   fetchEvidenceItems,
   GrcApiError,
   overrideEvidenceOwner,
-  requestProtectedAttachmentDownload,
   submitEvidenceReview,
   submitEvidenceVersion,
   submitMultimodalIntake,
+  triggerBlobDownload,
 } from "@/lib/grc-client";
 import type {
   ControlDetail,
@@ -401,34 +402,32 @@ export default function EvidencePage() {
                     )}
                     <div className="mt-2 flex flex-wrap gap-3 font-mono text-[11px] text-slate-500">
                       <span>By: {ver.submitted_by_name}</span>
-                      {ver.original_filename && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setError(null);
-                            setFeedback(null);
-                            try {
-                              const dl = await requestProtectedAttachmentDownload(
-                                selected.id,
-                                ver.version_number
-                              );
-                              setFeedback(
-                                `Authorized (${dl.authorized_role}): Signed URL valid for ${dl.expires_in_seconds}s — ${dl.signed_download_url}`
-                              );
-                            } catch (err) {
-                              setError(
-                                err instanceof GrcApiError
-                                  ? err.message
-                                  : "Protected attachment download failed."
-                              );
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#FAFAFA] px-2 py-0.5 text-slate-700 hover:border-emerald-500/40 hover:text-emerald-700 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-200 dark:hover:text-emerald-400"
-                        >
-                          <Download className="h-3 w-3" />
-                          {ver.original_filename}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setError(null);
+                          setFeedback(null);
+                          try {
+                            const { blob, filename } = await downloadEvidenceAttachmentBytes(
+                              selected.id,
+                              ver.version_number,
+                              ver.original_filename ?? `${selected.id}_v${ver.version_number}.pdf`
+                            );
+                            triggerBlobDownload(blob, filename);
+                            setFeedback(`Downloaded ${filename} (${selected.id} v${ver.version_number}).`);
+                          } catch (err) {
+                            setError(
+                              err instanceof GrcApiError
+                                ? err.message
+                                : "Protected attachment download failed."
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
+                      >
+                        <Download className="h-3 w-3" />
+                        {ver.original_filename || `Download v${ver.version_number} PDF`}
+                      </button>
                       {ver.external_link && (
                         <a
                           href={ver.external_link}

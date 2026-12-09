@@ -378,15 +378,26 @@ def stream_protected_attachment_artifact(
         version_number,
         session,
     )
+    safe_header_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
     return Response(
         content=payload_bytes,
         media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": f'attachment; filename="{safe_header_name}"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get("/admin/storage-health")
+def get_admin_storage_health(
+    session: SessionInfoResponse = Depends(require_roles("ADMIN", "SUPER_ADMIN")),
+) -> dict[str, object]:
+    """Return live Railway Persistent Volume health & stored file count (zero secrets)."""
+    from app.services.storage_service import get_storage_health_snapshot
+
+    return get_storage_health_snapshot()
 
 
 @router.put("/controls/{control_id}", response_model=ControlDetail)
