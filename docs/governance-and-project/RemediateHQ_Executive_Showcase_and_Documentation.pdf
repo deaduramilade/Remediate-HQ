@@ -18,7 +18,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 6755 >>
+<< /Length 6771 >>
 stream
 q 0.060 0.090 0.160 rg 0.0 612.0 612.0 180.0 re f Q
 q 0.060 0.730 0.510 rg 0.0 607.0 612.0 5.0 re f Q
@@ -82,8 +82,8 @@ BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 146.1 Td (Next.js 15 \(TypeScript, Tail
 BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 135.6 Td (2.0\) + PostgreSQL) Tj ET
 q 0.970 0.980 0.990 rg 0.860 0.890 0.920 RG 0.50 w 44.0 101.6 524.0 28.0 re B Q
 BT 0.060 0.090 0.160 rg /F2 7.8 Tf 50.0 118.1 Td (Cloud & Edge Services) Tj ET
-BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 118.1 Td (Cloudflare Turnstile, Cloudflare R2 \(boto3 s3v4\), Resend Transactional) Tj ET
-BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 107.6 Td (Email \(+ SMTP standby\)) Tj ET
+BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 118.1 Td (Cloudflare Turnstile, Backblaze B2 Private S3 \(boto3 s3v4\) + Railway) Tj ET
+BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 107.6 Td (Persistent Volume, Resend Email \(+ SMTP\)) Tj ET
 q 1.000 1.000 1.000 rg 0.860 0.890 0.920 RG 0.50 w 44.0 73.6 524.0 28.0 re B Q
 BT 0.060 0.090 0.160 rg /F2 7.8 Tf 50.0 90.1 Td (Regulatory Alignment) Tj ET
 BT 0.280 0.330 0.410 rg /F1 7.8 Tf 200.0 90.1 Td (NIST CSF 2.0 outcome mapping, NDPA 2023 & GDPR data rights, CWE-1236 CSV) Tj ET
@@ -251,7 +251,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 6247 >>
+<< /Length 6490 >>
 stream
 q 0.060 0.090 0.160 rg 0.0 756.0 612.0 36.0 re f Q
 q 0.060 0.730 0.510 rg 0.0 753.0 612.0 3.0 re f Q
@@ -308,10 +308,12 @@ BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 294.4 Td (messages/metadata or permanent
 BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 281.6 Td (revoking sessions and pseudonymizing PII while preserving immutable audit_logs for) Tj ET
 BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 268.8 Td (regulatory integrity.) Tj ET
 q 0.060 0.730 0.510 rg 46.0 254.5 4.0 4.0 re f Q
-BT 0.060 0.090 0.160 rg /F2 9.0 Tf 56.0 253.0 Td (Cloudflare R2 \(boto3 s3v4\) Private Object Storage:) Tj ET
-BT 0.280 0.330 0.410 rg /F1 9.0 Tf 266.0 253.0 Td (Supports durable private Cloudflare) Tj ET
-BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 240.2 Td (R2 storage with SHA-256 integrity metadata, fail-closed 503 write protection,) Tj ET
-BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 227.4 Td (executable/HTML/SVG blocking, and automatic local fallback when unset.) Tj ET
+BT 0.060 0.090 0.160 rg /F2 9.0 Tf 56.0 253.0 Td (Live Backblaze B2 \(S3v4\) + Railway Persistent Volume Storage:) Tj ET
+BT 0.280 0.330 0.410 rg /F1 9.0 Tf 266.0 253.0 Td (Dual-layer durable) Tj ET
+BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 240.2 Td (private storage deployed on Railway: uploads persist to a private Backblaze B2) Tj ET
+BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 227.4 Td (S3-compatible bucket \(boto3 s3v4 with SHA-256 integrity metadata and fail-closed 503) Tj ET
+BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 214.6 Td (write protection\) mirrored to a persistent Railway Volume \(/app/storage/private\) with) Tj ET
+BT 0.280 0.330 0.410 rg /F1 9.0 Tf 56.0 201.8 Td (executable/HTML/SVG blocking.) Tj ET
 q 0.860 0.890 0.920 RG 0.6 w 44 36 m 568 36 l S Q
 BT 0.580 0.640 0.720 rg /F1 7.8 Tf 44 24 Td (RemediateHQ | GRC208 Capstone \(Group 2\) | PayBridge NG | https://remediatehq.tech) Tj ET
 BT 0.580 0.640 0.720 rg /F2 7.8 Tf 520 24 Td (Page 4 of 6) Tj ET
@@ -491,18 +493,18 @@ xref
 0000000294 00000 n 
 0000000362 00000 n 
 0000000508 00000 n 
-0000007315 00000 n 
-0000007461 00000 n 
-0000014320 00000 n 
-0000014468 00000 n 
-0000021216 00000 n 
-0000021364 00000 n 
-0000027664 00000 n 
-0000027812 00000 n 
-0000038211 00000 n 
-0000038359 00000 n 
+0000007331 00000 n 
+0000007477 00000 n 
+0000014336 00000 n 
+0000014484 00000 n 
+0000021232 00000 n 
+0000021380 00000 n 
+0000027923 00000 n 
+0000028071 00000 n 
+0000038470 00000 n 
+0000038618 00000 n 
 trailer
 << /Size 18 /Root 1 0 R >>
 startxref
-40911
+41170
 %%EOF

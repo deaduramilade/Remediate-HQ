@@ -2,7 +2,7 @@
 
 > **Category:** Governance & Project · **Repository:** `https://github.com/deaduramilade/Remediate-HQ` · **Active Branch:** `main`  
 > **Phase:** Production Live on Railway (`https://remediatehq.tech`) · Full Security, Messaging, DSAR & Privacy Suite Complete  
-> **Last Verified:** `2026-12-08` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
+> **Last Verified:** `2026-12-09` · **Target Deadline:** **December 15, 2026 at 11:59 PM WAT**
 
 ---
 
@@ -63,9 +63,11 @@
   - Completed 3 cleanup waves (`e45ad3a`, `4cdf6b4`, `80a1794`): deleted unused `ModulePlaceholder.tsx`, deduplicated `auth-client.ts` & `grc-client.ts` (`requestBlob`, `triggerBlobDownload`), slimmed Landing Page `page.tsx` (`638 -> 397` lines) + `landing-content.ts`, added shared `AlertBanner.tsx`, extracted `ActiveSessionsPanel.tsx`, and consolidated backend PDF/sanitization helpers into `common.py`.
   - Remediated all 7 security audit findings (`a2fa26a`–Fix #7): gated internal GRC read/export routes against `USER` (`403`, verified by `verify_user_rbac_isolation.py`), added global HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, WebAuthn-safe `Permissions-Policy`), enforced strict `/api/[...path]` namespace allowlisting & traversal blocking, disabled production `/docs`/`/redoc`/`/openapi.json`, hardened client IP parsing against `X-Forwarded-For` spoofing + `20/15m` passkey IP burst rate limiting, masked production `500` errors, narrowed CORS `allow_headers`, and blocked backslash redirects on `/login`.
 
-  - Wired live **Cloudflare R2 (`boto3` `s3v4`)** private object storage into `storage_service.py` (`put_object`, `get_object`, `head_object` SHA-256 metadata, fail-closed `503` on R2 write errors, automatic `private_local` fallback when R2 env vars are unset) + added `verify_r2_storage.py` (`4/4` PASS).
+  - Wired and provisioned live **Backblaze B2 Private S3 (`boto3` `s3v4`)** + **Railway Persistent Volume (`/app/storage/private`)** dual-layer storage in `storage_service.py` (`put_object`, `get_object`, `head_object` SHA-256 metadata, fail-closed `503` on write errors) + `verify_r2_storage.py` (`4/4` PASS).
+  - Refined **Real-Time Team Movement Board** (`e3e8cde`) with a pinpointed **"Currently Live"** spotlight strip, accurate 13-route activity labels, instant route-switch presence sync, and accurate workspace lane cursors.
+  - Published team roles (`README.md`, `7fad431`) and 6-page **`RemediateHQ_Executive_Showcase_and_Documentation.pdf`** for GRC208 capstone submission.
 
-### Latest Verified Checks (`2026-12-08`)
+### Latest Verified Checks (`2026-12-09`)
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
 - **Backend Regression Suites (13/13 Green — 73/73 Assertions Passing):**
@@ -93,7 +95,7 @@
 | **PostgreSQL Persistence** | SQLAlchemy 2.0 ORM, portable `Uuid` columns, additive `users`/`user_sessions` column upgrades, strict `DATABASE_URL` validation, and `--strict` idempotent seed verified cleanly on schema/code. | `DATABASE_URL` is currently unset locally; execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit-log `UPDATE`/`DELETE`. |
 | **Cloudflare Turnstile & OAuth SSO** | `TurnstileGate.tsx`, `SessionLockedGate.tsx`, fail-closed Turnstile verification, and Google/Microsoft OAuth 2.0 PKCE `S256` flows (`503` guard when unset). | Live end-to-end callback verification requires real Turnstile site/secret keys and Google/Microsoft OAuth app credentials in `.env`. |
 | **Transactional Email Alerts** | Auth sign-in/sign-up alerts + GRC lifecycle notifications (`NEW_CASE_ASSIGNED` through `CASE_COMPLETED_WITH_SOLUTION`) queue safely as `queued_sandbox` in local dev. | Live inbox delivery requires provisioning `RESEND_API_KEY` or SMTP credentials in deployed environment variables. |
-| **Private Object Storage (S3 / R2)** | `storage_service.py` enforces path sanitization, MIME/extension checks, size limits (`413`), SHA-256 digests, HMAC URLs, and RBAC `403` guards locally. | Live S3/R2 bucket read/write verification awaits production storage credentials and bucket bindings. |
+| **Private Object Storage (Backblaze B2 S3v4 + Railway Volume)** | Live & deployed on Railway: `storage_service.py` persists attachments to a private Backblaze B2 S3v4 bucket mirrored to `/app/storage/private` persistent volume with MIME/extension allowlists, `.exe`/`.svg`/`.html` blocklists, SHA-256 digests, HMAC URLs, and RBAC `403` guards. | **Complete & Live on Railway.** |
 | **Browser Visual QA** | Production build (`18/18` routes) and strict `0.2cm` layout code complete and dev servers live locally (`:3000`, `:8000`). | Manual or Playwright/Chrome DevTools browser walkthrough of `/settings`, audio cues, `PresenceCards`, corner banner, attendance log, and calendar across desktop/mobile viewports (Chrome DevTools MCP was unavailable during this run). |
 
 ---
