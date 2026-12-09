@@ -63,15 +63,15 @@
   - Completed 3 cleanup waves (`e45ad3a`, `4cdf6b4`, `80a1794`): deleted unused `ModulePlaceholder.tsx`, deduplicated `auth-client.ts` & `grc-client.ts` (`requestBlob`, `triggerBlobDownload`), slimmed Landing Page `page.tsx` (`638 -> 397` lines) + `landing-content.ts`, added shared `AlertBanner.tsx`, extracted `ActiveSessionsPanel.tsx`, and consolidated backend PDF/sanitization helpers into `common.py`.
   - Remediated all 7 security audit findings (`a2fa26a`–Fix #7): gated internal GRC read/export routes against `USER` (`403`, verified by `verify_user_rbac_isolation.py`), added global HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, WebAuthn-safe `Permissions-Policy`), enforced strict `/api/[...path]` namespace allowlisting & traversal blocking, disabled production `/docs`/`/redoc`/`/openapi.json`, hardened client IP parsing against `X-Forwarded-For` spoofing + `20/15m` passkey IP burst rate limiting, masked production `500` errors, narrowed CORS `allow_headers`, and blocked backslash redirects on `/login`.
 
-  - Wired and provisioned live **Backblaze B2 Private S3 (`boto3` `s3v4`)** + **Railway Persistent Volume (`/app/storage/private`)** dual-layer storage in `storage_service.py` (`put_object`, `get_object`, `head_object` SHA-256 metadata, fail-closed `503` on write errors) + `verify_r2_storage.py` (`4/4` PASS).
+  - Wired and provisioned live **Backblaze B2 Private S3 (`boto3` `s3v4`)** + **Railway Persistent Volume (`/app/storage/private`)** dual-layer storage in `storage_service.py` (endpoint normalization, B2 region auto-detection, Backblaze-compatible checksum config, fail-forward to persistent volume, fail-closed `503` on dual failure) + `verify_s3_b2_storage.py` (`5/5` PASS).
   - Refined **Real-Time Team Movement Board** (`e3e8cde`) with a pinpointed **"Currently Live"** spotlight strip, accurate 13-route activity labels, instant route-switch presence sync, and accurate workspace lane cursors.
   - Published team roles (`README.md`, `7fad431`) and 6-page **`RemediateHQ_Executive_Showcase_and_Documentation.pdf`** for GRC208 capstone submission.
 
 ### Latest Verified Checks (`2026-12-09`)
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
-- **Backend Regression Suites (13/13 Green — 73/73 Assertions Passing):**
-  - `backend/tests/verify_r2_storage.py` (`4/4` PASS)
+- **Backend Regression Suites (13/13 Green — 74/74 Assertions Passing):**
+  - `backend/tests/verify_s3_b2_storage.py` (`5/5` PASS)
   - `backend/tests/verify_user_rbac_isolation.py` (`3/3` PASS)
   - `backend/tests/verify_report_email_delivery.py` (`6/6` PASS)
   - `backend/tests/verify_notifications_scoping.py` (`4/4` PASS)
@@ -102,7 +102,7 @@
 
 ## 3. What Is Next to Do (Team & December 15, 2026 Submission Roadmap)
 
-1. **Provision Live `.env` & Seed External PostgreSQL:** Populate untracked `.env`, `backend/.env`, and `frontend/.env.local` with real PostgreSQL, Turnstile, Resend/SMTP, OAuth, and S3/R2 secrets, run `PYTHONPATH=backend python -m app.db.seed --strict` twice (confirming `0` duplicates), and execute `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;`.
+1. **Provision Live `.env` & Seed External PostgreSQL:** Populate untracked `.env`, `backend/.env`, and `frontend/.env.local` with real PostgreSQL, Turnstile, Resend/SMTP, OAuth, and Backblaze B2 / S3 secrets, run `PYTHONPATH=backend python -m app.db.seed --strict` twice (confirming `0` duplicates), and execute `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;`.
 2. **Manual / Staging Browser & Viewport QA:** Verify Web Audio chimes/cadences, display name updates, personal session revocation, profile-only work hours, PinUI `PresenceCards`, corner admin login/logout banners, Attendance Log, and Work/Deadline Calendar across Dark & Light themes and merge `feat/session-turnstile-lock` when approved.
 3. **Assemble Final PDF Report & Slide Deck:** Compile the final GRC208 PDF report (using the `223`-word executive abstract and checklist in [CAPSTONE_SUBMISSION_READINESS.md](./CAPSTONE_SUBMISSION_READINESS.md)), render the 11-slide defense deck, and record final Group 2 contributor sign-offs.
 4. **Record Walkthrough Video & Submit to E-Campus:** Record the 8–12 minute live walkthrough covering Scenarios 1–10 against the running app and upload the final package before **December 15, 2026 at 11:59 PM WAT**.

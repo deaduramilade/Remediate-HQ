@@ -102,7 +102,7 @@ Full milestone details and pre-defense checklists live in [PROJECT_STATUS.md](./
 | Stage | Current Summary | Verification / Target |
 | :--- | :--- | :--- |
 | **Done (Live on `remediatehq.tech`)** | Full production Next.js 15 + FastAPI + PostgreSQL platform deployed on Railway at **`https://remediatehq.tech`** with valid SSL/HSTS, verified Resend email (`no-reply@remediatehq.tech`), Cloudflare Turnstile + Email OTP + **native platform FIDO2/WebAuthn Passkeys**, 8 hashed recovery codes + Dual-Control Break-Glass + Compromise Lockdown, least-privilege **`USER`** self-signup role, `/cases` multi-modal submission portal + tailored `USER` dashboard, **Live Case &amp; Deadline Flashcards**, anti-spam `/messages` (searchable name/email picker, unread badge, unified `@paybridge.ng` alias email relay, case-to-`/messages` alerts), **Admin Command Room** (live chat, pinned notes, automated per-person work progress tracker), **Mandatory Signed Data Use &amp; Privacy Agreement (`v1.0`)**, **7-day DSAR Export with daily reminders + Super-Admin/DPO approval &amp; read-only Admin queue**, verified personal data &amp; pseudonymized account deletion, all GRC modules (`CTL-02`, `EV-014`, `EV-019`, `FND-04`), and live-parity CSV/PDF reports. | Full `app.main` import, `6/6` backend regression suites (`37/37` checks: privacy/DSAR/DPO `6/6`, alias/admin-room `5/5`, recovery/lockdown `5/5`, TTL clamp `4/4`, Turnstile lock `7/7`, account/passkey/work-time `10/10`), `tsc --noEmit` (`0` errors), and `20/20` `next build` routes passing on `main` |
-| **Optional Production Hardening** | Local private attachment storage (`storage/private/`) works with SHA-256 &amp; `403` RBAC isolation; connecting a Cloudflare R2 / S3 bucket and running `REVOKE UPDATE, DELETE ON audit_logs` on a dedicated app DB role makes evidence binaries durable across container redeploys. | Optional cloud storage binding |
+| **Optional Production Hardening** | Dual-layer private attachment storage (`Backblaze B2 S3v4` + Railway Persistent Volume `/app/storage/private`) works with SHA-256 &amp; `403` RBAC isolation; running `REVOKE UPDATE, DELETE ON audit_logs` on a dedicated app DB role completes database-level append-only enforcement. | Optional DB role hardening |
 | **Next to Do** | Run final desktop/mobile walkthrough QA across Scenarios 1–10 on `https://remediatehq.tech`, compile the final GRC208 PDF report &amp; 10–12 slide defense deck, record the 8–12 min live walkthrough video, and upload to E-Campus. | **December 15, 2026 (11:59 PM WAT)** E-Campus submission |
 
 ---
@@ -137,7 +137,7 @@ cp .env.example .env
 cp .env.example frontend/.env.local
 ```
 
-Populate `.env` and `frontend/.env.local` with your PostgreSQL DSN, Cloudflare Turnstile keys, Email provider credentials (`RESEND_API_KEY` or SMTP), Google/Microsoft OAuth credentials, and S3/R2 or `PRIVATE_STORAGE_DIR` settings.
+Populate `.env` and `frontend/.env.local` with your PostgreSQL DSN, Cloudflare Turnstile keys, Email provider credentials (`RESEND_API_KEY` or SMTP), Google/Microsoft OAuth credentials, and Backblaze B2 / S3 or `PRIVATE_STORAGE_DIR` settings.
 
 ### 2. Frontend Setup &amp; Build (`frontend/`)
 Requires **Node.js 20+** and **npm**:

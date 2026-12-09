@@ -68,10 +68,10 @@ class Settings(BaseSettings):
     WEBAUTHN_ORIGIN: str = Field(default="")
     APP_BASE_URL: str = Field(default="")
 
-    # Private Object Storage (Protected Evidence Attachments)
+    # Private Object Storage (Protected Evidence Attachments — Backblaze B2 / S3 + Volume)
     PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
     STORAGE_BUCKET_NAME: str | None = Field(default=None)
-    STORAGE_REGION: str = Field(default="auto")
+    STORAGE_REGION: str = Field(default="us-east-1")
     STORAGE_ENDPOINT_URL: str | None = Field(default=None)
     STORAGE_ACCESS_KEY_ID: str | None = Field(default=None)
     STORAGE_SECRET_ACCESS_KEY: str | None = Field(default=None)

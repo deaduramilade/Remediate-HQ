@@ -1,7 +1,8 @@
 """Private attachment storage, sanitization, MIME/size validation, and signed URL helpers.
 
-Supports S3/R2-compatible configuration and a fail-closed private local directory
-outside public web roots (`PRIVATE_STORAGE_DIR`, ignored by Git). Zero hardcoded secrets.
+Supports S3-compatible private object storage (e.g., Backblaze B2, AWS S3) paired with a
+durable private local/volume directory outside public web roots (`PRIVATE_STORAGE_DIR`,
+ignored by Git). Zero hardcoded secrets.
 """
 
 from __future__ import annotations
@@ -105,7 +106,7 @@ class StoredAttachment:
     content_type: str
     size_bytes: int
     sha256_digest: str | None
-    backend: Literal["private_local", "s3_r2_configured", "metadata_only"]
+    backend: Literal["private_local", "s3_compatible", "metadata_only"]
 
 
 def _has_real_secret(value: str | None) -> bool:
@@ -118,7 +119,28 @@ def _has_real_secret(value: str | None) -> bool:
     )
 
 
-def _is_r2_configured(settings: Settings) -> bool:
+def _normalize_s3_endpoint(raw_endpoint: str) -> str:
+    """Normalize S3-compatible endpoint URLs (auto-prefix https:// if omitted)."""
+    cleaned = raw_endpoint.strip().rstrip("/")
+    if cleaned and not re.match(r"^https?://", cleaned, flags=re.IGNORECASE):
+        cleaned = f"https://{cleaned}"
+    return cleaned
+
+
+def _resolve_s3_region(settings: Settings, normalized_endpoint: str) -> str:
+    """Resolve S3 signing region, auto-extracting Backblaze B2 region when unset or 'auto'."""
+    configured = (settings.STORAGE_REGION or "").strip()
+    if configured and configured.lower() != "auto":
+        return configured
+    b2_match = re.search(
+        r"s3\.([a-z0-9-]+)\.backblazeb2\.com", normalized_endpoint, flags=re.IGNORECASE
+    )
+    if b2_match:
+        return b2_match.group(1)
+    return "us-east-1"
+
+
+def _is_s3_configured(settings: Settings) -> bool:
     return (
         _has_real_secret(settings.STORAGE_ENDPOINT_URL)
         and _has_real_secret(settings.STORAGE_ACCESS_KEY_ID)
@@ -127,26 +149,46 @@ def _is_r2_configured(settings: Settings) -> bool:
     )
 
 
-def _get_r2_client(settings: Settings) -> Any | None:
-    """Build a Cloudflare R2 / S3v4 client when bucket credentials are configured."""
-    if not _is_r2_configured(settings):
+def _build_s3_config() -> Any:
+    """Build botocore Config compatible with Backblaze B2 & standard S3v4 endpoints."""
+    from botocore.config import Config
+
+    base_kwargs: dict[str, Any] = {
+        "signature_version": "s3v4",
+        "s3": {"addressing_style": "path"},
+        "connect_timeout": 5,
+        "read_timeout": 15,
+        "retries": {"max_attempts": 2, "mode": "standard"},
+    }
+    try:
+        return Config(
+            **base_kwargs,
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except TypeError:
+        return Config(**base_kwargs)
+
+
+def _get_s3_client(settings: Settings) -> Any | None:
+    """Build a Backblaze B2 / S3v4 client when private bucket credentials are configured."""
+    if not _is_s3_configured(settings):
         return None
     try:
         import boto3
-        from botocore.config import Config
     except ImportError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Cloudflare R2 is configured but boto3 is not installed.",
-        ) from exc
+        logger.warning("Private S3 storage is configured but boto3 is not installed: %s", exc)
+        return None
 
+    endpoint = _normalize_s3_endpoint(settings.STORAGE_ENDPOINT_URL or "")
+    region = _resolve_s3_region(settings, endpoint)
     return boto3.client(
         "s3",
-        endpoint_url=settings.STORAGE_ENDPOINT_URL.strip(),  # type: ignore[union-attr]
+        endpoint_url=endpoint,
         aws_access_key_id=settings.STORAGE_ACCESS_KEY_ID.strip(),  # type: ignore[union-attr]
         aws_secret_access_key=settings.STORAGE_SECRET_ACCESS_KEY.strip(),  # type: ignore[union-attr]
-        region_name=(settings.STORAGE_REGION or "auto").strip() or "auto",
-        config=Config(signature_version="s3v4"),
+        region_name=region,
+        config=_build_s3_config(),
     )
 
 
@@ -300,43 +342,8 @@ def store_private_attachment(
     settings = get_settings()
     sha256_digest = hashlib.sha256(decoded_bytes).hexdigest()
 
-    r2_client = _get_r2_client(settings)
-    if r2_client is not None:
-        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
-        try:
-            r2_client.put_object(
-                Bucket=bucket,
-                Key=storage_key,
-                Body=decoded_bytes,
-                ContentType=resolved_mime,
-                Metadata={"sha256": sha256_digest, "original_filename": safe_name[:120]},
-            )
-        except Exception as exc:
-            logger.error("Cloudflare R2 upload failed for %s: %s", storage_key, exc)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Failed to store attachment in private Cloudflare R2 bucket.",
-            ) from exc
-
-        # Best-effort local cache write for fast same-container reads
-        try:
-            base_dir = get_private_storage_base_dir(settings)
-            target_path = (base_dir / storage_key).resolve()
-            if target_path.is_relative_to(base_dir):
-                target_path.parent.mkdir(parents=True, exist_ok=True)
-                target_path.write_bytes(decoded_bytes)
-        except OSError:
-            pass
-
-        return StoredAttachment(
-            storage_key=storage_key,
-            original_filename=safe_name,
-            content_type=resolved_mime,
-            size_bytes=size_bytes,
-            sha256_digest=sha256_digest,
-            backend="s3_r2_configured",
-        )
-
+    # Always persist to private local / Railway Persistent Volume first for durable fail-forward
+    local_saved = False
     base_dir = get_private_storage_base_dir(settings)
     target_path = (base_dir / storage_key).resolve()
     if not target_path.is_relative_to(base_dir):
@@ -344,9 +351,50 @@ def store_private_attachment(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Storage path escaped private storage root.",
         )
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_bytes(decoded_bytes)
+        local_saved = True
+    except OSError as exc:
+        logger.warning("Private local/volume write failed for %s: %s", storage_key, exc)
 
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    target_path.write_bytes(decoded_bytes)
+    s3_client = _get_s3_client(settings)
+    if s3_client is not None:
+        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
+        try:
+            s3_client.put_object(
+                Bucket=bucket,
+                Key=storage_key,
+                Body=decoded_bytes,
+                ContentType=resolved_mime,
+                Metadata={"sha256": sha256_digest, "original_filename": safe_name[:120]},
+            )
+            return StoredAttachment(
+                storage_key=storage_key,
+                original_filename=safe_name,
+                content_type=resolved_mime,
+                size_bytes=size_bytes,
+                sha256_digest=sha256_digest,
+                backend="s3_compatible",
+            )
+        except Exception as exc:
+            logger.warning(
+                "Private S3/B2 upload failed for %s (%s): %s",
+                storage_key,
+                type(exc).__name__,
+                exc,
+            )
+            if not local_saved:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to store attachment in private object storage.",
+                ) from exc
+
+    if not local_saved:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to store attachment in private storage.",
+        )
 
     return StoredAttachment(
         storage_key=storage_key,
@@ -397,25 +445,25 @@ def read_private_attachment(
     original_filename: str | None = None,
     fallback_title: str = "",
 ) -> tuple[bytes, str, str]:
-    """Read stored bytes + MIME type + SHA-256 digest from Cloudflare R2 or private local storage."""
+    """Read stored bytes + MIME type + SHA-256 digest from Backblaze B2/S3 or private volume."""
     target = _validate_storage_key(storage_key)
     leaf = original_filename or Path(storage_key).name
     ext = f".{leaf.rsplit('.', 1)[1].lower()}" if "." in leaf else ".pdf"
     mime = ALLOWED_ATTACHMENT_EXTENSIONS.get(ext, "application/octet-stream")
 
     settings = get_settings()
-    r2_client = _get_r2_client(settings)
-    if r2_client is not None:
+    s3_client = _get_s3_client(settings)
+    if s3_client is not None:
         bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
         try:
-            obj = r2_client.get_object(Bucket=bucket, Key=storage_key.strip())
+            obj = s3_client.get_object(Bucket=bucket, Key=storage_key.strip())
             body = obj.get("Body")
             data = body.read() if body is not None else b""
             if data:
                 remote_mime = obj.get("ContentType") or mime
                 return data, remote_mime, hashlib.sha256(data).hexdigest()
         except Exception as exc:
-            logger.debug("R2 get_object miss/fallback for %s: %s", storage_key, exc)
+            logger.debug("Private S3/B2 get_object miss/fallback for %s: %s", storage_key, exc)
 
     if target.is_file():
         data = target.read_bytes()
@@ -432,7 +480,7 @@ def read_private_attachment(
 
 
 def get_stored_attachment_digest(storage_key: str) -> str | None:
-    """Return SHA-256 hex digest from local cache or Cloudflare R2 object metadata."""
+    """Return SHA-256 hex digest from private volume or Backblaze B2/S3 object metadata."""
     try:
         target = _validate_storage_key(storage_key)
     except HTTPException:
@@ -441,14 +489,11 @@ def get_stored_attachment_digest(storage_key: str) -> str | None:
         return hashlib.sha256(target.read_bytes()).hexdigest()
 
     settings = get_settings()
-    try:
-        r2_client = _get_r2_client(settings)
-    except HTTPException:
-        return None
-    if r2_client is not None:
+    s3_client = _get_s3_client(settings)
+    if s3_client is not None:
         bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
         try:
-            head = r2_client.head_object(Bucket=bucket, Key=storage_key.strip())
+            head = s3_client.head_object(Bucket=bucket, Key=storage_key.strip())
             meta = head.get("Metadata") or {}
             digest = meta.get("sha256")
             if isinstance(digest, str) and digest.strip():
@@ -477,14 +522,9 @@ def build_signed_download_url(
     canonical = f"{storage_key}:{evidence_id}:{version_number}:{actor_id}:{expires_ts}"
     sig = hmac.new(secret_bytes, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
-    if (
-        _has_real_secret(settings.STORAGE_ENDPOINT_URL)
-        and _has_real_secret(settings.STORAGE_ACCESS_KEY_ID)
-        and _has_real_secret(settings.STORAGE_SECRET_ACCESS_KEY)
-        and settings.STORAGE_BUCKET_NAME
-    ):
-        endpoint = settings.STORAGE_ENDPOINT_URL.rstrip("/")  # type: ignore[union-attr]
-        bucket = settings.STORAGE_BUCKET_NAME
+    if _is_s3_configured(settings):
+        endpoint = _normalize_s3_endpoint(settings.STORAGE_ENDPOINT_URL or "")
+        bucket = settings.STORAGE_BUCKET_NAME.strip()  # type: ignore[union-attr]
         return (
             f"{endpoint}/{bucket}/{storage_key}?X-Signed-Expires={expires_ts}&actor={actor_id}&sig={sig}",
             ttl,

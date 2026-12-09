@@ -360,7 +360,7 @@ class _GrcStore:
             ("EV-009", "CTL-05", "HSM Key Ceremony Minutes & Rotation Schedule", "Q4 2026", funke, today + timedelta(days=4), None, "Requested", 0),
             ("EV-010", "CTL-05", "TLS Certificate Inventory & Expiry Monitor Report", "Q4 2026", funke, today + timedelta(days=6), None, "Requested", 0),
             ("EV-011", "CTL-06", "Daily Encrypted Ledger Snapshot Verification Log", "Q4 2026", chinedu, today + timedelta(days=9), today + timedelta(days=40), "Accepted", 1),
-            ("EV-012", "CTL-07", "Cross-Region S3/R2 Replication Lag & Checksum Report", "Q4 2026", chinedu, today + timedelta(days=15), today + timedelta(days=45), "Accepted", 1),
+            ("EV-012", "CTL-07", "Cross-Region S3/B2 Replication Lag & Checksum Report", "Q4 2026", chinedu, today + timedelta(days=15), today + timedelta(days=45), "Accepted", 1),
             ("EV-013", "CTL-08", "SIEM High-Severity Alert Escalation SLA Report", "Q4 2026", musa, today + timedelta(days=11), today + timedelta(days=45), "Accepted", 1),
             ("EV-014", "CTL-09", "CBN 24-Hour Cyber Incident Drill Report (Outdated Q2 Artifact)", "Q3 2026", musa, date(2026, 10, 1), date(2026, 10, 15), "Expired", 1),
             ("EV-015", "CTL-09", "ngCERT Escalation Contact Matrix Update", "Q4 2026", musa, today + timedelta(days=1), None, "Requested", 0),
