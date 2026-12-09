@@ -46,3 +46,122 @@
   background-image: linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
 }
+
+/* Case Submission "Goodie Box" Celebration Pop-Up Animations */
+@keyframes rhq-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rhq-goodie-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(56px) scale(0.82);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03);
+  }
+  82% {
+    transform: translateY(2px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rhq-box-shake {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-5deg) scale(1.04);
+  }
+  45% {
+    transform: rotate(5deg) scale(1.06);
+  }
+  70% {
+    transform: rotate(-2deg) scale(1.02);
+  }
+}
+
+@keyframes rhq-lid-pop {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  38% {
+    transform: translate(0, 2px) rotate(-2deg);
+  }
+  72% {
+    transform: translate(-10px, -18px) rotate(-26deg);
+  }
+  100% {
+    transform: translate(-8px, -14px) rotate(-22deg);
+  }
+}
+
+@keyframes rhq-confetti-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(0.35);
+  }
+  14% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0px), var(--ty, -90px)) rotate(var(--rot, 180deg)) scale(0.95);
+  }
+}
+
+@keyframes rhq-progress-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.rhq-animate-backdrop {
+  animation: rhq-backdrop-in 220ms ease-out forwards;
+}
+
+.rhq-animate-goodie-pop {
+  animation: rhq-goodie-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rhq-animate-box-shake {
+  transform-origin: center bottom;
+  animation: rhq-box-shake 520ms ease-in-out 90ms both;
+}
+
+.rhq-animate-lid-pop {
+  transform-origin: 24% 85%;
+  animation: rhq-lid-pop 640ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+.rhq-confetti-piece {
+  animation: rhq-confetti-burst 1650ms cubic-bezier(0.16, 0.84, 0.32, 1) var(--delay, 180ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rhq-animate-goodie-pop,
+  .rhq-animate-box-shake,
+  .rhq-animate-lid-pop,
+  .rhq-confetti-piece {
+    animation: none !important;
+  }
+  .rhq-confetti-piece {
+    display: none;
+  }
+}

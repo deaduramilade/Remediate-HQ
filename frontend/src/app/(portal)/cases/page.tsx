@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { CaseReplacementForm } from "@/components/cases/CaseReplacementForm";
+import { CaseSubmittedCelebrationModal } from "@/components/cases/CaseSubmittedCelebrationModal";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   downloadEvidenceAttachmentBytes,
@@ -79,6 +80,10 @@ export default function CasesPage() {
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [selectedCase, setSelectedCase] = useState<EvidenceItemRead | null>(null);
+  const [celebration, setCelebration] = useState<{
+    item: EvidenceItemRead;
+    filename: string | null;
+  } | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   async function handleDownloadAttachment(
@@ -208,8 +213,9 @@ export default function CasesPage() {
         attachment_mime_type: attachedFile?.mimeType,
       });
 
+      const submittedFilename = attachedFile?.name ?? null;
       setCases((prev) => [created, ...prev]);
-      setSelectedCase(created);
+      setCelebration({ item: created, filename: submittedFilename });
       setTitle("");
       setDescription("");
       setEntryNotes("");
@@ -760,6 +766,13 @@ export default function CasesPage() {
           </div>
         </div>
       )}
+
+      <CaseSubmittedCelebrationModal
+        caseItem={celebration?.item ?? null}
+        uploadedFilename={celebration?.filename ?? null}
+        onInspectCase={(item) => setSelectedCase(item)}
+        onClose={() => setCelebration(null)}
+      />
     </div>
   );
 }

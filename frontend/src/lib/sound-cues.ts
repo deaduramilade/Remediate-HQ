@@ -308,3 +308,38 @@ export function playAuthRedirectCue(authEvent: "sign_in" | "sign_up"): void {
   window.addEventListener("pointerdown", triggerOnGesture, { once: true });
   window.addEventListener("keydown", triggerOnGesture, { once: true });
 }
+
+/**
+ * Playful, crisp 3-note ascending chime when a case submission "goodie box" pops open.
+ * Respects the user's sound preference in /settings.
+ */
+export function playCaseSubmittedChime(): boolean {
+  if (!getSoundEnabled()) return false;
+  return withUnlockedAudio((ctx) => {
+    scheduleTone(ctx, {
+      frequency: 523.25, // C5
+      startOffsetSec: 0,
+      durationSec: 0.14,
+      peakGain: 0.032,
+      waveform: "triangle",
+      filterHz: 2200,
+    });
+    scheduleTone(ctx, {
+      frequency: 659.25, // E5
+      startOffsetSec: 0.08,
+      durationSec: 0.16,
+      peakGain: 0.034,
+      waveform: "triangle",
+      filterHz: 2400,
+    });
+    scheduleTone(ctx, {
+      frequency: 783.99, // G5
+      endFrequency: 1046.5, // C6 sparkle lift
+      startOffsetSec: 0.16,
+      durationSec: 0.28,
+      peakGain: 0.036,
+      waveform: "sine",
+      filterHz: 2800,
+    });
+  });
+}
