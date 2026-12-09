@@ -22,6 +22,7 @@ import {
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
 import { CaseReplacementForm } from "@/components/cases/CaseReplacementForm";
 import { CaseSubmittedCelebrationModal } from "@/components/cases/CaseSubmittedCelebrationModal";
+import { DownloadToast, type DownloadToastState } from "@/components/ui/DownloadToast";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   downloadEvidenceAttachmentBytes,
@@ -85,6 +86,7 @@ export default function CasesPage() {
     filename: string | null;
   } | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadToast, setDownloadToast] = useState<DownloadToastState | null>(null);
 
   async function handleDownloadAttachment(
     evidenceId: string,
@@ -101,6 +103,12 @@ export default function CasesPage() {
         fallbackFilename
       );
       triggerBlobDownload(blob, filename);
+      setDownloadToast({
+        id: Date.now(),
+        filename,
+        evidenceId,
+        versionNumber,
+      });
     } catch (err) {
       setError(err instanceof GrcApiError ? err.message : "Unable to download attachment.");
     } finally {
@@ -772,6 +780,11 @@ export default function CasesPage() {
         uploadedFilename={celebration?.filename ?? null}
         onInspectCase={(item) => setSelectedCase(item)}
         onClose={() => setCelebration(null)}
+      />
+
+      <DownloadToast
+        toast={downloadToast}
+        onDismiss={() => setDownloadToast(null)}
       />
     </div>
   );

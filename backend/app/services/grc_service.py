@@ -2993,7 +2993,7 @@ def download_protected_attachment_bytes(
     version_number: int,
     session: SessionInfoResponse,
 ) -> tuple[bytes, str, str]:
-    """Verify attachment authorization and read validated private bytes + MIME type."""
+    """Verify attachment authorization, read validated private bytes, and record ATTACHMENT_DOWNLOADED."""
     auth_meta = authorize_attachment_download(evidence_id, version_number, session)
     with _grc_store.lock:
         ev = _grc_store.evidence.get(evidence_id)
@@ -3003,6 +3003,36 @@ def download_protected_attachment_bytes(
         original_filename=auth_meta.original_filename,
         fallback_title=fallback_title,
     )
+    now = datetime.now(timezone.utc)
+    downloaded_rec = _AuditRecord(
+        id=uuid4(),
+        actor_id=session.user.id,
+        actor_name=session.user.full_name,
+        actor_role=session.user.role,
+        action="ATTACHMENT_DOWNLOADED",
+        target_type="evidence_version",
+        target_id=f"{evidence_id}-v{version_number}",
+        summary=(
+            f"{session.user.full_name} ({session.user.role}) downloaded "
+            f"{auth_meta.original_filename} ({evidence_id} v{version_number}, {len(data):,} bytes)."
+        ),
+        created_at=now,
+    )
+    with _grc_store.lock:
+        db = _open_grc_db_session()
+        try:
+            if db is not None:
+                users_by_id = _user_lookup()
+                _ensure_db_user_row(db, session.user.id, users_by_id, session.user)
+                _add_audit_log_db(db, downloaded_rec)
+                db.commit()
+        except Exception:
+            if db is not None:
+                db.rollback()
+        finally:
+            if db is not None:
+                db.close()
+        _grc_store.audit_logs.append(downloaded_rec)
     return data, media_type, auth_meta.original_filename
 
 

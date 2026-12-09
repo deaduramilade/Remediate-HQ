@@ -13,6 +13,7 @@ import {
   Plus,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
+import { DownloadToast, type DownloadToastState } from "@/components/ui/DownloadToast";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
@@ -46,6 +47,7 @@ export default function EvidencePage() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloadToast, setDownloadToast] = useState<DownloadToastState | null>(null);
 
   // Replacement version state
   const [subType, setSubType] = useState<SubmissionType>("MULTI");
@@ -415,6 +417,12 @@ export default function EvidencePage() {
                             );
                             triggerBlobDownload(blob, filename);
                             setFeedback(`Downloaded ${filename} (${selected.id} v${ver.version_number}).`);
+                            setDownloadToast({
+                              id: Date.now(),
+                              filename,
+                              evidenceId: selected.id,
+                              versionNumber: ver.version_number,
+                            });
                           } catch (err) {
                             setError(
                               err instanceof GrcApiError
@@ -691,6 +699,11 @@ export default function EvidencePage() {
           </button>
         </form>
       </SlideOverDrawer>
+
+      <DownloadToast
+        toast={downloadToast}
+        onDismiss={() => setDownloadToast(null)}
+      />
     </div>
   );
 }
