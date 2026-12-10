@@ -7,7 +7,7 @@
 * **Trust Boundaries:**
   1. Browser client (`frontend/`) <-> Cloudflare Edge / Turnstile & first-party WebAuthn RP (`WEBAUTHN_RP_ID`, `WEBAUTHN_ALLOWED_ORIGINS`);
   2. Authenticated FastAPI API (`/api/auth/*`, `/api/grc/*`) <-> PostgreSQL (`user_sessions`, `user_passkeys`, `otp_tokens`, `controls`, `evidence_items`, `findings`, `audit_logs`);
-  3. Backend GRC service <-> Private evidence object storage (`PRIVATE_STORAGE_DIR` / Backblaze B2 / AWS S3);
+  3. Backend GRC service <-> Private evidence volume storage (`RAILWAY_VOLUME_MOUNT_PATH` / `PRIVATE_STORAGE_DIR`);
   4. Backend notification dispatcher <-> Resend / SMTP relays.
 * **Critical Assets:** Non-sliding session tokens, OTP pepper & Turnstile verification integrity, Segregation of Duties boundaries, immutable `evidence_versions` & `audit_logs`, private uploaded evidence files, and accurate compliance report exports.
 
@@ -38,4 +38,4 @@
 
 ## 3. Residual Engineering Assumptions
 
-- Local `PRIVATE_STORAGE_DIR` and single-host in-process OTP rate limiting are intended for capstone evaluation and single-instance testing; multi-worker production deployments must configure managed PostgreSQL, Redis, and private Backblaze B2 / S3 buckets.
+- Single-host in-process OTP rate limiting is intended for capstone evaluation and single-replica Railway deployments; multi-worker enterprise deployments must add shared Redis rate-limit state alongside managed PostgreSQL and Railway Persistent Volume backups.

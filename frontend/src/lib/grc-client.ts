@@ -654,7 +654,6 @@ export interface StorageHealthSnapshot {
   railway_volume_mount_path: string | null;
   volume_writable: boolean;
   volume_error: string | null;
-  s3_configured: boolean;
   stored_file_count: number;
   stored_bytes_total: number;
   recent_files: {

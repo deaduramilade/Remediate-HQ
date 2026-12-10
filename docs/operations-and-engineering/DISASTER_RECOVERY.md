@@ -13,7 +13,7 @@ During capstone/development mode, source code is safely stored on GitHub (`deadu
 1. **Triage & Containment:** Preserve volatile incident details; if credential compromise is suspected, use `/super-admin` kill-switch (`DELETE /api/grc/super-admin/sessions/{id}`) or rotate `SESSION_SECRET_KEY` / `OTP_PEPPER_SECRET` / OAuth secrets immediately.
 2. **Infrastructure & Secret Restore:** Provision clean PostgreSQL 15+ instance and restore environment variables from secret vault (never restore credentials from Git).
 3. **Database Restoration:** Restore the latest encrypted PostgreSQL snapshot / PITR checkpoint; reapply `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;` and validate `audit_logs`, `controls`, `evidence_versions`, and `findings` row integrity.
-4. **Object Storage Reconciliation:** Confirm every `storage_key` referenced in `evidence_versions` and `findings.remediation_storage_key` resolves cleanly in private Backblaze B2 / S3 storage.
+4. **Persistent Volume Reconciliation:** Confirm every `storage_key` referenced in `evidence_versions` and `findings.remediation_storage_key` resolves cleanly in the mounted Railway Persistent Volume (`/app/storage/private`).
 5. **Re-Seed Check (Non-Destructive):** For clean baseline environments only, execute `PYTHONPATH=backend python -m app.db.seed --strict` (idempotent guard skips existing records without overwriting live changes).
 6. **Validation Before Reopening Traffic:** Verify authentication (`24h` vs. `12h` session rules), SoD `403` guards, protected attachment access (`403` + `ATTACHMENT_ACCESS_DENIED`), and dashboard/export report parity.
 

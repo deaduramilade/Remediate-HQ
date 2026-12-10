@@ -3,7 +3,7 @@
 > **Category:** Operations & Engineering · **Active Branch:** `feat/session-turnstile-lock`  
 > **Audience:** Collaborators wiring live cloud services before deployment (`960520d` synced locally).
 
-Status legend: **Verified locally** = exercised against SQLite / in-memory fixtures. **Not run live** = needs real credentials in an untracked `.env`; nothing here has been executed against live PostgreSQL, Backblaze B2 / S3, Turnstile, OAuth or email.
+Status legend: **Verified locally** = exercised against SQLite / in-memory fixtures. **Not run live** = needs real credentials in an untracked `.env`; local test suites run offline without live PostgreSQL, Railway Volume mounts, Turnstile, or email relays.
 
 ## 1. PostgreSQL connection handling (`backend/app/db/session.py`)
 
@@ -36,7 +36,7 @@ PYTHONPATH=backend python -m app.db.seed --strict          # needs live DATABASE
 
 ## 4. Private storage (`storage_service.py`)
 
-Path-traversal-safe filenames, extension and MIME allow-list, byte limit (`413`), SHA-256 digest, HMAC-signed URLs (`SIGNED_URL_TTL_SECONDS` 60–900), RBAC `403` + `ATTACHMENT_ACCESS_DENIED` audit. Local files live under `PRIVATE_STORAGE_DIR` (Git-ignored). Live Backblaze B2 / S3 read/write: **not run live**.
+Path-traversal-safe filenames, extension and MIME allow-list, byte limit (`413`), SHA-256 digest, HMAC-signed URLs (`SIGNED_URL_TTL_SECONDS` 60–900), RBAC `403` + `ATTACHMENT_ACCESS_DENIED` audit. Private files persist to `RAILWAY_VOLUME_MOUNT_PATH` (`/app/storage/private`) in production or `PRIVATE_STORAGE_DIR` (Git-ignored) locally.
 
 ## 5. Fail-closed provider checks outside `development`
 

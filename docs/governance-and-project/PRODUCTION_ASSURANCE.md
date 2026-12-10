@@ -14,7 +14,7 @@ This document defines the minimum technical and governance gates required before
 | Gate | Required Evidence | Target Owner |
 | :--- | :--- | :--- |
 | **Live PostgreSQL & Immutable Audit** | Provisioned PostgreSQL 15+, migrations run, `seed.py --strict` verified (or production org seeded), `REVOKE UPDATE, DELETE ON audit_logs` executed. | Backend / DB Lead |
-| **Private Object Storage & AV** | Private Backblaze B2 / S3 bucket enabled (`STORAGE_*` set), public access blocked, short-lived signed URLs (`SIGNED_URL_TTL_SECONDS`), optional malware scan pipeline. | Cloud / Security Lead |
+| **Private Volume Storage & AV** | Mounted Railway Persistent Volume (`/app/storage/private`) verified writable, outside web roots, short-lived signed URLs (`SIGNED_URL_TTL_SECONDS`), optional malware scan pipeline. | Cloud / Security Lead |
 | **Cloudflare Edge, Turnstile & Auth** | Cloudflare proxy + OWASP WAF active, live Turnstile site/secret keys enabled (gates `/login` and `20m`/`30m` session resume), `OTP_PEPPER_SECRET` & `SESSION_SECRET_KEY` injected cleanly, `ENVIRONMENT=production`. | Security / Full-Stack Lead |
 | **Transactional Email & Alerts** | Live `RESEND_API_KEY` or authenticated TLS SMTP verified for OTPs, sign-in/sign-up security emails, and Triggers 1–5 (`NEW_CASE_ASSIGNED` through `CASE_COMPLETED_WITH_SOLUTION`). | Backend Lead |
 | **Independent Security & Privacy Review** | Pen-test / SoD validation confirmed (`403` across owner self-actions, cross-user session revokes, and unauthorized attachment downloads), NDPA 2023 DPIA & updated [legal/ notices](../legal/PRIVACY_NOTICE.md) (`/privacy`, `/cookies`, `/terms`) approved. | GRC / Legal / Privacy Lead |

@@ -9,7 +9,7 @@
 - **Database & Storage Wiring:** Validated PostgreSQL session/ORM models with additive column migrations, idempotent `seed.py` PayBridge NG dataset, transactional GRC DB synchronization, and `storage_service.py` private storage with RBAC-checked artifact streaming and `ATTACHMENT_ACCESS_DENIED` logging.
 
 ## Phase 2: Cloud Provisioning & Live Capstone Defense (Active)
-- Configure managed PostgreSQL, Backblaze B2 private bucket, live Cloudflare Turnstile keys, Google/Microsoft OAuth apps, and Resend/SMTP relay in deployment secrets (`.env`).
+- Configure managed PostgreSQL, Railway Persistent Volume (`/app/storage/private`), live Cloudflare Turnstile keys, FIDO2/WebAuthn RP settings, and Resend/SMTP relay in deployment secrets (`.env`).
 - Run live `seed.py --strict` twice in deployed PostgreSQL and execute end-to-end smoke walkthrough covering all 10 GRC208 scenarios (`CTL-02`, `EV-014`, `EV-019`, `FND-04`, SoD `403`, Turnstile resume `423`, `/settings`, `PresenceCards`, report parity, kill-switch).
 - Package final E-Campus submission before **December 15, 2026 at 11:59 PM WAT**: live app, setup guide, 200–300 word abstract, PDF docs, 8–12 min walkthrough video, 10–12 presentation slides, and Group 2 contribution matrix.
 

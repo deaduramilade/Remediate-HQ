@@ -68,13 +68,9 @@ class Settings(BaseSettings):
     WEBAUTHN_ORIGIN: str = Field(default="")
     APP_BASE_URL: str = Field(default="")
 
-    # Private Object Storage (Protected Evidence Attachments — Backblaze B2 / S3 + Volume)
+    # Private Attachment Storage (Railway Persistent Volume)
     PRIVATE_STORAGE_DIR: str = Field(default="storage/private")
     STORAGE_BUCKET_NAME: str | None = Field(default=None)
-    STORAGE_REGION: str = Field(default="us-east-1")
-    STORAGE_ENDPOINT_URL: str | None = Field(default=None)
-    STORAGE_ACCESS_KEY_ID: str | None = Field(default=None)
-    STORAGE_SECRET_ACCESS_KEY: str | None = Field(default=None)
     SIGNED_URL_TTL_SECONDS: int = Field(default=300, ge=60, le=900)
     MAX_UPLOAD_SIZE_MB: int = Field(default=10, ge=1, le=25)
 

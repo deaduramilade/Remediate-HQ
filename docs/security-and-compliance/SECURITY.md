@@ -13,7 +13,7 @@ This policy covers the **RemediateHQ** repository (`deaduramilade/Remediate-HQ`)
 
 ## 2. Credential & Secret Management Rules
 
-- **Zero Hardcoded Secrets:** Database DSNs (`DATABASE_URL`), Cloudflare Turnstile keys, `SESSION_SECRET_KEY`, `OTP_PEPPER_SECRET`, Resend/SMTP secrets, OAuth client secrets, and Backblaze B2 / S3 storage keys MUST be injected exclusively via environment variables (see [`.env.example`](../../.env.example)).
+- **Zero Hardcoded Secrets:** Database DSNs (`DATABASE_URL`), Cloudflare Turnstile keys, `SESSION_SECRET_KEY`, `OTP_PEPPER_SECRET`, and Resend/SMTP secrets MUST be injected exclusively via environment variables (see [`.env.example`](../../.env.example)).
 - **Untracked Secret & Artifact Boundaries:** [`.gitignore`](../../.gitignore) strictly blocks `.env*` (except `!.env.example`), `.skills/`, private keys (`*.pem`, `*.key`), local SQLite DBs, and private uploads (`storage/private/`).
 - **Client Bundle Boundary:** Only `NEXT_PUBLIC_*` non-secret identifiers (`NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_API_BASE_URL`) may enter `frontend/src/`.
 
@@ -25,4 +25,4 @@ RemediateHQ must not be exposed on public production infrastructure unless:
 1. `ENVIRONMENT` is set to a non-development mode (`production` / `staging`), disabling dev OTP previews and dev Turnstile fallbacks;
 2. `DATABASE_URL` points to managed PostgreSQL with `REVOKE UPDATE, DELETE ON audit_logs FROM app_user;` enforced;
 3. Real `OTP_PEPPER_SECRET`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, email provider credentials, and HTTPS `CORS_ALLOWED_ORIGINS` are configured; and
-4. Private Backblaze B2 / S3 storage (`STORAGE_*`) blocks unauthenticated public bucket reads.
+4. Private Railway Persistent Volume storage (`/app/storage/private`) sits strictly outside public web roots and requires RBAC-verified downloads.

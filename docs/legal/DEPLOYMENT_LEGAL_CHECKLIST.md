@@ -39,8 +39,8 @@
 
 ## 4. Private Storage, Retention, Subprocessors & Continuity
 
-- [ ] Evidence attachments routed to private **Backblaze B2 / AWS S3** bucket (`PRIVATE_STORAGE_DIR` / `STORAGE_BUCKET_NAME` non-public) served exclusively via RBAC-checked signed URLs (`SIGNED_URL_TTL_SECONDS`).
+- [ ] Evidence attachments routed to mounted **Railway Persistent Volume** (`RAILWAY_VOLUME_MOUNT_PATH` / `PRIVATE_STORAGE_DIR`, outside web roots) served exclusively via RBAC-checked download endpoints and signed URLs (`SIGNED_URL_TTL_SECONDS`).
 - [ ] Allowed extensions, MIME type validation, filename traversal sanitization, and `MAX_UPLOAD_SIZE_MB` limits enforced.
-- [ ] All real subprocessors (Cloudflare, Postgres host, Backblaze B2 / S3 storage, Resend/SMTP, Google/Microsoft IdPs) disclosed with cross-border transfer safeguards where data leaves Nigeria.
+- [ ] All real subprocessors (Cloudflare, Railway hosting/Postgres/volume, Resend/SMTP) disclosed with cross-border transfer safeguards where data leaves Nigeria.
 - [ ] PostgreSQL encrypted backup schedule, tested restoration drill (`RTO` / `RPO`), and legal hold / deletion SOPs verified (see [PERSISTENCE.md](../architecture/PERSISTENCE.md) and [DISASTER_RECOVERY.md](../operations-and-engineering/DISASTER_RECOVERY.md)).
 - [ ] Verified clean repository state: zero secrets committed, `.skills/` and `.env*` strictly ignored, and non-certification disclaimers active across dashboards and CSV/PDF exports.

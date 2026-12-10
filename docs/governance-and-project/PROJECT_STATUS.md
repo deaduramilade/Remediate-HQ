@@ -63,7 +63,7 @@
   - Completed 3 cleanup waves (`e45ad3a`, `4cdf6b4`, `80a1794`): deleted unused `ModulePlaceholder.tsx`, deduplicated `auth-client.ts` & `grc-client.ts` (`requestBlob`, `triggerBlobDownload`), slimmed Landing Page `page.tsx` (`638 -> 397` lines) + `landing-content.ts`, added shared `AlertBanner.tsx`, extracted `ActiveSessionsPanel.tsx`, and consolidated backend PDF/sanitization helpers into `common.py`.
   - Remediated all 7 security audit findings (`a2fa26a`–Fix #7): gated internal GRC read/export routes against `USER` (`403`, verified by `verify_user_rbac_isolation.py`), added global HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, WebAuthn-safe `Permissions-Policy`), enforced strict `/api/[...path]` namespace allowlisting & traversal blocking, disabled production `/docs`/`/redoc`/`/openapi.json`, hardened client IP parsing against `X-Forwarded-For` spoofing + `20/15m` passkey IP burst rate limiting, masked production `500` errors, narrowed CORS `allow_headers`, and blocked backslash redirects on `/login`.
 
-  - Provisioned and verified live **Railway Persistent Volume (`/app/storage/private`)** private attachment storage in `storage_service.py` (mounted & writable outside public web roots, SHA-256 integrity verification, MIME/extension allowlists, `.exe`/`.svg`/`.html` blocklists, RBAC `403` isolation, with optional S3-compatible object storage adapter) + `verify_s3_b2_storage.py` (`5/5` PASS).
+  - Provisioned and verified live **Railway Persistent Volume (`/app/storage/private`)** private attachment storage in `storage_service.py` (mounted & writable outside public web roots, SHA-256 integrity verification, MIME/extension allowlists, `.exe`/`.svg`/`.html` blocklists, RBAC `403` isolation) + `verify_volume_storage.py` (`5/5` PASS).
   - Refined **Real-Time Team Movement Board** (`e3e8cde`) with a pinpointed **"Currently Live"** spotlight strip, accurate 13-route activity labels, instant route-switch presence sync, and accurate workspace lane cursors.
   - Published team roles (`README.md`, `7fad431`) and 6-page **`RemediateHQ_Executive_Showcase_and_Documentation.pdf`** for GRC208 capstone submission.
 
@@ -71,7 +71,7 @@
 - `python -m py_compile` & full `from app.main import app` import (`exit code 0`).
 - `app.db.seed --validate-only`: Verified `15` controls, `25` evidence items, `22` evidence versions, `8` findings, `11` control tests, `9` users, `4` audit logs, and mandatory edge cases `CTL-02`, `EV-014`, `EV-019`, `FND-04` (`exit code 0`).
 - **Backend Regression Suites (13/13 Green — 74/74 Assertions Passing):**
-  - `backend/tests/verify_s3_b2_storage.py` (`5/5` PASS)
+  - `backend/tests/verify_volume_storage.py` (`5/5` PASS)
   - `backend/tests/verify_user_rbac_isolation.py` (`3/3` PASS)
   - `backend/tests/verify_report_email_delivery.py` (`6/6` PASS)
   - `backend/tests/verify_notifications_scoping.py` (`4/4` PASS)
@@ -95,7 +95,7 @@
 | **PostgreSQL Persistence** | SQLAlchemy 2.0 ORM, portable `Uuid` columns, additive `users`/`user_sessions` column upgrades, strict `DATABASE_URL` validation, and `--strict` idempotent seed verified cleanly on schema/code. | `DATABASE_URL` is currently unset locally; execute `PYTHONPATH=backend python -m app.db.seed --strict` twice against live PostgreSQL + revoke audit-log `UPDATE`/`DELETE`. |
 | **Cloudflare Turnstile & OAuth SSO** | `TurnstileGate.tsx`, `SessionLockedGate.tsx`, fail-closed Turnstile verification, and Google/Microsoft OAuth 2.0 PKCE `S256` flows (`503` guard when unset). | Live end-to-end callback verification requires real Turnstile site/secret keys and Google/Microsoft OAuth app credentials in `.env`. |
 | **Transactional Email Alerts** | Auth sign-in/sign-up alerts + GRC lifecycle notifications (`NEW_CASE_ASSIGNED` through `CASE_COMPLETED_WITH_SOLUTION`) queue safely as `queued_sandbox` in local dev. | Live inbox delivery requires provisioning `RESEND_API_KEY` or SMTP credentials in deployed environment variables. |
-| **Private Attachment Storage (Railway Persistent Volume)** | Live & deployed on Railway: `storage_service.py` persists attachments to the mounted Railway Persistent Volume (`/app/storage/private`) with MIME/extension allowlists, `.exe`/`.svg`/`.html` blocklists, SHA-256 digests, HMAC URLs, and RBAC `403` guards (with optional S3-compatible adapter supported via env vars). | **Complete & Live on Railway.** |
+| **Private Attachment Storage (Railway Persistent Volume)** | Live & deployed on Railway: `storage_service.py` persists attachments to the mounted Railway Persistent Volume (`/app/storage/private`) with MIME/extension allowlists, `.exe`/`.svg`/`.html` blocklists, SHA-256 digests, HMAC URLs, and RBAC `403` guards. | **Complete & Live on Railway.** |
 | **Browser Visual QA** | Production build (`18/18` routes) and strict `0.2cm` layout code complete and dev servers live locally (`:3000`, `:8000`). | Manual or Playwright/Chrome DevTools browser walkthrough of `/settings`, audio cues, `PresenceCards`, corner banner, attendance log, and calendar across desktop/mobile viewports (Chrome DevTools MCP was unavailable during this run). |
 
 ---
