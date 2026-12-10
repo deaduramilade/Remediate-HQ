@@ -173,7 +173,7 @@ PAYBRIDGE_SEED_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
     ("tunde.bakare@paybridge.ng", "Tunde Bakare", "EVIDENCE_REVIEWER", "Compliance & Testing"),
     ("kemi.folarin@paybridge.ng", "Kemi Folarin", "READ_ONLY_AUDITOR", "Internal Audit"),
     ("dolapo.johnson@paybridge.ng", "Dolapo Olayimika Johnson", "SUPER_ADMIN", "GRC Operations"),
-    ("samuel.okunribido@paybridge.ng", "Samuel Okunribido", "SUPER_ADMIN", "Platform Governance"),
+    ("samuel.okunribido@paybridge.ng", "Samuel Adeoluwa Okunribido", "SUPER_ADMIN", "Platform Governance"),
 )
 PAYBRIDGE_SEED_EMAILS: frozenset[str] = frozenset(acct[0] for acct in PAYBRIDGE_SEED_ACCOUNTS)
 
