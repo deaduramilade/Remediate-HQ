@@ -50,13 +50,19 @@ export default function MessagesPage() {
     const params = new URLSearchParams(window.location.search);
     const toParam = (params.get("to") || "").trim();
     const subjectParam = (params.get("subject") || "").trim();
-    if (toParam === "team:compliance" || toParam === "team:complaints") {
+    if (
+      toParam === "team:compliance" ||
+      toParam === "team:complaints" ||
+      toParam === "team:enquiries"
+    ) {
       setRecipientGroup(toParam);
       setRecipientId("");
       setRecipientQuery(
         toParam === "team:compliance"
           ? "Compliance Team"
-          : "Complaints & Escalations Team"
+          : toParam === "team:complaints"
+          ? "Complaints & Escalations Team"
+          : "Enquiries Team"
       );
       setComposeOpen(true);
     }
@@ -114,6 +120,30 @@ export default function MessagesPage() {
   }
 
   function handleReply(msg: InternalMessageRead) {
+    if (session?.user.role === "USER") {
+      const lowerSub = msg.subject.toLowerCase();
+      const targetTeam = lowerSub.includes("[complaints")
+        ? "team:complaints"
+        : lowerSub.includes("[enquiries")
+        ? "team:enquiries"
+        : "team:compliance";
+      setRecipientGroup(targetTeam);
+      setRecipientId("");
+      setRecipientQuery(
+        targetTeam === "team:complaints"
+          ? "Complaints & Escalations Team"
+          : targetTeam === "team:enquiries"
+          ? "Enquiries Team"
+          : "Compliance Team"
+      );
+      setRecipientDropdownOpen(false);
+      setSubject(msg.subject.startsWith("Re:") ? msg.subject : `Re: ${msg.subject}`);
+      setBody("");
+      setComposeOpen(true);
+      setFeedback(null);
+      setError(null);
+      return;
+    }
     const replyTargetId =
       activeTab === "inbox" ? msg.sender_id : msg.recipient_id;
     const replyTargetName =
@@ -131,7 +161,8 @@ export default function MessagesPage() {
     setError(null);
   }
 
-  const allowedRecipients = data?.allowed_recipients ?? [];
+  const isStandardUser = session?.user.role === "USER";
+  const allowedRecipients = isStandardUser ? [] : (data?.allowed_recipients ?? []);
   const recipientGroups = data?.recipient_groups ?? [];
   const selectedGroupObj =
     recipientGroups.find((g) => g.id === recipientGroup) ?? null;
@@ -214,8 +245,8 @@ export default function MessagesPage() {
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             {session?.user.role === "USER"
-              ? "Send direct messages to Admins & Super-Admins for support or role onboarding. Rate-limited to prevent spam."
-              : "Authenticated internal messaging across your RemediateHQ team with instant email alerts and anti-spam guards."}
+              ? "Message the Compliance Team, Complaints & Escalations Team, or Enquiries Team directly. Rate-limited to prevent spam."
+              : "Authenticated internal messaging across Team Channels and colleagues with instant email alerts and anti-spam guards."}
           </p>
         </div>
 
@@ -279,7 +310,7 @@ export default function MessagesPage() {
                 htmlFor="recipient-search"
                 className="block font-medium text-slate-700 dark:text-slate-300"
               >
-                Recipient (Team, Name, or Email)
+                {isStandardUser ? "Recipient Team" : "Recipient (Team, Name, or Email)"}
               </label>
               {selectedGroupObj ? (
                 <div className="space-y-1">
@@ -287,6 +318,8 @@ export default function MessagesPage() {
                     className={`flex h-9 items-center justify-between gap-2 rounded-lg border px-3 text-xs ${
                       selectedGroupObj.id === "team:complaints"
                         ? "border-amber-500/45 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                        : selectedGroupObj.id === "team:enquiries"
+                        ? "border-sky-500/45 bg-sky-500/10 text-sky-900 dark:text-sky-200"
                         : "border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
                     }`}
                   >
@@ -297,9 +330,11 @@ export default function MessagesPage() {
                         <Users className="h-3.5 w-3.5 shrink-0" />
                       )}
                       <span className="truncate">{selectedGroupObj.name}</span>
-                      <span className="shrink-0 font-mono text-[10px] opacity-80">
-                        ({selectedGroupObj.member_count} members)
-                      </span>
+                      {!isStandardUser && (
+                        <span className="shrink-0 font-mono text-[10px] opacity-80">
+                          ({selectedGroupObj.member_count} members)
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"
@@ -315,12 +350,14 @@ export default function MessagesPage() {
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                    Notifies: {selectedGroupObj.member_names.slice(0, 5).join(", ")}
-                    {selectedGroupObj.member_names.length > 5
-                      ? ` +${selectedGroupObj.member_names.length - 5} more`
-                      : ""}
-                  </p>
+                  {!isStandardUser && selectedGroupObj.member_names.length > 0 && (
+                    <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      Notifies: {selectedGroupObj.member_names.slice(0, 5).join(", ")}
+                      {selectedGroupObj.member_names.length > 5
+                        ? ` +${selectedGroupObj.member_names.length - 5} more`
+                        : ""}
+                    </p>
+                  )}
                 </div>
               ) : selectedRecipientObj ? (
                 <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs text-emerald-900 dark:text-emerald-200">
@@ -362,7 +399,11 @@ export default function MessagesPage() {
                         setRecipientGroup("");
                         setRecipientDropdownOpen(true);
                       }}
-                      placeholder="Select Compliance Team, Complaints Team, or type a name/email..."
+                      placeholder={
+                        isStandardUser
+                          ? "Choose Compliance Team, Complaints Team, or Enquiries Team..."
+                          : "Select Compliance Team, Complaints Team, Enquiries Team, or type a name/email..."
+                      }
                       autoComplete="off"
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
                     />
@@ -408,9 +449,12 @@ export default function MessagesPage() {
                         )}
                         {filteredRecipients.length === 0 && filteredGroups.length === 0 ? (
                           <p className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            No directory match — press Send to resolve an exact email or alias.
+                            {isStandardUser
+                              ? "Select Compliance Team, Complaints & Escalations Team, or Enquiries Team."
+                              : "No directory match — press Send to resolve an exact email or alias."}
                           </p>
                         ) : (
+                          !isStandardUser && (
                           <>
                             {filteredRecipients.length > 0 && (
                               <p className="px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -449,6 +493,7 @@ export default function MessagesPage() {
                               </button>
                             ))}
                           </>
+                          )
                         )}
                       </div>
                     )}
@@ -468,6 +513,8 @@ export default function MessagesPage() {
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition ${
                             g.id === "team:complaints"
                               ? "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                              : g.id === "team:enquiries"
+                              ? "border-sky-500/35 bg-sky-500/10 text-sky-800 hover:bg-sky-500/20 dark:text-sky-300"
                               : "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
                           }`}
                         >
@@ -477,7 +524,9 @@ export default function MessagesPage() {
                             <Users className="h-3 w-3" />
                           )}
                           {g.name}
-                          <span className="font-mono opacity-75">({g.member_count})</span>
+                          {!isStandardUser && (
+                            <span className="font-mono opacity-75">({g.member_count})</span>
+                          )}
                         </button>
                       ))}
                     </div>

@@ -97,6 +97,14 @@ TEAM_GROUP_DEFS: dict[str, dict[str, object]] = {
         "roles": ("SUPER_ADMIN", "ADMIN"),
         "aliases": ("team:complaints", "complaints team", "complaints & escalations team", "complaints"),
     },
+    "team:enquiries": {
+        "name": "Enquiries Team",
+        "short_tag": "[Enquiries Team]",
+        "badge": "GENERAL ENQUIRIES",
+        "description": "General platform, account, onboarding, and compliance support enquiries routed to the support & governance team.",
+        "roles": ("SUPER_ADMIN", "ADMIN", "CONTROL_OWNER"),
+        "aliases": ("team:enquiries", "enquiries team", "enquiries", "inquiries", "inquiries team"),
+    },
 }
 
 
@@ -153,6 +161,7 @@ def _build_recipient_groups_for(
     alias_to_primary: dict[str, UUID],
 ) -> list[MessageRecipientGroup]:
     groups: list[MessageRecipientGroup] = []
+    hide_individual_names = caller.user.role == "USER"
     for group_id, spec in TEAM_GROUP_DEFS.items():
         members = _resolve_team_members(group_id, caller, all_users, alias_to_primary)
         if not members:
@@ -164,7 +173,7 @@ def _build_recipient_groups_for(
                 description=str(spec["description"]),
                 badge=str(spec["badge"]),
                 member_count=len(members),
-                member_names=[m.full_name for m in members],
+                member_names=[] if hide_individual_names else [m.full_name for m in members],
             )
         )
     return groups
@@ -259,14 +268,14 @@ def _sanitize_multiline_body(raw: str) -> str:
 
 
 def _allowed_recipients_for(caller: SessionInfoResponse) -> list[UserSummary]:
-    """Anti-spam scoping: standard USERs message Admins/Super-Admins; GRC staff message any colleague."""
+    """Anti-spam & privacy scoping: standard USERs message Team Channels only (no individual emails exposed); Admins & GRC staff can message individual colleagues/admins."""
+    if caller.user.role == "USER":
+        return []
     all_users = list_directory_users()
     _alias_to_primary, primary_to_aliases = _build_alias_lookup(all_users)
     enriched: list[UserSummary] = []
     for u in all_users:
         if u.id == caller.user.id:
-            continue
-        if caller.user.role == "USER" and u.role not in ("ADMIN", "SUPER_ADMIN"):
             continue
         enriched.append(u.model_copy(update={"aliases": primary_to_aliases.get(u.id, [])}))
     return enriched
@@ -546,6 +555,11 @@ async def send_internal_message(
         return first_serialized
 
     allowed_list = _allowed_recipients_for(caller)
+    if caller.user.role == "USER":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Standard users must select a team channel (Compliance Team, Complaints & Escalations Team, or Enquiries Team).",
+        )
     allowed = {u.id: u for u in allowed_list}
 
     recipient: UserSummary | None = None

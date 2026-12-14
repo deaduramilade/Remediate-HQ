@@ -167,7 +167,44 @@ async def run_all() -> None:
     assert "adaeze.real@outlook.com" in flat_recipients, "Real Outlook email was not notified via alias relay"
     assert "samokunribido@outlook.com" in flat_recipients, "Super-Admin real email was not notified on new case"
 
-    print("ALL 5 UNIFIED ALIAS, CASE->MESSAGES, AND ADMIN ROOM CHECKS PASSED!")
+    # 6. Verify USER sees ONLY team channels (Compliance, Complaints, Enquiries) with zero individual emails, while Super-Admin sees individual emails + teams
+    from fastapi import HTTPException
+
+    user_ov = message_service.get_messages_overview(user_session)
+    assert user_ov.allowed_recipients == [], f"USER must not see individual emails: {user_ov.allowed_recipients}"
+    user_group_ids = [g.id for g in user_ov.recipient_groups]
+    assert user_group_ids == ["team:compliance", "team:complaints", "team:enquiries"], user_group_ids
+    assert all(g.member_names == [] for g in user_ov.recipient_groups), "USER must not see individual member names"
+
+    blocked_direct = False
+    try:
+        await message_service.send_internal_message(
+            user_session,
+            InternalMessageCreate(
+                recipient_id=super_admin.id,
+                subject="Direct Admin Attempt",
+                body="Should be blocked 403 for USER.",
+            ),
+        )
+    except HTTPException as exc:
+        blocked_direct = exc.status_code == 403
+    assert blocked_direct, "USER direct 1-to-1 admin message should return 403"
+
+    enq_msg = await message_service.send_internal_message(
+        user_session,
+        InternalMessageCreate(
+            recipient_group="team:enquiries",
+            subject="General Enquiry",
+            body="Need help understanding my onboarding status.",
+        ),
+    )
+    assert enq_msg.delivered_to_group == "Enquiries Team" and enq_msg.delivered_count >= 2
+
+    sa_ov = message_service.get_messages_overview(sa_session)
+    assert len(sa_ov.allowed_recipients) > 0, "Super-Admin must still see individual admin/colleague emails"
+    assert [g.id for g in sa_ov.recipient_groups] == ["team:compliance", "team:complaints", "team:enquiries"]
+
+    print("ALL 6 UNIFIED ALIAS, CASE->MESSAGES, TEAM CHANNELS & ADMIN ROOM CHECKS PASSED!")
 
 
 if __name__ == "__main__":
