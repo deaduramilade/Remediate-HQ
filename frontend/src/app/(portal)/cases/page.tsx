@@ -268,7 +268,7 @@ export default function CasesPage() {
             Refresh
           </button>
           <Link
-            href="/messages"
+            href="/messages?to=team:compliance"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
           >
             <Mail className="h-3.5 w-3.5" />
@@ -757,7 +757,9 @@ export default function CasesPage() {
 
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-4 dark:border-white/[0.08]">
               <Link
-                href="/messages"
+                href={`/messages?to=team:compliance&subject=${encodeURIComponent(
+                  `Case Follow-Up: ${selectedCase.id} — ${selectedCase.title}`
+                )}`}
                 className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
               >
                 <Mail className="h-3.5 w-3.5" />

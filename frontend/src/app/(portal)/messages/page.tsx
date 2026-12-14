@@ -11,7 +11,9 @@ import {
   Reply,
   Search,
   Send,
+  ShieldAlert,
   ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import { usePortalSession } from "@/components/auth/PortalSessionProvider";
@@ -35,12 +37,34 @@ export default function MessagesPage() {
   const [composeOpen, setComposeOpen] = useState(false);
 
   const [recipientId, setRecipientId] = useState("");
+  const [recipientGroup, setRecipientGroup] = useState("");
   const [recipientQuery, setRecipientQuery] = useState("");
   const [recipientDropdownOpen, setRecipientDropdownOpen] = useState(false);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const toParam = (params.get("to") || "").trim();
+    const subjectParam = (params.get("subject") || "").trim();
+    if (toParam === "team:compliance" || toParam === "team:complaints") {
+      setRecipientGroup(toParam);
+      setRecipientId("");
+      setRecipientQuery(
+        toParam === "team:compliance"
+          ? "Compliance Team"
+          : "Complaints & Escalations Team"
+      );
+      setComposeOpen(true);
+    }
+    if (subjectParam) {
+      setSubject(subjectParam.slice(0, 140));
+      setComposeOpen(true);
+    }
+  }, []);
 
   const loadMessages = useCallback(async () => {
     if (!session) return;
@@ -96,6 +120,7 @@ export default function MessagesPage() {
       activeTab === "inbox" ? msg.sender_name : msg.recipient_name;
     const replyTargetEmail =
       activeTab === "inbox" ? msg.sender_email : msg.recipient_email;
+    setRecipientGroup("");
     setRecipientId(replyTargetId);
     setRecipientQuery(`${replyTargetName} (${replyTargetEmail})`);
     setRecipientDropdownOpen(false);
@@ -107,8 +132,21 @@ export default function MessagesPage() {
   }
 
   const allowedRecipients = data?.allowed_recipients ?? [];
+  const recipientGroups = data?.recipient_groups ?? [];
+  const selectedGroupObj =
+    recipientGroups.find((g) => g.id === recipientGroup) ?? null;
   const selectedRecipientObj =
     allowedRecipients.find((u) => u.id === recipientId) ?? null;
+  const filteredGroups = recipientGroups.filter((g) => {
+    const q = recipientQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      g.name.toLowerCase().includes(q) ||
+      g.description.toLowerCase().includes(q) ||
+      g.id.toLowerCase().includes(q) ||
+      g.member_names.some((n) => n.toLowerCase().includes(q))
+    );
+  });
   const filteredRecipients = allowedRecipients.filter((u) => {
     const q = recipientQuery.trim().toLowerCase();
     if (!q) return true;
@@ -124,17 +162,19 @@ export default function MessagesPage() {
   async function handleSend(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmedQuery = recipientQuery.trim();
-    if ((!recipientId && !trimmedQuery) || !subject.trim() || !body.trim() || sending) return;
+    if ((!recipientGroup && !recipientId && !trimmedQuery) || !subject.trim() || !body.trim() || sending) return;
     setSending(true);
     setError(null);
     setFeedback(null);
     try {
       const created = await sendInternalMessage({
-        recipient_id: recipientId || undefined,
-        recipient_query: recipientId ? undefined : trimmedQuery,
+        recipient_group: recipientGroup || undefined,
+        recipient_id: recipientGroup ? undefined : (recipientId || undefined),
+        recipient_query: recipientGroup || recipientId ? undefined : trimmedQuery,
         subject: subject.trim(),
         body: body.trim(),
       });
+      setRecipientGroup("");
       setRecipientId("");
       setRecipientQuery("");
       setSubject("");
@@ -143,7 +183,9 @@ export default function MessagesPage() {
       setActiveTab("sent");
       setSelectedId(created.id);
       setFeedback(
-        created.relayed_from_alias
+        created.delivered_to_group
+          ? `Message delivered immediately to ${created.delivered_to_group} (${created.delivered_count ?? 1} members) and email alerts dispatched.`
+          : created.relayed_from_alias
           ? `Message addressed to ${created.relayed_from_alias} was relayed to ${created.recipient_name}'s unified inbox (${created.recipient_email}) and email alert dispatched.`
           : `Message delivered to ${created.recipient_name} and email alert dispatched.`
       );
@@ -237,9 +279,50 @@ export default function MessagesPage() {
                 htmlFor="recipient-search"
                 className="block font-medium text-slate-700 dark:text-slate-300"
               >
-                Recipient (Name or Email)
+                Recipient (Team, Name, or Email)
               </label>
-              {selectedRecipientObj ? (
+              {selectedGroupObj ? (
+                <div className="space-y-1">
+                  <div
+                    className={`flex h-9 items-center justify-between gap-2 rounded-lg border px-3 text-xs ${
+                      selectedGroupObj.id === "team:complaints"
+                        ? "border-amber-500/45 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                        : "border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 truncate font-semibold">
+                      {selectedGroupObj.id === "team:complaints" ? (
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Users className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="truncate">{selectedGroupObj.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] opacity-80">
+                        ({selectedGroupObj.member_count} members)
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecipientGroup("");
+                        setRecipientId("");
+                        setRecipientQuery("");
+                        setRecipientDropdownOpen(true);
+                      }}
+                      className="shrink-0 rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                      aria-label="Clear selected team"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    Notifies: {selectedGroupObj.member_names.slice(0, 5).join(", ")}
+                    {selectedGroupObj.member_names.length > 5
+                      ? ` +${selectedGroupObj.member_names.length - 5} more`
+                      : ""}
+                  </p>
+                </div>
+              ) : selectedRecipientObj ? (
                 <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs text-emerald-900 dark:text-emerald-200">
                   <span className="truncate font-medium">
                     {selectedRecipientObj.full_name}{" "}
@@ -250,6 +333,7 @@ export default function MessagesPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setRecipientGroup("");
                       setRecipientId("");
                       setRecipientQuery("");
                       setRecipientDropdownOpen(true);
@@ -261,63 +345,141 @@ export default function MessagesPage() {
                   </button>
                 </div>
               ) : (
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="recipient-search"
-                    type="text"
-                    value={recipientQuery}
-                    onFocus={() => setRecipientDropdownOpen(true)}
-                    onBlur={() => {
-                      window.setTimeout(() => setRecipientDropdownOpen(false), 160);
-                    }}
-                    onChange={(e) => {
-                      setRecipientQuery(e.target.value);
-                      setRecipientId("");
-                      setRecipientDropdownOpen(true);
-                    }}
-                    placeholder="Type a name or email address..."
-                    autoComplete="off"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
-                  />
-                  {recipientDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-[#0D1017]">
-                      {filteredRecipients.length === 0 ? (
-                        <p className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          No directory match — press Send to resolve an exact email or alias.
-                        </p>
-                      ) : (
-                        filteredRecipients.map((u) => (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setRecipientId(u.id);
-                              setRecipientQuery(`${u.full_name} (${u.email})`);
-                              setRecipientDropdownOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-slate-100 dark:hover:bg-white/[0.08]"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-slate-900 dark:text-slate-100">
-                                {u.full_name}
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="recipient-search"
+                      type="text"
+                      value={recipientQuery}
+                      onFocus={() => setRecipientDropdownOpen(true)}
+                      onBlur={() => {
+                        window.setTimeout(() => setRecipientDropdownOpen(false), 160);
+                      }}
+                      onChange={(e) => {
+                        setRecipientQuery(e.target.value);
+                        setRecipientId("");
+                        setRecipientGroup("");
+                        setRecipientDropdownOpen(true);
+                      }}
+                      placeholder="Select Compliance Team, Complaints Team, or type a name/email..."
+                      autoComplete="off"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-obsidian-950 dark:text-slate-100"
+                    />
+                    {recipientDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#0D1017]">
+                        {filteredGroups.length > 0 && (
+                          <div className="mb-1 border-b border-[#E5E7EB] pb-1 dark:border-white/[0.08]">
+                            <p className="px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                              Team Channels (Instant Notify)
+                            </p>
+                            {filteredGroups.map((g) => (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setRecipientGroup(g.id);
+                                  setRecipientId("");
+                                  setRecipientQuery(g.name);
+                                  setRecipientDropdownOpen(false);
+                                }}
+                                className="flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                              >
+                                <div className="min-w-0">
+                                  <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+                                    {g.id === "team:complaints" ? (
+                                      <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                                    ) : (
+                                      <Users className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                                    )}
+                                    <span className="truncate">{g.name}</span>
+                                  </p>
+                                  <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                    {g.description}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  {g.member_count} members
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {filteredRecipients.length === 0 && filteredGroups.length === 0 ? (
+                          <p className="px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            No directory match — press Send to resolve an exact email or alias.
+                          </p>
+                        ) : (
+                          <>
+                            {filteredRecipients.length > 0 && (
+                              <p className="px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                Individual Contacts
                               </p>
-                              <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                                {u.email}
-                              </p>
-                              {u.aliases && u.aliases.length > 0 && (
-                                <p className="truncate font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                            )}
+                            {filteredRecipients.map((u) => (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setRecipientGroup("");
+                                  setRecipientId(u.id);
+                                  setRecipientQuery(`${u.full_name} (${u.email})`);
+                                  setRecipientDropdownOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-slate-100 dark:hover:bg-white/[0.08]"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                                    {u.full_name}
+                                  </p>
+                                  <p className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                    {u.email}
+                                  </p>
+                                  {u.aliases && u.aliases.length > 0 && (
+                                    <p className="truncate font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
                                   Aliases: {u.aliases.join(", ")}
                                 </p>
                               )}
                             </div>
-                            <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
-                              {u.role}
-                            </span>
-                          </button>
-                        ))
-                      )}
+                                <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  {u.role}
+                                </span>
+                              </button>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {recipientGroups.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {recipientGroups.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            setRecipientGroup(g.id);
+                            setRecipientId("");
+                            setRecipientQuery(g.name);
+                            setRecipientDropdownOpen(false);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                            g.id === "team:complaints"
+                              ? "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                              : "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
+                          }`}
+                        >
+                          {g.id === "team:complaints" ? (
+                            <ShieldAlert className="h-3 w-3" />
+                          ) : (
+                            <Users className="h-3 w-3" />
+                          )}
+                          {g.name}
+                          <span className="font-mono opacity-75">({g.member_count})</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -363,7 +525,7 @@ export default function MessagesPage() {
             </button>
             <button
               type="submit"
-              disabled={sending || (!recipientId && !recipientQuery.trim()) || !subject.trim() || !body.trim()}
+              disabled={sending || (!recipientGroup && !recipientId && !recipientQuery.trim()) || !subject.trim() || !body.trim()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-emerald-500 dark:text-obsidian-950 dark:hover:bg-emerald-400"
             >
               {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}

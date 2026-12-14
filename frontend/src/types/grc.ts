@@ -590,6 +590,15 @@ export interface CompromiseUnlockResponse {
   message: string;
 }
 
+export interface MessageRecipientGroup {
+  id: string;
+  name: string;
+  description: string;
+  badge: string;
+  member_count: number;
+  member_names: string[];
+}
+
 export interface InternalMessageRead {
   id: string;
   sender_id: string;
@@ -606,6 +615,8 @@ export interface InternalMessageRead {
   read_at: string | null;
   created_at: string;
   relayed_from_alias?: string | null;
+  delivered_to_group?: string | null;
+  delivered_count?: number;
 }
 
 export interface MessagesOverviewResponse {
@@ -613,6 +624,7 @@ export interface MessagesOverviewResponse {
   sent: InternalMessageRead[];
   unread_count: number;
   allowed_recipients: UserSummary[];
+  recipient_groups?: MessageRecipientGroup[];
 }
 
 export interface ContactAliasRead {

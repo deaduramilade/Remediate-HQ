@@ -7,7 +7,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from threading import Lock
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_, select
@@ -21,6 +21,7 @@ from app.schemas.grc import (
     ContactAliasRead,
     InternalMessageCreate,
     InternalMessageRead,
+    MessageRecipientGroup,
     MessagesOverviewResponse,
     SessionInfoResponse,
     SuggestedAliasMatch,
@@ -78,6 +79,95 @@ class _InMemoryMessageStore:
 _msg_store = _InMemoryMessageStore()
 
 FICTITIOUS_ALIAS_DOMAIN = "@paybridge.ng"
+
+TEAM_GROUP_DEFS: dict[str, dict[str, object]] = {
+    "team:compliance": {
+        "name": "Compliance Team",
+        "short_tag": "[Compliance Team]",
+        "badge": "COMPLIANCE TEAM",
+        "description": "Notifies the main Compliance & Assurance team (Super-Admins, Admins, Reviewers & Control Owners) immediately.",
+        "roles": ("SUPER_ADMIN", "ADMIN", "EVIDENCE_REVIEWER", "CONTROL_OWNER"),
+        "aliases": ("team:compliance", "compliance team", "compliance"),
+    },
+    "team:complaints": {
+        "name": "Complaints & Escalations Team",
+        "short_tag": "[Complaints Team]",
+        "badge": "ADMIN ESCALATION",
+        "description": "Direct escalation channel to Platform Admins & Super-Admins for complaints, disputes, or urgent issues.",
+        "roles": ("SUPER_ADMIN", "ADMIN"),
+        "aliases": ("team:complaints", "complaints team", "complaints & escalations team", "complaints"),
+    },
+}
+
+
+def _match_team_group_key(raw: str | None) -> str | None:
+    if not raw or not raw.strip():
+        return None
+    needle = raw.strip().lower()
+    for group_id, spec in TEAM_GROUP_DEFS.items():
+        if needle == group_id or needle in spec["aliases"]:  # type: ignore[operator]
+            return group_id
+    return None
+
+
+def _resolve_team_members(
+    group_id: str,
+    caller: SessionInfoResponse,
+    all_users: list[UserSummary],
+    alias_to_primary: dict[str, UUID],
+) -> list[UserSummary]:
+    """Resolve active, alias-deduplicated members for a named team group (excluding sender)."""
+    spec = TEAM_GROUP_DEFS.get(group_id)
+    if spec is None:
+        return []
+    allowed_roles: tuple[str, ...] = spec["roles"]  # type: ignore[assignment]
+    users_by_id = {u.id: u for u in all_users}
+
+    # Prefer real-email primary accounts first so alias deduplication keeps real accounts cleanly
+    ordered_users = sorted(
+        all_users,
+        key=lambda u: (
+            u.email.strip().lower().endswith(FICTITIOUS_ALIAS_DOMAIN),
+            0 if u.role == "SUPER_ADMIN" else (1 if u.role == "ADMIN" else 2),
+            u.full_name.lower(),
+        ),
+    )
+    deduped: list[UserSummary] = []
+    seen_ids: set[UUID] = set()
+    for u in ordered_users:
+        if u.role not in allowed_roles:
+            continue
+        email_lower = u.email.strip().lower()
+        target_id = alias_to_primary.get(email_lower, u.id)
+        target = users_by_id.get(target_id, u)
+        if target.id == caller.user.id or target.id in seen_ids:
+            continue
+        seen_ids.add(target.id)
+        deduped.append(target)
+    return deduped
+
+
+def _build_recipient_groups_for(
+    caller: SessionInfoResponse,
+    all_users: list[UserSummary],
+    alias_to_primary: dict[str, UUID],
+) -> list[MessageRecipientGroup]:
+    groups: list[MessageRecipientGroup] = []
+    for group_id, spec in TEAM_GROUP_DEFS.items():
+        members = _resolve_team_members(group_id, caller, all_users, alias_to_primary)
+        if not members:
+            continue
+        groups.append(
+            MessageRecipientGroup(
+                id=group_id,
+                name=str(spec["name"]),
+                description=str(spec["description"]),
+                badge=str(spec["badge"]),
+                member_count=len(members),
+                member_names=[m.full_name for m in members],
+            )
+        )
+    return groups
 
 
 def _load_explicit_aliases() -> list[tuple[UUID, UUID, str, str | None, datetime]]:
@@ -240,8 +330,11 @@ def _serialize_message(
 def get_messages_overview(caller: SessionInfoResponse) -> MessagesOverviewResponse:
     """Return inbox, sent messages, unread count, and anti-spam allowed recipients."""
     settings = get_settings()
-    users_by_id = {u.id: u for u in list_directory_users()}
+    all_users = list_directory_users()
+    users_by_id = {u.id: u for u in all_users}
+    alias_to_primary, _primary_to_aliases = _build_alias_lookup(all_users)
     allowed_recipients = _allowed_recipients_for(caller)
+    recipient_groups = _build_recipient_groups_for(caller, all_users, alias_to_primary)
     inbox: list[InternalMessageRead] = []
     sent: list[InternalMessageRead] = []
 
@@ -270,6 +363,7 @@ def get_messages_overview(caller: SessionInfoResponse) -> MessagesOverviewRespon
                 sent=sent,
                 unread_count=sum(1 for m in inbox if not m.is_read),
                 allowed_recipients=allowed_recipients,
+                recipient_groups=recipient_groups,
             )
         except SQLAlchemyError as exc:
             if not _is_dev_environment(settings):
@@ -293,6 +387,7 @@ def get_messages_overview(caller: SessionInfoResponse) -> MessagesOverviewRespon
         sent=sent,
         unread_count=sum(1 for m in inbox if not m.is_read),
         allowed_recipients=allowed_recipients,
+        recipient_groups=recipient_groups,
     )
 
 
@@ -300,10 +395,156 @@ async def send_internal_message(
     caller: SessionInfoResponse,
     payload: InternalMessageCreate,
 ) -> InternalMessageRead:
-    """Send a rate-limited, sanitized internal message with alias relay and Resend/SMTP alerts."""
+    """Send a rate-limited, sanitized internal message (1-to-1 or team broadcast) with email alerts."""
     all_users = list_directory_users()
     users_by_id = {u.id: u for u in all_users}
     alias_to_primary, _primary_to_aliases = _build_alias_lookup(all_users)
+
+    # Check if addressed to a named Team Group (e.g. Compliance Team or Complaints & Escalations Team)
+    group_key = _match_team_group_key(payload.recipient_group) or (
+        _match_team_group_key(payload.recipient_query) if payload.recipient_id is None else None
+    )
+    if payload.recipient_group and group_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown team recipient '{payload.recipient_group}'.",
+        )
+
+    if group_key is not None:
+        spec = TEAM_GROUP_DEFS[group_key]
+        group_name = str(spec["name"])
+        short_tag = str(spec["short_tag"])
+        targets = _resolve_team_members(group_key, caller, all_users, alias_to_primary)
+        if not targets:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"No active recipients available in {group_name}.",
+            )
+
+        clean_subject = _sanitize_text(payload.subject, max_len=140)
+        if len(clean_subject) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Subject must be at least 3 characters.",
+            )
+        tagged_subject = (
+            clean_subject
+            if clean_subject.lower().startswith(short_tag.lower())
+            else f"{short_tag} {clean_subject}"[:160]
+        )
+        clean_body = _sanitize_multiline_body(payload.body)
+        group_uuid = uuid5(NAMESPACE_DNS, f"remediatehq:{group_key}")
+        _enforce_anti_spam(caller.user.id, group_uuid, tagged_subject, clean_body)
+
+        settings = get_settings()
+        now = datetime.now(timezone.utc)
+        first_serialized: InternalMessageRead | None = None
+        persisted_in_db = False
+
+        db = _open_db_session(settings)
+        if db is not None:
+            try:
+                created_rows: list[InternalMessage] = []
+                for target in targets:
+                    row = InternalMessage(
+                        id=uuid4(),
+                        sender_id=caller.user.id,
+                        recipient_id=target.id,
+                        subject=tagged_subject,
+                        body=clean_body,
+                        is_read=False,
+                        read_at=None,
+                        created_at=now,
+                    )
+                    db.add(row)
+                    created_rows.append(row)
+                db.commit()
+                persisted_in_db = True
+                _record_audit_log(
+                    db=db,
+                    actor_id=caller.user.id,
+                    actor_role=caller.user.role,
+                    action="INTERNAL_MESSAGE_GROUP_SENT",
+                    target_type="internal_message_group",
+                    target_id=group_key[:40],
+                    summary=(
+                        f"Sent internal message to {group_name} ({len(targets)} recipients)."
+                    ),
+                )
+                first_serialized = _serialize_message(created_rows[0], users_by_id)
+            except SQLAlchemyError as exc:
+                db.rollback()
+                if not _is_dev_environment(settings):
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail=f"Failed to send message to {group_name}.",
+                    ) from exc
+            finally:
+                db.close()
+
+        if not persisted_in_db:
+            mem_rows: list[_MemMessage] = []
+            with _msg_store.lock:
+                for target in targets:
+                    mem_row = _MemMessage(
+                        id=uuid4(),
+                        sender_id=caller.user.id,
+                        recipient_id=target.id,
+                        subject=tagged_subject,
+                        body=clean_body,
+                        is_read=False,
+                        read_at=None,
+                        created_at=now,
+                    )
+                    _msg_store.messages.append(mem_row)
+                    mem_rows.append(mem_row)
+            _record_audit_log(
+                db=None,
+                actor_id=caller.user.id,
+                actor_role=caller.user.role,
+                action="INTERNAL_MESSAGE_GROUP_SENT",
+                target_type="internal_message_group",
+                target_id=group_key[:40],
+                summary=(
+                    f"Sent internal message to {group_name} ({len(targets)} recipients)."
+                ),
+            )
+            first_serialized = _serialize_message(mem_rows[0], users_by_id)
+
+        assert first_serialized is not None
+        first_serialized = first_serialized.model_copy(
+            update={
+                "recipient_name": group_name,
+                "delivered_to_group": group_name,
+                "delivered_count": len(targets),
+            }
+        )
+
+        # Dispatch instant email notification to all team members
+        wat_stamp = now.astimezone(WAT_TZ).strftime("%Y-%m-%d %H:%M WAT")
+        app_url = (settings.NEXT_PUBLIC_APP_URL or "https://remediatehq.tech").rstrip("/")
+        email_subject = f"RemediateHQ {short_tag} from {caller.user.full_name}: {clean_subject}"
+        email_body = (
+            f"Hello {group_name},\n\n"
+            f"A new message was sent to the {group_name} on RemediateHQ.\n"
+            f"- From: {caller.user.full_name} ({caller.user.email} · {caller.user.role})\n"
+            f"- Channel: {group_name} ({len(targets)} members)\n"
+            f"- Subject: {clean_subject}\n"
+            f"- Time: {wat_stamp}\n\n"
+            f"Sign in to read and reply securely:\n{app_url}/messages\n"
+        )
+        try:
+            await send_transactional_email(
+                [t.email for t in targets],
+                email_subject,
+                email_body,
+                settings=settings,
+            )
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Group message email alert failed safely: %s", exc)
+
+        return first_serialized
+
     allowed_list = _allowed_recipients_for(caller)
     allowed = {u.id: u for u in allowed_list}
 

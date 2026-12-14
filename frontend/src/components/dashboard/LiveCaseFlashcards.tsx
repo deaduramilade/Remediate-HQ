@@ -470,7 +470,9 @@ export function LiveCaseFlashcards({
                     <ArrowRight className="h-3 w-3" />
                   </Link>
                   <Link
-                    href="/messages"
+                    href={`/messages?to=team:compliance&subject=${encodeURIComponent(
+                      `Case Follow-Up: ${card.id} — ${card.title}`
+                    )}`}
                     className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E5E7EB] bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/[0.12] dark:bg-obsidian-950 dark:text-slate-200 dark:hover:bg-white/[0.08]"
                   >
                     <Mail className="h-3 w-3" />

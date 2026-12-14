@@ -994,10 +994,22 @@ class CompromiseUnlockResponse(BaseModel):
     message: str
 
 
+class MessageRecipientGroup(BaseModel):
+    """Named team group recipient for instant compliance/complaints broadcast."""
+
+    id: str = Field(..., min_length=3, max_length=64)
+    name: str
+    description: str
+    badge: str
+    member_count: int = Field(ge=0)
+    member_names: list[str] = Field(default_factory=list)
+
+
 class InternalMessageCreate(BaseModel):
     """Compose payload for authenticated internal platform mail/messaging."""
 
     recipient_id: UUID | None = None
+    recipient_group: str | None = Field(default=None, min_length=3, max_length=64)
     recipient_query: str | None = Field(default=None, min_length=2, max_length=255)
     subject: str = Field(..., min_length=3, max_length=160)
     body: str = Field(..., min_length=2, max_length=4000)
@@ -1021,6 +1033,8 @@ class InternalMessageRead(BaseModel):
     read_at: datetime | None = None
     created_at: datetime
     relayed_from_alias: str | None = None
+    delivered_to_group: str | None = None
+    delivered_count: int = 1
 
 
 class MessagesOverviewResponse(BaseModel):
@@ -1030,6 +1044,7 @@ class MessagesOverviewResponse(BaseModel):
     sent: list[InternalMessageRead]
     unread_count: int
     allowed_recipients: list[UserSummary]
+    recipient_groups: list[MessageRecipientGroup] = Field(default_factory=list)
 
 
 class ContactAliasCreate(BaseModel):
